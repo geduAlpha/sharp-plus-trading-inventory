@@ -123,6 +123,7 @@ export default function ThermalBillModal({ open, onClose, sale }) {
     String(sale?.voucherNo || '00000001').replace(/\D/g, '').padStart(8, '0').slice(-8);
 
   const cleanFsDigits = String(rawFs).replace(/^FS\s*No\.?:?\s*/i, '').trim() || '00000001';
+  const cleanMrc = String(sale?.mrc || config.machineNo || 'SPM00000189').replace(/^MRC\s*No\.?:?\s*/i, '').trim() || 'SPM00000189';
   const fsNumber = `FS No: ${cleanFsDigits}`;
 
   const dateStr = formatFiscalDate(sale?.date);
@@ -829,10 +830,12 @@ export default function ThermalBillModal({ open, onClose, sale }) {
                         <span className="text-slate-800">{customerAddress || '—'}</span>
                       </div>
                       <div>
-                        <span className="text-slate-600 font-semibold inline-block w-20">FS / MRC:</span>
-                        <span className="font-mono text-slate-900">
-                          {fsNumber}, MRC No. {sale?.mrc || config.machineNo || 'FG10044280'}
-                        </span>
+                        <span className="text-slate-600 font-semibold inline-block w-20">FS No:</span>
+                        <span className="font-mono text-slate-900">{cleanFsDigits}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-600 font-semibold inline-block w-20">MRC No:</span>
+                        <span className="font-mono text-slate-900">{cleanMrc}</span>
                       </div>
                       <div>
                         <span className="text-slate-600 font-semibold inline-block w-20">Remark:</span>

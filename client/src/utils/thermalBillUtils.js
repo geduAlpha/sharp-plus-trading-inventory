@@ -278,7 +278,9 @@ export const exportBillToPDF = (sale, config = {}) => {
   const dateStr = formatFiscalDate(sale?.date);
   const operator = config.operator || sale?.performedBy?.name || 'System Operator';
   const rawFsPdf = config.fsNo || sale?.fsNo || (sale?.fsNumber ? String(sale.fsNumber).padStart(8, '0') : '') || String(sale?.voucherNo || '00000001').replace(/\D/g, '').padStart(8, '0').slice(-8);
-  const fsNo = `FS No: ${String(rawFsPdf).replace(/^FS\s*No\.?:?\s*/i, '').trim() || '00000001'}`;
+  const cleanFsDigits = String(rawFsPdf).replace(/^FS\s*No\.?:?\s*/i, '').trim() || '00000001';
+  const cleanMrc = String(sale?.mrc || config.machineNo || 'SPM00000189').replace(/^MRC\s*No\.?:?\s*/i, '').trim() || 'SPM00000189';
+  const fsNo = `FS No: ${cleanFsDigits}`;
 
   // Header Banner
   doc.setFillColor(15, 23, 42); // slate-900
@@ -293,7 +295,7 @@ export const exportBillToPDF = (sale, config = {}) => {
   doc.setFontSize(8.5);
   doc.setTextColor(203, 213, 225); // slate-300
   doc.text(`${address} | ${phone}`, 14, 19);
-  doc.text(`TIN: ${tin} | ERCA Machine: ${sale?.mrc || config.machineNo || 'FG10044280'} | ${fsNo}`, 14, 25);
+  doc.text(`TIN: ${tin} | MRC No: ${cleanMrc} | FS No: ${cleanFsDigits}`, 14, 25);
 
   // Document Title
   doc.setTextColor(15, 23, 42); // slate-900
@@ -311,13 +313,13 @@ export const exportBillToPDF = (sale, config = {}) => {
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(71, 85, 105);
   doc.text('Invoice #:', 18, 51);
-  doc.text('Fiscal Slip #:', 18, 57);
+  doc.text('FS No:', 18, 57);
   doc.text('Date & Time:', 18, 63);
 
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(15, 23, 42);
   doc.text(invoiceNo, 40, 51);
-  doc.text(fsNo, 40, 57);
+  doc.text(cleanFsDigits, 40, 57);
   doc.text(dateStr, 40, 63);
 
   doc.setFont('helvetica', 'bold');
@@ -464,7 +466,9 @@ export const exportBillToWord = (sale, config = {}) => {
   const customerName = sale?.customerName || 'Walk-in Customer';
   const dateStr = formatFiscalDate(sale?.date);
   const rawFsA4 = config.fsNo || sale?.fsNo || (sale?.fsNumber ? String(sale.fsNumber).padStart(8, '0') : '') || String(sale?.voucherNo || '00000001').replace(/\D/g, '').padStart(8, '0').slice(-8);
-  const fsNo = `FS No: ${String(rawFsA4).replace(/^FS\s*No\.?:?\s*/i, '').trim() || '00000001'}`;
+  const cleanFsDigits = String(rawFsA4).replace(/^FS\s*No\.?:?\s*/i, '').trim() || '00000001';
+  const cleanMrc = String(sale?.mrc || config.machineNo || 'SPM00000189').replace(/^MRC\s*No\.?:?\s*/i, '').trim() || 'SPM00000189';
+  const fsNo = `FS No: ${cleanFsDigits}`;
 
   const rawItems = sale?.items || [];
   const items = rawItems.length > 0
@@ -519,7 +523,7 @@ export const exportBillToWord = (sale, config = {}) => {
 
       <table class="meta-table">
         <tr>
-          <td style="width: 50%;"><strong>Invoice No:</strong> ${invoiceNo}<br><strong>Fiscal Slip:</strong> ${fsNo}<br><strong>Date:</strong> ${dateStr}</td>
+          <td style="width: 50%;"><strong>Invoice No:</strong> ${invoiceNo}<br><strong>FS No:</strong> ${cleanFsDigits}<br><strong>MRC No:</strong> ${cleanMrc}<br><strong>Date:</strong> ${dateStr}</td>
           <td style="width: 50%;"><strong>Customer:</strong> ${customerName}<br><strong>Operator:</strong> ${config.operator || 'Operator'}<br><strong>Payment:</strong> ${isCredit ? 'Credit Settlement' : 'Cash Counter'}</td>
         </tr>
       </table>
@@ -970,7 +974,9 @@ export const openA4PrintWindow = (sale, config = {}) => {
 
   const invoiceNo = sale?.voucherNo || (isCredit ? 'CRSALE-00001' : 'CSALE-00001');
   const rawFsA4 = config.fsNo || sale?.fsNo || (sale?.fsNumber ? String(sale.fsNumber).padStart(8, '0') : '') || String(sale?.voucherNo || '00000001').replace(/\D/g, '').padStart(8, '0').slice(-8);
-  const fsNo = `FS No: ${String(rawFsA4).replace(/^FS\s*No\.?:?\s*/i, '').trim() || '00000001'}`;
+  const cleanFsDigits = String(rawFsA4).replace(/^FS\s*No\.?:?\s*/i, '').trim() || '00000001';
+  const cleanMrc = String(sale?.mrc || config.machineNo || 'SPM00000189').replace(/^MRC\s*No\.?:?\s*/i, '').trim() || 'SPM00000189';
+  const fsNo = `FS No: ${cleanFsDigits}`;
   const dateStr = formatFiscalDate(sale?.date);
   const tin = config.tinNumber || '0089234125';
   const orgName = (config.companyLines || []).join(' ') || 'Sharp Plus Trading PLC';
@@ -1314,13 +1320,15 @@ export const openA4PrintWindow = (sale, config = {}) => {
               <div><span style="color: #475569; font-weight: 600; display: inline-block; width: 75px;">Customer:</span> <b>${customerName}</b></div>
               <div><span style="color: #475569; font-weight: 600; display: inline-block; width: 75px;">Tin No.</span> <span class="font-mono">${customerTin || '—'}</span></div>
               <div><span style="color: #475569; font-weight: 600; display: inline-block; width: 75px;">Address:</span> ${customerAddress || '—'}</div>
-              <div><span style="color: #475569; font-weight: 600; display: inline-block; width: 75px;">FS / MRC:</span> <span class="font-mono">${fsNo}, MRC No. ${sale?.mrc || config.machineNo || 'FG10044280'}</span></div>
+              <div><span style="color: #475569; font-weight: 600; display: inline-block; width: 75px;">FS No:</span> <span class="font-mono">${cleanFsDigits}</span></div>
+              <div><span style="color: #475569; font-weight: 600; display: inline-block; width: 75px;">MRC No:</span> <span class="font-mono">${cleanMrc}</span></div>
               <div><span style="color: #475569; font-weight: 600; display: inline-block; width: 75px;">Remark:</span> ${sale?.reference || sale?.notes || '—'}</div>
             </div>
             <div class="meta-box-right">
               <div style="display: flex; justify-content: space-between;"><span style="color: #475569; font-weight: 600;">Voucher No:</span> <b class="font-mono">${invoiceNo}</b></div>
               <div style="display: flex; justify-content: space-between;"><span style="color: #475569; font-weight: 600;">Date:</span> <span class="font-mono">${dateStr}</span></div>
               <div style="display: flex; justify-content: space-between;"><span style="color: #475569; font-weight: 600;">Store:</span> <span>${sale?.storeLocation || sale?.store || 'Main Store'}</span></div>
+              ${isCredit ? `<div style="display: flex; justify-content: space-between; color: #92400e; font-weight: 600; padding-top: 2px; border-top: 1px solid #e2e8f0;"><span>Term:</span> <span>Credit Sale</span></div>` : ''}
             </div>
           </div>
 
