@@ -35,24 +35,24 @@ const verifyUserPassword = async (userId, password) => {
 // ── Auto voucher number ───────────────────────────────────────────────
 const generateVoucherNo = async (voucherType) => {
   const prefixes = {
-    cash_grv:       'CGRV',
-    credit_grv:     'CRGRV',
-    disposal:       'DISP',
+    cash_grv: 'CGRV',
+    credit_grv: 'CRGRV',
+    disposal: 'DISP',
     neg_adjustment: 'NSAV',
     pos_adjustment: 'PSAV',
-    psav:           'PSAV',
-    nsav:           'NSAV',
-    fresh_bazaar:   'FBR',
-    sales_import:   'SALE',
-    cash_sale:      'CSALE',
-    credit_sale:    'CRSALE',
-    cash_sales:     'CSALE',
-    credit_sales:   'CRSALE',
+    psav: 'PSAV',
+    nsav: 'NSAV',
+    fresh_bazaar: 'FBR',
+    sales_import: 'SALE',
+    cash_sale: 'CSALE',
+    credit_sale: 'CRSALE',
+    cash_sales: 'CSALE',
+    credit_sales: 'CRSALE',
   };
   const effectiveType = (voucherType === 'psav') ? 'pos_adjustment'
     : ((voucherType === 'nsav') ? 'neg_adjustment'
-    : ((voucherType === 'cash_sales') ? 'cash_sale'
-    : ((voucherType === 'credit_sales') ? 'credit_sale' : voucherType)));
+      : ((voucherType === 'cash_sales') ? 'cash_sale'
+        : ((voucherType === 'credit_sales') ? 'credit_sale' : voucherType)));
   const prefix = prefixes[voucherType] ?? prefixes[effectiveType] ?? 'TXN';
 
   const prefixRegex = new RegExp(`^${prefix}-(\\d+)`, 'i');
@@ -410,16 +410,16 @@ const createTransaction = asyncHandler(async (req, res) => {
       res.status(404);
       throw new Error(`Material not found: ${item.material}`);
     }
-    const unitCost     = Number(item.unitCost) || mat.unitCost || 0;
-    const discount     = Number(item.discount) || 0;
+    const unitCost = Number(item.unitCost) || mat.unitCost || 0;
+    const discount = Number(item.discount) || 0;
     const additionalCharge = Number(item.additionalCharge) || 0;
     const serialNumber = (item.serialNumber || '').trim();
-    const category     = (item.category || mat.category || '').trim();
+    const category = (item.category || mat.category || '').trim();
     const itemLocation = (item.storeLocation || mat.storeLocation || assignedStoreLocation || '').trim();
     const sellingPrice = Number(item.sellingPrice) || unitCost;
-    const rawCost      = unitCost * Number(item.quantity);
-    const lineTotal    = Math.max(0, rawCost - discount + additionalCharge);
-    const totalCost    = lineTotal;
+    const rawCost = unitCost * Number(item.quantity);
+    const lineTotal = Math.max(0, rawCost - discount + additionalCharge);
+    const totalCost = lineTotal;
     const totalRevenue = sellingPrice * Number(item.quantity);
 
     const itemTaxRate = item.taxRate !== undefined ? Number(item.taxRate) : assignedTaxRate;
@@ -483,6 +483,10 @@ const createTransaction = asyncHandler(async (req, res) => {
     });
   }
 
+  const isSale = (voucherType === 'cash_sale' || voucherType === 'credit_sale' || voucherType === 'cash_sales' || voucherType === 'credit_sales');
+  const isCredit = (voucherType === 'credit_sale' || voucherType === 'credit_sales');
+  const canonicalVoucherType = isSale ? (isCredit ? 'credit_sale' : 'cash_sale') : voucherType;
+
   // Enforce negative stock validation for outward vouchers unless negative adjustment or approved
   const isAdjustmentOrApprovedOut = canonicalVoucherType === 'neg_adjustment' || canonicalVoucherType === 'nsav' || req.body.allowNegativeStock === true;
   if (direction === 'out' && !isAdjustmentOrApprovedOut) {
@@ -495,303 +499,299 @@ const createTransaction = asyncHandler(async (req, res) => {
 
   const rawTotalAmount = resolvedItems.reduce((s, i) => s + i.totalCost, 0);
   const totalRevenue = resolvedItems.reduce((s, i) => s + (i.totalRevenue || 0), 0);
-  const grossProfit  = totalRevenue - rawTotalAmount;
+  const grossProfit = totalRevenue - rawTotalAmount;
+    const assignedPaymentType = paymentType || (isCredit ? 'credit' : 'cash');
+    const initialAmountPaid = isSale ? (isCredit ? Number(amountPaid) || 0 : totalRevenue) : 0;
+    const assignedPaymentStatus = paymentStatus || (isCredit
+      ? (initialAmountPaid >= totalRevenue && totalRevenue > 0 ? 'paid' : (initialAmountPaid > 0 ? 'partial' : 'unpaid'))
+      : 'paid');
 
-  const isSale = (voucherType === 'cash_sale' || voucherType === 'credit_sale' || voucherType === 'cash_sales' || voucherType === 'credit_sales');
-  const isCredit = (voucherType === 'credit_sale' || voucherType === 'credit_sales');
-  const canonicalVoucherType = isSale ? (isCredit ? 'credit_sale' : 'cash_sale') : voucherType;
-  const assignedPaymentType = paymentType || (isCredit ? 'credit' : 'cash');
-  const initialAmountPaid = isSale ? (isCredit ? Number(amountPaid) || 0 : totalRevenue) : 0;
-  const assignedPaymentStatus = paymentStatus || (isCredit
-    ? (initialAmountPaid >= totalRevenue && totalRevenue > 0 ? 'paid' : (initialAmountPaid > 0 ? 'partial' : 'unpaid'))
-    : 'paid');
+    // VAT & Fiscal Tax Calculation
+    let computedSubTotal = req.body.subTotal !== undefined ? Number(req.body.subTotal) : 0;
+    let computedVat = req.body.vatAmount !== undefined ? Number(req.body.vatAmount) : (req.body.taxAmount !== undefined ? Number(req.body.taxAmount) : 0);
+    let computedGrandTotal = rawTotalAmount;
 
-  // VAT & Fiscal Tax Calculation
-  let computedSubTotal = req.body.subTotal !== undefined ? Number(req.body.subTotal) : 0;
-  let computedVat = req.body.vatAmount !== undefined ? Number(req.body.vatAmount) : (req.body.taxAmount !== undefined ? Number(req.body.taxAmount) : 0);
-  let computedGrandTotal = rawTotalAmount;
-
-  if (isSale) {
-    if (!computedSubTotal || !computedVat) {
-      if (isTaxInclusive) {
-        computedSubTotal = assignedTaxRate > 0 ? Number((totalRevenue / (1 + assignedTaxRate / 100)).toFixed(2)) : totalRevenue;
-        computedVat = Number((totalRevenue - computedSubTotal).toFixed(2));
-      } else {
-        computedSubTotal = totalRevenue;
-        computedVat = assignedTaxRate > 0 ? Number((computedSubTotal * (assignedTaxRate / 100)).toFixed(2)) : 0;
+    if (isSale) {
+      if (!computedSubTotal || !computedVat) {
+        if (isTaxInclusive) {
+          computedSubTotal = assignedTaxRate > 0 ? Number((totalRevenue / (1 + assignedTaxRate / 100)).toFixed(2)) : totalRevenue;
+          computedVat = Number((totalRevenue - computedSubTotal).toFixed(2));
+        } else {
+          computedSubTotal = totalRevenue;
+          computedVat = assignedTaxRate > 0 ? Number((computedSubTotal * (assignedTaxRate / 100)).toFixed(2)) : 0;
+        }
       }
-    }
-  } else if (isGRV) {
-    if (req.body.subTotal !== undefined && req.body.vatAmount !== undefined) {
-      computedSubTotal = Number(req.body.subTotal);
-      computedVat = Number(req.body.vatAmount);
-      computedGrandTotal = Number(req.body.totalAmount || (computedSubTotal + computedVat));
-    } else if (isTaxInclusive) {
-      computedSubTotal = assignedTaxRate > 0 ? Number((rawTotalAmount / (1 + assignedTaxRate / 100)).toFixed(2)) : rawTotalAmount;
-      computedVat = Number((rawTotalAmount - computedSubTotal).toFixed(2));
-      computedGrandTotal = rawTotalAmount;
+    } else if (isGRV) {
+      if (req.body.subTotal !== undefined && req.body.vatAmount !== undefined) {
+        computedSubTotal = Number(req.body.subTotal);
+        computedVat = Number(req.body.vatAmount);
+        computedGrandTotal = Number(req.body.totalAmount || (computedSubTotal + computedVat));
+      } else if (isTaxInclusive) {
+        computedSubTotal = assignedTaxRate > 0 ? Number((rawTotalAmount / (1 + assignedTaxRate / 100)).toFixed(2)) : rawTotalAmount;
+        computedVat = Number((rawTotalAmount - computedSubTotal).toFixed(2));
+        computedGrandTotal = rawTotalAmount;
+      } else {
+        computedSubTotal = rawTotalAmount;
+        computedVat = assignedTaxRate > 0 ? Number((computedSubTotal * (assignedTaxRate / 100)).toFixed(2)) : 0;
+        computedGrandTotal = Number((computedSubTotal + computedVat).toFixed(2));
+      }
     } else {
       computedSubTotal = rawTotalAmount;
-      computedVat = assignedTaxRate > 0 ? Number((computedSubTotal * (assignedTaxRate / 100)).toFixed(2)) : 0;
-      computedGrandTotal = Number((computedSubTotal + computedVat).toFixed(2));
     }
-  } else {
-    computedSubTotal = rawTotalAmount;
-  }
 
-  const formattedAttachments = Array.isArray(attachments) && attachments.length > 0
-    ? attachments.map(a => ({
+    const formattedAttachments = Array.isArray(attachments) && attachments.length > 0
+      ? attachments.map(a => ({
         url: a.url || a,
         name: a.name || 'Receipt',
         mimeType: a.mimeType || 'image/jpeg',
         size: a.size || 0,
         uploadedAt: a.uploadedAt || new Date(),
       }))
-    : (attachment ? [{ url: attachment, name: 'Receipt', mimeType: 'image/jpeg', size: 0, uploadedAt: new Date() }] : []);
+      : (attachment ? [{ url: attachment, name: 'Receipt', mimeType: 'image/jpeg', size: 0, uploadedAt: new Date() }] : []);
 
-  let assignedFsNo = req.body.fsNo || '';
-  let assignedFsNumber = req.body.fsNumber || 0;
-  if (isSale && !assignedFsNo) {
-    const fsData = await generateFsNo();
-    assignedFsNo = fsData.fsNo;
-    assignedFsNumber = fsData.fsNumber;
-  }
+    let assignedFsNo = req.body.fsNo || '';
+    let assignedFsNumber = req.body.fsNumber || 0;
+    if (isSale && !assignedFsNo) {
+      const fsData = await generateFsNo();
+      assignedFsNo = fsData.fsNo;
+      assignedFsNumber = fsData.fsNumber;
+    }
 
-  let assignedVoucherNo = (voucherNo || '').trim();
-  if (isSale) {
-    // Sales voucher numbers are strictly system auto-generated (e.g. CSALE-00013 / CRSALE-00006)
-    const isValidSalesFormat = /^(CSALE|CRSALE)-\d{5,}$/i.test(assignedVoucherNo);
-    if (!isValidSalesFormat) {
+    let assignedVoucherNo = (voucherNo || '').trim();
+    if (isSale) {
+      // Sales voucher numbers are strictly system auto-generated (e.g. CSALE-00013 / CRSALE-00006)
+      const isValidSalesFormat = /^(CSALE|CRSALE)-\d{5,}$/i.test(assignedVoucherNo);
+      if (!isValidSalesFormat) {
+        assignedVoucherNo = await generateVoucherNo(canonicalVoucherType);
+      }
+    } else if (!assignedVoucherNo) {
       assignedVoucherNo = await generateVoucherNo(canonicalVoucherType);
     }
-  } else if (!assignedVoucherNo) {
-    assignedVoucherNo = await generateVoucherNo(canonicalVoucherType);
-  }
 
-  const firstItem = resolvedItems[0];
-  const txnData = {
-    voucherType: canonicalVoucherType,
-    voucherNo: assignedVoucherNo,
-    fsNo: assignedFsNo,
-    fsNumber: assignedFsNumber,
-    mrc: req.body.mrc || 'SPM00000189',
-    supplier:  supplier || undefined,
-    employee:  assignedEmployee || undefined,
-    employeeName: assignedEmployeeName,
-    employeeCode: assignedEmployeeCode,
-    employeePhone: assignedEmployeePhone,
-    tin:       assignedTin,
-    storeLocation: assignedStoreLocation,
-    consigneeUnit: assignedConsigneeUnit,
-    deviceName:    assignedDeviceName,
-    type:      direction,
-    material:  firstItem.material,
-    quantity:  firstItem.quantity,
-    unitCost:  firstItem.unitCost,
-    items:     resolvedItems.map(it => ({
-      material: it.material,
-      articleCode: it.articleCode || '',
-      articleName: it.articleName || '',
-      materialCode: it.materialCode || '',
-      materialName: it.materialName || '',
-      quantity: it.quantity,
-      uom: it.uom,
-      unitCost: it.unitCost,
-      discount: it.discount,
-      additionalCharge: it.additionalCharge,
-      serialNumber: it.serialNumber,
-      category: it.category,
-      storeLocation: it.storeLocation,
-      openingBalance: it.openingBalance,
-      initialStock: it.initialStock,
-      availableStock: it.availableStock,
-      stockBalance: it.stockBalance,
-      remainingStock: it.remainingStock,
-      finalStock: it.finalStock,
-      itemsSoldOut: it.itemsSoldOut,
-      deductQuantity: it.deductQuantity,
-      systemStock: it.systemStock,
-      physicalCount: it.physicalCount,
-      projectedBalance: it.projectedBalance,
-      reconciliationNote: it.reconciliationNote,
-      taxRate: it.taxRate,
-      taxAmount: it.taxAmount,
-      subTotal: it.subTotal,
-      sellingPrice: it.sellingPrice,
-      totalCost: it.totalCost,
-      totalRevenue: it.totalRevenue,
-    })),
-    reason:    reason || (isSale ? `${voucherType === 'cash_sale' ? 'Cash Sale' : 'Credit Sale'}` : ''),
-    reference: reference || '',
-    notes:     notes || '',
-    remark:    req.body.remark || '',
-    activity:  req.body.activity || '',
-    creditTerms: req.body.creditTerms || '',
-    discount:  req.body.discount !== undefined ? Number(req.body.discount) : resolvedItems.reduce((s, i) => s + (i.discount || 0), 0),
-    additionalCharge: req.body.additionalCharge !== undefined ? Number(req.body.additionalCharge) : resolvedItems.reduce((s, i) => s + (i.additionalCharge || 0), 0),
-    date: resolveTransactionDate(date, req),
-    attachment: attachment || (formattedAttachments[0]?.url || ''),
-    attachments: formattedAttachments,
-    performedBy: req.user._id,
-    subTotal: computedSubTotal,
-    totalAmount: isSale ? rawTotalAmount : computedGrandTotal,
-    totalRevenue: isSale ? totalRevenue : 0,
-    grossProfit:  isSale ? grossProfit : 0,
-    taxRate: assignedTaxRate,
-    taxableAmount: computedSubTotal,
-    vatAmount: computedVat,
-    taxAmount: computedVat,
-    isVatInclusive: isTaxInclusive,
-    customerName: customerName || (voucherType === 'cash_sale' ? 'Walk-in Customer' : ''),
-    customerPhone: customerPhone || '',
-    customerAddress: customerAddress || '',
-    paymentType: assignedPaymentType,
-    paymentStatus: assignedPaymentStatus,
-    amountPaid: initialAmountPaid,
-    dueDate: dueDate ? new Date(dueDate) : null,
-    stockApplied: ['cash_grv', 'credit_grv', 'fresh_bazaar', 'pos_adjustment', 'neg_adjustment', 'psav', 'nsav'].includes(canonicalVoucherType),
-    status: 'pending',
-    postedBy: undefined,
-    postedAt: undefined,
-    trail: [{
-      action: 'pending',
-      by: req.user._id,
-      byName: req.user.name,
-      byRole: req.user.role,
-      note: isSale
-        ? `${voucherType === 'credit_sale' ? 'Credit' : 'Cash'} sale recorded (awaiting review & approval before posting)`
-        : ['cash_grv', 'credit_grv', 'fresh_bazaar', 'pos_adjustment', 'neg_adjustment', 'psav', 'nsav'].includes(canonicalVoucherType)
-        ? `Voucher prepared and stock effect performed immediately in real balance for ${resolvedItems.length} individual item(s).`
-        : 'Voucher prepared (awaiting approval before stock balance update)',
-    }],
-  };
+    const firstItem = resolvedItems[0];
+    const txnData = {
+      voucherType: canonicalVoucherType,
+      voucherNo: assignedVoucherNo,
+      fsNo: assignedFsNo,
+      fsNumber: assignedFsNumber,
+      mrc: req.body.mrc || 'SPM00000189',
+      supplier: supplier || undefined,
+      employee: assignedEmployee || undefined,
+      employeeName: assignedEmployeeName,
+      employeeCode: assignedEmployeeCode,
+      employeePhone: assignedEmployeePhone,
+      tin: assignedTin,
+      storeLocation: assignedStoreLocation,
+      consigneeUnit: assignedConsigneeUnit,
+      deviceName: assignedDeviceName,
+      type: direction,
+      material: firstItem.material,
+      quantity: firstItem.quantity,
+      unitCost: firstItem.unitCost,
+      items: resolvedItems.map(it => ({
+        material: it.material,
+        articleCode: it.articleCode || '',
+        articleName: it.articleName || '',
+        materialCode: it.materialCode || '',
+        materialName: it.materialName || '',
+        quantity: it.quantity,
+        uom: it.uom,
+        unitCost: it.unitCost,
+        discount: it.discount,
+        additionalCharge: it.additionalCharge,
+        serialNumber: it.serialNumber,
+        category: it.category,
+        storeLocation: it.storeLocation,
+        openingBalance: it.openingBalance,
+        initialStock: it.initialStock,
+        availableStock: it.availableStock,
+        stockBalance: it.stockBalance,
+        remainingStock: it.remainingStock,
+        finalStock: it.finalStock,
+        itemsSoldOut: it.itemsSoldOut,
+        deductQuantity: it.deductQuantity,
+        systemStock: it.systemStock,
+        physicalCount: it.physicalCount,
+        projectedBalance: it.projectedBalance,
+        reconciliationNote: it.reconciliationNote,
+        taxRate: it.taxRate,
+        taxAmount: it.taxAmount,
+        subTotal: it.subTotal,
+        sellingPrice: it.sellingPrice,
+        totalCost: it.totalCost,
+        totalRevenue: it.totalRevenue,
+      })),
+      reason: reason || (isSale ? `${voucherType === 'cash_sale' ? 'Cash Sale' : 'Credit Sale'}` : ''),
+      reference: reference || '',
+      notes: notes || '',
+      remark: req.body.remark || '',
+      activity: req.body.activity || '',
+      creditTerms: req.body.creditTerms || '',
+      discount: req.body.discount !== undefined ? Number(req.body.discount) : resolvedItems.reduce((s, i) => s + (i.discount || 0), 0),
+      additionalCharge: req.body.additionalCharge !== undefined ? Number(req.body.additionalCharge) : resolvedItems.reduce((s, i) => s + (i.additionalCharge || 0), 0),
+      date: resolveTransactionDate(date, req),
+      attachment: attachment || (formattedAttachments[0]?.url || ''),
+      attachments: formattedAttachments,
+      performedBy: req.user._id,
+      subTotal: computedSubTotal,
+      totalAmount: isSale ? rawTotalAmount : computedGrandTotal,
+      totalRevenue: isSale ? totalRevenue : 0,
+      grossProfit: isSale ? grossProfit : 0,
+      taxRate: assignedTaxRate,
+      taxableAmount: computedSubTotal,
+      vatAmount: computedVat,
+      taxAmount: computedVat,
+      isVatInclusive: isTaxInclusive,
+      customerName: customerName || (voucherType === 'cash_sale' ? 'Walk-in Customer' : ''),
+      customerPhone: customerPhone || '',
+      customerAddress: customerAddress || '',
+      paymentType: assignedPaymentType,
+      paymentStatus: assignedPaymentStatus,
+      amountPaid: initialAmountPaid,
+      dueDate: dueDate ? new Date(dueDate) : null,
+      stockApplied: ['cash_grv', 'credit_grv', 'fresh_bazaar', 'pos_adjustment', 'neg_adjustment', 'psav', 'nsav'].includes(canonicalVoucherType),
+      status: 'pending',
+      postedBy: undefined,
+      postedAt: undefined,
+      trail: [{
+        action: 'pending',
+        by: req.user._id,
+        byName: req.user.name,
+        byRole: req.user.role,
+        note: isSale
+          ? `${voucherType === 'credit_sale' ? 'Credit' : 'Cash'} sale recorded (awaiting review & approval before posting)`
+          : ['cash_grv', 'credit_grv', 'fresh_bazaar', 'pos_adjustment', 'neg_adjustment', 'psav', 'nsav'].includes(canonicalVoucherType)
+            ? `Voucher prepared and stock effect performed immediately in real balance for ${resolvedItems.length} individual item(s).`
+            : 'Voucher prepared (awaiting approval before stock balance update)',
+      }],
+    };
 
-  let session = null;
-  try {
-    session = await mongoose.startSession();
-    session.startTransaction();
-  } catch {
-    session = null;
-  }
+    let session = null;
+    try {
+      session = await mongoose.startSession();
+      session.startTransaction();
+    } catch {
+      session = null;
+    }
 
-  let transaction;
-  try {
-    const shouldApplyStockOnPrepare = ['cash_grv', 'credit_grv', 'fresh_bazaar', 'pos_adjustment', 'neg_adjustment', 'psav', 'nsav'].includes(canonicalVoucherType);
-    if (shouldApplyStockOnPrepare) {
-      if (direction === 'out' && !isAdjustmentOrApprovedOut) {
-        const val = await validateStockForReduction(resolvedItems, assignedStoreLocation, session);
-        if (!val.valid) {
-          throw new Error(val.error);
+    let transaction;
+    try {
+      const shouldApplyStockOnPrepare = ['cash_grv', 'credit_grv', 'fresh_bazaar', 'pos_adjustment', 'neg_adjustment', 'psav', 'nsav'].includes(canonicalVoucherType);
+      if (shouldApplyStockOnPrepare) {
+        if (direction === 'out' && !isAdjustmentOrApprovedOut) {
+          const val = await validateStockForReduction(resolvedItems, assignedStoreLocation, session);
+          if (!val.valid) {
+            throw new Error(val.error);
+          }
         }
-      }
-      await applyStockMovement(resolvedItems, direction, session, {
-        defaultStore: assignedStoreLocation,
-        updateWac: ['cash_grv', 'credit_grv', 'fresh_bazaar', 'pos_adjustment', 'psav'].includes(canonicalVoucherType),
-      });
-    }
-
-    const [createdTxn] = await StockTransaction.create([txnData], session ? { session } : {});
-    transaction = createdTxn;
-
-    // If this is a direct sale, also create companion SalesRecord
-    if (isSale) {
-      try {
-        const SalesRecord = require('../models/SalesRecord');
-        await SalesRecord.create([{
-          saleDate: txnData.date,
-          reference: txnData.voucherNo,
-          notes: `${voucherType === 'cash_sale' ? 'Cash Sale' : 'Credit Sale'}${customerName ? ' — ' + customerName : ''}`,
-          source: voucherType,
-          lines: resolvedItems.map(i => ({
-            productName: i._doc.name,
-            productCode: i._doc.code || '',
-            quantitySold: i.quantity,
-            sellingPrice: i.sellingPrice,
-            revenue: i.totalRevenue,
-            cogs: i.totalCost,
-            grossProfit: i.totalRevenue - i.totalCost,
-            matchStatus: 'direct_material',
-            ingredientsUsed: [{
-              materialId: i.material,
-              materialName: i._doc.name,
-              unit: i._doc.unit,
-              quantityUsed: i.quantity,
-              unitCost: i.unitCost,
-              totalCost: i.totalCost,
-            }],
-          })),
-          totalRevenue: txnData.totalRevenue,
-          totalCOGS: txnData.totalAmount,
-          grossProfit: txnData.grossProfit,
-          profitMargin: txnData.totalRevenue > 0 ? (txnData.grossProfit / txnData.totalRevenue) * 100 : 0,
-          stockTransaction: transaction._id,
-          importedBy: req.user._id,
-        }], session ? { session } : {});
-      } catch (sErr) {
-        console.warn('[Sale] Could not create companion SalesRecord:', sErr.message);
-      }
-    }
-
-    if (session) {
-      await session.commitTransaction();
-      session.endSession();
-    }
-  } catch (err) {
-    if (session) {
-      await session.abortTransaction();
-      session.endSession();
-    }
-    res.status(400);
-    throw err;
-  }
-
-  const populated = await StockTransaction.findById(transaction._id)
-    .populate('material', 'name unit unitCost category currentStock')
-    .populate('items.material', 'name unit unitCost category currentStock')
-    .populate('supplier', 'name')
-    .populate('performedBy', 'name role');
-
-  invalidateDashboardCache();
-  tg.notifyTransaction(populated, req.user);
-
-  // Notify privileged users who have approval/review rights
-  try {
-    const approvers = await User.find({
-      role: { $in: ['developer', 'admin', 'manager'] },
-      isActive: true,
-    }).select('_id name role');
-
-    for (const approver of approvers) {
-      if (approver._id.toString() !== req.user._id.toString()) {
-        notify.push({
-          type: 'transaction',
-          title: isSale
-            ? `${voucherType === 'credit_sale' ? 'Credit' : 'Cash'} Sale Awaiting Approval`
-            : 'Voucher Awaiting Approval',
-          message: `${req.user.name} recorded ${populated.voucherNo} (${isSale ? (voucherType === 'credit_sale' ? 'Credit Sale' : 'Cash Sale') : 'Voucher'}) — ETB ${(populated.totalRevenue || populated.totalAmount).toLocaleString()} requiring review & approval.`,
-          icon: '⏳',
-          link: isSale ? (voucherType === 'credit_sale' ? '/sales/credit' : '/sales/cash') : '/transactions',
-          severity: 'warning',
-          userId: approver._id,
+        await applyStockMovement(resolvedItems, direction, session, {
+          defaultStore: assignedStoreLocation,
+          updateWac: ['cash_grv', 'credit_grv', 'fresh_bazaar', 'pos_adjustment', 'psav'].includes(canonicalVoucherType),
         });
       }
-    }
-  } catch (nErr) {
-    console.warn('[Sale Notify] Failed to notify approvers:', nErr.message);
-  }
 
-  // Notify the submitting user
-  notify.push({
-    type: 'transaction',
-    title: isSale ? 'Sale Submitted for Approval' : 'New Stock Transaction',
-    message: `${populated.voucherNo} recorded and sent for review & approval before inventory deduction.`,
-    icon: isSale ? '📝' : (populated.type === 'in' ? '📥' : '📤'),
-    link: isSale ? (voucherType === 'credit_sale' ? '/sales/credit' : '/sales/cash') : '/transactions',
-    severity: 'info',
-    userId: req.user._id
+      const [createdTxn] = await StockTransaction.create([txnData], session ? { session } : {});
+      transaction = createdTxn;
+
+      // If this is a direct sale, also create companion SalesRecord
+      if (isSale) {
+        try {
+          const SalesRecord = require('../models/SalesRecord');
+          await SalesRecord.create([{
+            saleDate: txnData.date,
+            reference: txnData.voucherNo,
+            notes: `${voucherType === 'cash_sale' ? 'Cash Sale' : 'Credit Sale'}${customerName ? ' — ' + customerName : ''}`,
+            source: voucherType,
+            lines: resolvedItems.map(i => ({
+              productName: i._doc.name,
+              productCode: i._doc.code || '',
+              quantitySold: i.quantity,
+              sellingPrice: i.sellingPrice,
+              revenue: i.totalRevenue,
+              cogs: i.totalCost,
+              grossProfit: i.totalRevenue - i.totalCost,
+              matchStatus: 'direct_material',
+              ingredientsUsed: [{
+                materialId: i.material,
+                materialName: i._doc.name,
+                unit: i._doc.unit,
+                quantityUsed: i.quantity,
+                unitCost: i.unitCost,
+                totalCost: i.totalCost,
+              }],
+            })),
+            totalRevenue: txnData.totalRevenue,
+            totalCOGS: txnData.totalAmount,
+            grossProfit: txnData.grossProfit,
+            profitMargin: txnData.totalRevenue > 0 ? (txnData.grossProfit / txnData.totalRevenue) * 100 : 0,
+            stockTransaction: transaction._id,
+            importedBy: req.user._id,
+          }], session ? { session } : {});
+        } catch (sErr) {
+          console.warn('[Sale] Could not create companion SalesRecord:', sErr.message);
+        }
+      }
+
+      if (session) {
+        await session.commitTransaction();
+        session.endSession();
+      }
+    } catch (err) {
+      if (session) {
+        await session.abortTransaction();
+        session.endSession();
+      }
+      res.status(400);
+      throw err;
+    }
+
+    const populated = await StockTransaction.findById(transaction._id)
+      .populate('material', 'name unit unitCost category currentStock')
+      .populate('items.material', 'name unit unitCost category currentStock')
+      .populate('supplier', 'name')
+      .populate('performedBy', 'name role');
+
+    invalidateDashboardCache();
+    tg.notifyTransaction(populated, req.user);
+
+    // Notify privileged users who have approval/review rights
+    try {
+      const approvers = await User.find({
+        role: { $in: ['developer', 'admin', 'manager'] },
+        isActive: true,
+      }).select('_id name role');
+
+      for (const approver of approvers) {
+        if (approver._id.toString() !== req.user._id.toString()) {
+          notify.push({
+            type: 'transaction',
+            title: isSale
+              ? `${voucherType === 'credit_sale' ? 'Credit' : 'Cash'} Sale Awaiting Approval`
+              : 'Voucher Awaiting Approval',
+            message: `${req.user.name} recorded ${populated.voucherNo} (${isSale ? (voucherType === 'credit_sale' ? 'Credit Sale' : 'Cash Sale') : 'Voucher'}) — ETB ${(populated.totalRevenue || populated.totalAmount).toLocaleString()} requiring review & approval.`,
+            icon: '⏳',
+            link: isSale ? (voucherType === 'credit_sale' ? '/sales/credit' : '/sales/cash') : '/transactions',
+            severity: 'warning',
+            userId: approver._id,
+          });
+        }
+      }
+    } catch (nErr) {
+      console.warn('[Sale Notify] Failed to notify approvers:', nErr.message);
+    }
+
+    // Notify the submitting user
+    notify.push({
+      type: 'transaction',
+      title: isSale ? 'Sale Submitted for Approval' : 'New Stock Transaction',
+      message: `${populated.voucherNo} recorded and sent for review & approval before inventory deduction.`,
+      icon: isSale ? '📝' : (populated.type === 'in' ? '📥' : '📤'),
+      link: isSale ? (voucherType === 'credit_sale' ? '/sales/credit' : '/sales/cash') : '/transactions',
+      severity: 'info',
+      userId: req.user._id
+    });
+    res.status(201).json(populated);
   });
-  res.status(201).json(populated);
-});
 // ── PUT /api/transactions/:id ─────────────────────────────────────────
 const updateTransaction = asyncHandler(async (req, res) => {
   const transaction = await StockTransaction.findById(req.params.id);
@@ -968,19 +968,19 @@ const updateTransaction = asyncHandler(async (req, res) => {
     const rawTotalAmount = resolvedItems.reduce((s, i) => s + i.totalCost, 0);
     const formattedAttachments = Array.isArray(attachments) && attachments.length > 0
       ? attachments.map(a => ({
-          url: a.url || a,
-          name: a.name || 'Receipt',
-          mimeType: a.mimeType || 'image/jpeg',
-          size: a.size || 0,
-          uploadedAt: a.uploadedAt || new Date(),
-        }))
+        url: a.url || a,
+        name: a.name || 'Receipt',
+        mimeType: a.mimeType || 'image/jpeg',
+        size: a.size || 0,
+        uploadedAt: a.uploadedAt || new Date(),
+      }))
       : (attachment ? [{ url: attachment, name: 'Receipt', mimeType: 'image/jpeg', size: 0, uploadedAt: new Date() }] : []);
 
     const firstItem = resolvedItems[0];
 
     transaction.voucherType = voucherType;
     if (voucherNo) transaction.voucherNo = voucherNo;
-    transaction.supplier    = supplier || undefined;
+    transaction.supplier = supplier || undefined;
     if (req.body.customer !== undefined) transaction.customer = req.body.customer || undefined;
     if (req.body.customerName !== undefined) transaction.customerName = req.body.customerName;
     if (req.body.paymentStatus !== undefined) transaction.paymentStatus = req.body.paymentStatus;
@@ -1002,11 +1002,11 @@ const updateTransaction = asyncHandler(async (req, res) => {
     if (req.body.subTotal !== undefined) transaction.subTotal = Number(req.body.subTotal);
     if (req.body.vatAmount !== undefined) transaction.vatAmount = Number(req.body.vatAmount);
     if (req.body.taxRate !== undefined) transaction.taxRate = Number(req.body.taxRate);
-    transaction.type        = newDirection;
-    transaction.material    = firstItem.material;
-    transaction.quantity    = firstItem.quantity;
-    transaction.unitCost    = firstItem.unitCost;
-    transaction.items       = resolvedItems.map(it => ({
+    transaction.type = newDirection;
+    transaction.material = firstItem.material;
+    transaction.quantity = firstItem.quantity;
+    transaction.unitCost = firstItem.unitCost;
+    transaction.items = resolvedItems.map(it => ({
       material: it.material,
       articleCode: it.articleCode || '',
       articleName: it.articleName || '',
@@ -1037,12 +1037,12 @@ const updateTransaction = asyncHandler(async (req, res) => {
       subTotal: it.subTotal || it.totalCost,
       totalCost: it.totalCost,
     }));
-    transaction.reason      = reason || '';
-    transaction.reference   = reference || '';
-    transaction.notes       = notes || '';
+    transaction.reason = reason || '';
+    transaction.reference = reference || '';
+    transaction.notes = notes || '';
     if (date !== undefined) transaction.date = resolveTransactionDate(date, req);
     transaction.attachments = formattedAttachments;
-    transaction.attachment  = formattedAttachments.length > 0 ? formattedAttachments[0].url : '';
+    transaction.attachment = formattedAttachments.length > 0 ? formattedAttachments[0].url : '';
     transaction.totalAmount = req.body.totalAmount !== undefined ? Number(req.body.totalAmount) : rawTotalAmount;
 
     if (!transaction.trail) transaction.trail = [];
@@ -1147,9 +1147,9 @@ const deleteTransaction = asyncHandler(async (req, res) => {
   }
 
   // Soft delete — move to recycle bin
-  transaction.status      = 'voided';
-  transaction.deletedAt   = new Date();
-  transaction.deletedBy   = req.user?.name || 'System';
+  transaction.status = 'voided';
+  transaction.deletedAt = new Date();
+  transaction.deletedBy = req.user?.name || 'System';
   transaction.deletedFrom = 'transactions';
   await transaction.save();
 
@@ -1197,9 +1197,9 @@ const bulkDeleteTransactions = asyncHandler(async (req, res) => {
       }
       transaction.stockApplied = false;
     }
-    transaction.status      = 'voided';
-    transaction.deletedAt   = new Date();
-    transaction.deletedBy   = req.user?.name || 'System';
+    transaction.status = 'voided';
+    transaction.deletedAt = new Date();
+    transaction.deletedBy = req.user?.name || 'System';
     transaction.deletedFrom = 'transactions';
     await transaction.save();
   }
@@ -1252,8 +1252,8 @@ const restoreTransaction = asyncHandler(async (req, res) => {
     });
   }
 
-  transaction.deletedAt   = null;
-  transaction.deletedBy   = null;
+  transaction.deletedAt = null;
+  transaction.deletedBy = null;
   transaction.deletedFrom = null;
   await transaction.save();
 
@@ -1278,7 +1278,7 @@ const getVoucherSummary = asyncHandler(async (req, res) => {
   if (from || to) {
     match.date = {};
     if (from) match.date.$gte = new Date(from);
-    if (to)   match.date.$lte = new Date(new Date(to).setHours(23, 59, 59, 999));
+    if (to) match.date.$lte = new Date(new Date(to).setHours(23, 59, 59, 999));
   }
 
   const summary = await StockTransaction.aggregate([
@@ -1286,9 +1286,9 @@ const getVoucherSummary = asyncHandler(async (req, res) => {
     {
       $group: {
         _id: '$voucherType',
-        count:       { $sum: 1 },
+        count: { $sum: 1 },
         totalAmount: { $sum: '$totalAmount' },
-        totalQty:    { $sum: '$quantity' },
+        totalQty: { $sum: '$quantity' },
       },
     },
     { $sort: { _id: 1 } },
@@ -1319,10 +1319,10 @@ const advanceTransaction = asyncHandler(async (req, res) => {
   if (!cap) { res.status(400); throw new Error(`Unknown action: ${action}`); }
 
   const transitions = {
-    check:   { from: ['pending'],                               to: 'checked' },
-    approve: { from: ['checked', 'pending'],                   to: 'approved' },
-    post:    { from: ['approved', 'checked', 'pending'],        to: 'posted' },
-    void:    { from: ['pending','checked','approved','posted'], to: 'voided' },
+    check: { from: ['pending'], to: 'checked' },
+    approve: { from: ['checked', 'pending'], to: 'approved' },
+    post: { from: ['approved', 'checked', 'pending'], to: 'posted' },
+    void: { from: ['pending', 'checked', 'approved', 'posted'], to: 'voided' },
   };
 
   const rule = transitions[action];
@@ -1377,9 +1377,9 @@ const advanceTransaction = asyncHandler(async (req, res) => {
   txn.trail = txn.trail || [];
   txn.trail.push({ action: rule.to, by: actor._id, byName: actor.name, byRole: actor.role, note });
 
-  if (action === 'check')   { txn.checkedBy  = actor._id; txn.checkedAt  = new Date(); }
+  if (action === 'check') { txn.checkedBy = actor._id; txn.checkedAt = new Date(); }
   if (action === 'approve') { txn.approvedBy = actor._id; txn.approvedAt = new Date(); }
-  if (action === 'post')    { txn.postedBy   = actor._id; txn.postedAt   = new Date(); }
+  if (action === 'post') { txn.postedBy = actor._id; txn.postedAt = new Date(); }
 
   // ── STOCK IMPACT RULES ────────────────────────────────────────────
   // STRICT RULE: GRVs, Adjustments, and Stock Vouchers ONLY affect stock balance upon APPROVAL or POSTING.
@@ -1424,8 +1424,8 @@ const advanceTransaction = asyncHandler(async (req, res) => {
       txn.stockApplied = false;
     }
     // Automatically move voided transaction to recycle bin
-    txn.deletedAt   = new Date();
-    txn.deletedBy   = actor.name || 'System';
+    txn.deletedAt = new Date();
+    txn.deletedBy = actor.name || 'System';
     txn.deletedFrom = 'transactions';
   }
 
@@ -2148,7 +2148,7 @@ const parseImageSales = asyncHandler(async (req, res) => {
   const { imageBase64, mimeType = 'image/jpeg' } = req.body;
   if (!imageBase64) { res.status(400); throw new Error('No image data provided'); }
 
-  const https    = require('https');
+  const https = require('https');
   const querystring = require('querystring');
 
   const OCR_API_KEY = process.env.OCR_API_KEY || 'helloworld'; // helloworld = free demo key
@@ -2157,18 +2157,18 @@ const parseImageSales = asyncHandler(async (req, res) => {
   const ocrText = await new Promise((resolve, reject) => {
     const postData = querystring.stringify({
       base64Image: `data:${mimeType};base64,${imageBase64}`,
-      language:    'eng',
-      isTable:     'true',
-      OCREngine:   '2',
-      apikey:      OCR_API_KEY,
+      language: 'eng',
+      isTable: 'true',
+      OCREngine: '2',
+      apikey: OCR_API_KEY,
     });
 
     const options = {
       hostname: 'api.ocr.space',
-      path:     '/parse/image',
-      method:   'POST',
-      headers:  {
-        'Content-Type':   'application/x-www-form-urlencoded',
+      path: '/parse/image',
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
         'Content-Length': Buffer.byteLength(postData),
       },
     };
@@ -2224,9 +2224,9 @@ const parseImageSales = asyncHandler(async (req, res) => {
     if (nums.length < 2) continue; // need at least qty + one amount
 
     // Heuristic: first small number = qty, last large number = total amount, middle = avg
-    const qty      = nums[0] <= 1000 ? nums[0] : 1;
+    const qty = nums[0] <= 1000 ? nums[0] : 1;
     const totalAmt = nums[nums.length - 1];
-    const avgAmt   = nums.length >= 3 ? nums[nums.length - 2] : (qty > 0 ? totalAmt / qty : totalAmt);
+    const avgAmt = nums.length >= 3 ? nums[nums.length - 2] : (qty > 0 ? totalAmt / qty : totalAmt);
 
     // Extract product name — text between code and first number
     const afterCode = line.slice(line.indexOf(codeMatch[0]) + codeMatch[0].length);
