@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { ChevronDown, Lock, Building2, X } from 'lucide-react';
+import { ChevronDown, Lock, Building2, X, ArrowRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useThemeSidebar } from '../../context/ThemeSidebarContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -278,50 +278,57 @@ export default function Sidebar({ open, onClose, collapsed = false }) {
   const flyoutRef = React.useRef(null);
   const flyoutTimeoutRef = React.useRef(null);
 
-  const calculateFlyoutTop = useCallback((triggerEl, items) => {
-    if (!triggerEl) return 80;
+  const calculateFlyoutPos = useCallback((triggerEl, items = []) => {
+    if (!triggerEl) return { top: 80, left: 74 };
     const rect = triggerEl.getBoundingClientRect();
-    const approxHeight = Math.min(window.innerHeight - 30, Math.max(140, items.length * 44 + 70));
-    return Math.max(12, Math.min(rect.top, window.innerHeight - approxHeight - 16));
+    const count = items?.length || 1;
+    const approxHeight = Math.min(window.innerHeight - 30, Math.max(100, count * 42 + 70));
+    const top = Math.max(12, Math.min(rect.top, window.innerHeight - approxHeight - 16));
+    const left = Math.round(rect.right + 6);
+    return { top, left };
   }, []);
 
-  const handleOpenFlyout = useCallback((e, group, items, color) => {
+  const handleOpenFlyout = useCallback((e, group, items = [], color = null, directTo = null) => {
     if (!collapsed) return;
     if (flyoutTimeoutRef.current) clearTimeout(flyoutTimeoutRef.current);
-    const topPos = calculateFlyoutTop(e.currentTarget, items);
+    const pos = calculateFlyoutPos(e.currentTarget, items);
     setFlyoutMenu({
       id: group.id,
       label: group.label,
       icon: group.icon,
       color,
-      items,
-      top: topPos,
+      items: items || [],
+      to: directTo || group.to,
+      top: pos.top,
+      left: pos.left,
     });
-  }, [collapsed, calculateFlyoutTop]);
+  }, [collapsed, calculateFlyoutPos]);
 
-  const handleToggleFlyout = useCallback((e, group, items, color) => {
+  const handleToggleFlyout = useCallback((e, group, items = [], color = null, directTo = null) => {
     if (!collapsed) return;
     if (flyoutTimeoutRef.current) clearTimeout(flyoutTimeoutRef.current);
     if (flyoutMenu?.id === group.id) {
       setFlyoutMenu(null);
     } else {
-      const topPos = calculateFlyoutTop(e.currentTarget, items);
+      const pos = calculateFlyoutPos(e.currentTarget, items);
       setFlyoutMenu({
         id: group.id,
         label: group.label,
         icon: group.icon,
         color,
-        items,
-        top: topPos,
+        items: items || [],
+        to: directTo || group.to,
+        top: pos.top,
+        left: pos.left,
       });
     }
-  }, [collapsed, flyoutMenu?.id, calculateFlyoutTop]);
+  }, [collapsed, flyoutMenu?.id, calculateFlyoutPos]);
 
   const handleScheduleCloseFlyout = useCallback(() => {
     if (flyoutTimeoutRef.current) clearTimeout(flyoutTimeoutRef.current);
     flyoutTimeoutRef.current = setTimeout(() => {
       setFlyoutMenu(null);
-    }, 250);
+    }, 350);
   }, []);
 
   const handleCancelCloseFlyout = useCallback(() => {
@@ -550,13 +557,35 @@ export default function Sidebar({ open, onClose, collapsed = false }) {
 
     if (isHeld) {
       if (!isDev) return null;
+      if (collapsed) {
+        return (
+          <div
+            key={item.id}
+            className="relative"
+            onMouseEnter={(e) => handleOpenFlyout(e, { ...item, label: `${item.label} (On Hold)` }, [], itemColor, null)}
+            onMouseLeave={handleScheduleCloseFlyout}
+          >
+            <div
+              className={`w-full flex items-center justify-center rounded-xl ${spacingClass} text-xs select-none cursor-not-allowed opacity-50 ${
+                isDark ? 'text-slate-400 bg-white/[0.02]' : 'text-slate-400 bg-slate-100/50'
+              }`}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+              }}
+            >
+              <span className={getIconBadgeClasses(false)}>
+                <MuiIconResolver name={item.icon} size={resolvedIconSize} />
+              </span>
+            </div>
+          </div>
+        );
+      }
       return (
         <div
           key={item.id}
           title={`${item.label} — Feature on hold / Developer view`}
           className={`group flex items-center justify-between gap-2.5 rounded-xl ${spacingClass} text-xs select-none cursor-not-allowed opacity-50 transition-all ${
-            collapsed ? 'justify-center' : ''
-          } ${
             isDark ? 'text-slate-400 bg-white/[0.02]' : 'text-slate-400 bg-slate-100/50'
           }`}
           onClick={(e) => {
@@ -567,16 +596,51 @@ export default function Sidebar({ open, onClose, collapsed = false }) {
           <span className={getIconBadgeClasses(false)}>
             <MuiIconResolver name={item.icon} size={resolvedIconSize} />
           </span>
-          {!collapsed && (
-            <>
-              <span className="text-[13px] tracking-tight truncate flex-1 font-semibold">
-                {item.label}
+          <span className="text-[13px] tracking-tight truncate flex-1 font-semibold">
+            {item.label}
+          </span>
+          <span className="shrink-0 text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 border border-amber-500/25">
+            Hold
+          </span>
+        </div>
+      );
+    }
+
+    if (collapsed) {
+      const isFlyoutOpen = flyoutMenu?.id === item.id;
+      return (
+        <div
+          key={item.id}
+          className="relative"
+          onMouseEnter={(e) => handleOpenFlyout(e, item, [], itemColor, item.to)}
+          onMouseLeave={handleScheduleCloseFlyout}
+        >
+          <NavLink
+            to={item.to}
+            end={Boolean(item.exact)}
+            onClick={() => {
+              setFlyoutMenu(null);
+              onClose();
+            }}
+            className={({ isActive }) =>
+              `w-full ${getLinkClasses(isFlyoutOpen || isActive)} ${
+                isFlyoutOpen
+                  ? isDark
+                    ? 'bg-white/20 text-white font-bold ring-2 ring-indigo-500/50'
+                    : 'bg-indigo-100 text-indigo-800 font-bold ring-2 ring-indigo-500/30'
+                  : ''
+              }`
+            }
+          >
+            {({ isActive }) => (
+              <span
+                className={getIconBadgeClasses(isFlyoutOpen || isActive)}
+                style={isFlyoutOpen || isActive ? { backgroundColor: itemColor, color: '#ffffff' } : undefined}
+              >
+                <MuiIconResolver name={item.icon} size={resolvedIconSize} />
               </span>
-              <span className="shrink-0 text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 border border-amber-500/25">
-                Hold
-              </span>
-            </>
-          )}
+            )}
+          </NavLink>
         </div>
       );
     }
@@ -916,46 +980,63 @@ export default function Sidebar({ open, onClose, collapsed = false }) {
               <SectionLabel collapsed={collapsed} isDark={isDark} showHeaders={activeTheme?.showSectionHeaders !== false}>
                 Platform Owner
               </SectionLabel>
-              <NavLink
-                to="/developer-console"
-                onClick={onClose}
-                title="System Developer Console"
-                className={({ isActive }) =>
-                  `group flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm font-semibold transition-all duration-150 ${
-                    collapsed ? 'justify-center' : ''
-                  } ${
-                    isActive
-                      ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md'
-                      : isDark
-                      ? 'bg-indigo-950/60 text-indigo-300 hover:bg-indigo-900/60 border border-indigo-800/40'
-                      : 'bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100 border border-indigo-200/80'
-                  }`
+              <div
+                className="relative"
+                onMouseEnter={(e) =>
+                  handleOpenFlyout(
+                    e,
+                    { id: 'dev_console', label: 'Developer Console', icon: 'Building2' },
+                    [],
+                    '#2563eb',
+                    '/developer-console'
+                  )
                 }
+                onMouseLeave={handleScheduleCloseFlyout}
               >
-                {({ isActive }) => (
-                  <>
-                    <span
-                      className={`flex h-7 w-7 shrink-0 items-center justify-center ${badgeRadius} transition-all ${
-                        isActive
-                          ? 'bg-white/20 text-white'
-                          : isDark
-                          ? 'bg-indigo-900 text-indigo-200'
-                          : 'bg-indigo-200/70 text-indigo-800'
-                      }`}
-                    >
-                      <Building2 size={15} strokeWidth={2.5} />
-                    </span>
-                    {!collapsed && (
-                      <div className="flex items-center gap-1.5 truncate">
-                        <span className="text-[13px] font-bold">Developer Console</span>
-                        <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black bg-blue-700 text-white uppercase tracking-wider">
-                          Owner
-                        </span>
-                      </div>
-                    )}
-                  </>
-                )}
-              </NavLink>
+                <NavLink
+                  to="/developer-console"
+                  onClick={() => {
+                    setFlyoutMenu(null);
+                    onClose();
+                  }}
+                  title={collapsed ? 'System Developer Console' : undefined}
+                  className={({ isActive }) =>
+                    `group flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm font-semibold transition-all duration-150 ${
+                      collapsed ? 'justify-center' : ''
+                    } ${
+                      isActive
+                        ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-extrabold shadow-md'
+                        : isDark
+                        ? 'bg-indigo-950/60 text-indigo-300 hover:bg-indigo-900/60 border border-indigo-800/40'
+                        : 'bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100 border border-indigo-200/80'
+                    }`
+                  }
+                >
+                  {({ isActive }) => (
+                    <>
+                      <span
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center ${badgeRadius} transition-all ${
+                          isActive
+                            ? 'bg-white/20 text-white'
+                            : isDark
+                            ? 'bg-indigo-900 text-indigo-200'
+                            : 'bg-indigo-200/70 text-indigo-800'
+                        }`}
+                      >
+                        <Building2 size={15} strokeWidth={2.5} />
+                      </span>
+                      {!collapsed && (
+                        <div className="flex items-center gap-1.5 truncate">
+                          <span className="text-[13px] font-bold">Developer Console</span>
+                          <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black bg-blue-700 text-white uppercase tracking-wider">
+                            Owner
+                          </span>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </NavLink>
+              </div>
             </>
           )}
 
@@ -1032,11 +1113,11 @@ export default function Sidebar({ open, onClose, collapsed = false }) {
       {collapsed && flyoutMenu && (
         <div
           ref={flyoutRef}
-          className="fixed z-50 flex flex-col rounded-2xl shadow-2xl border animate-in fade-in zoom-in-95 duration-150 select-none overflow-hidden"
+          className="fixed z-[60] flex flex-col rounded-2xl shadow-2xl border animate-in fade-in zoom-in-95 duration-150 select-none overflow-hidden before:absolute before:-left-3 before:top-0 before:bottom-0 before:w-3 before:content-['']"
           style={{
-            left: '74px',
+            left: `${flyoutMenu.left || 74}px`,
             top: `${flyoutMenu.top}px`,
-            width: '270px',
+            width: '280px',
             maxHeight: 'calc(100vh - 24px)',
             backgroundColor: isDark ? '#0f172a' : '#ffffff',
             borderColor: isDark ? 'rgba(51, 65, 85, 0.8)' : 'rgba(226, 232, 240, 0.9)',
@@ -1065,7 +1146,9 @@ export default function Sidebar({ open, onClose, collapsed = false }) {
                   {t(flyoutMenu.label)}
                 </h4>
                 <span className={`text-[10px] font-semibold tracking-wide ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                  {flyoutMenu.items.length} {flyoutMenu.items.length === 1 ? 'sub-menu' : 'sub-menus'}
+                  {flyoutMenu.items.length > 0
+                    ? `${flyoutMenu.items.length} ${flyoutMenu.items.length === 1 ? 'sub-menu' : 'sub-menus'}`
+                    : 'Quick Navigation'}
                 </span>
               </div>
             </div>
@@ -1081,8 +1164,29 @@ export default function Sidebar({ open, onClose, collapsed = false }) {
             </button>
           </div>
 
-          {/* Submenu Item List */}
-          <div className="p-1.5 space-y-0.5 overflow-y-auto max-h-[calc(100vh-140px)] scrollbar-thin">
+          {/* Body: Direct Action Card for leaf links, or List of Sub-menus */}
+          {flyoutMenu.items.length === 0 ? (
+            <div className="p-2">
+              <NavLink
+                to={flyoutMenu.to || '/'}
+                end
+                onClick={() => {
+                  setFlyoutMenu(null);
+                  onClose();
+                }}
+                className={`flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl font-bold text-xs transition ${
+                  isDark
+                    ? 'bg-white/10 hover:bg-white/20 text-white shadow-xs'
+                    : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-100 shadow-xs'
+                }`}
+              >
+                <span>Open {t(flyoutMenu.label)}</span>
+                <ArrowRight size={13} className="shrink-0" />
+              </NavLink>
+            </div>
+          ) : (
+            /* Submenu Item List */
+            <div className="p-1.5 space-y-0.5 overflow-y-auto max-h-[calc(100vh-140px)] scrollbar-thin">
             {flyoutMenu.items.map((sub) => {
               // Nested Sub-Group (e.g. Sales and Marketing Management System under Sub System)
               if (sub.isGroup && sub.children?.length > 0) {
@@ -1215,8 +1319,9 @@ export default function Sidebar({ open, onClose, collapsed = false }) {
               );
             })}
           </div>
-        </div>
-      )}
+        )}
+      </div>
+    )}
     </>
   );
 }
