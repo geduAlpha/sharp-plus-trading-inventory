@@ -2,6 +2,7 @@ const asyncHandler = require('express-async-handler');
 const RawMaterial = require('../models/RawMaterial');
 const Purchase = require('../models/Purchase');
 const StockTransaction = require('../models/StockTransaction');
+const SalesRecord = require('../models/SalesRecord');
 const Supplier = require('../models/Supplier');
 const {
   getClientTimezoneOffset,
@@ -44,6 +45,7 @@ const getSummary = asyncHandler(async (req, res) => {
     weekTransactions,
     recentTransactions,
     salesTransactions,
+    salesRecords,
   ] = await Promise.all([
     RawMaterial.find({ isActive: true, deletedAt: null })
       .select('name category unit currentStock reorderLevel unitCost')
@@ -68,7 +70,7 @@ const getSummary = asyncHandler(async (req, res) => {
       deletedAt: null,
       status: { $ne: 'voided' },
     })
-      .select('voucherType voucherNo type quantity totalAmount date createdAt material items supplier customerName performedBy')
+      .select('voucherType voucherNo type quantity totalAmount totalRevenue date createdAt material items supplier customerName performedBy paymentType reference')
       .populate('material', 'name unit')
       .populate('items.material', 'name unit')
       .populate('supplier', 'name')
@@ -80,10 +82,12 @@ const getSummary = asyncHandler(async (req, res) => {
       voucherType: { $in: ['cash_sale', 'cash_sales', 'credit_sale', 'credit_sales', 'sales_import'] },
       deletedAt: null,
       status: { $ne: 'voided' },
-    }).select('voucherType totalAmount date customerName items').lean(),
+    }).select('voucherType voucherNo reference paymentType totalAmount totalRevenue date createdAt customerName items').lean(),
+    SalesRecord.find().select('voucherNo reference source totalRevenue totalAmount saleDate importDate createdAt stockTransaction').lean(),
   ]);
 
-  // Compute Cash and Credit Sales metrics
+  // ── Unified Cash Sales (CSV) & Credit Sales (CrSV) Classification & Summation ──
+  // Deduplicates records and ensures imported transactions with CSV or CrSV map to their respective totals
   let totalCashSales = 0;
   let totalCreditSales = 0;
   let cashSalesCount = 0;
@@ -91,20 +95,84 @@ const getSummary = asyncHandler(async (req, res) => {
   let todayCashSales = 0;
   let todayCreditSales = 0;
 
-  for (const s of (salesTransactions || [])) {
-    const isCash = s.voucherType === 'cash_sale' || s.voucherType === 'cash_sales';
-    const isCredit = s.voucherType === 'credit_sale' || s.voucherType === 'credit_sales';
-    const amt = Number(s.totalAmount) || 0;
-    const isToday = s.date && new Date(s.date) >= startOfToday;
+  const seenTxnIds = new Set();
+  const seenVoucherNos = new Set();
 
-    if (isCash) {
-      totalCashSales += amt;
-      cashSalesCount += 1;
-      if (isToday) todayCashSales += amt;
-    } else if (isCredit) {
+  // 1. Process StockTransactions (both prepared vouchers & imported sales)
+  for (const st of (salesTransactions || [])) {
+    seenTxnIds.add(st._id.toString());
+    if (st.voucherNo) seenVoucherNos.add(st.voucherNo.trim().toUpperCase());
+
+    // Amount: prioritize recorded revenue from sale
+    let amt = Number(st.totalRevenue || 0);
+    if (!amt) {
+      const match = (salesRecords || []).find(sr =>
+        (sr.stockTransaction && sr.stockTransaction.toString() === st._id.toString()) ||
+        (sr.voucherNo && sr.voucherNo.trim().toUpperCase() === st.voucherNo?.trim().toUpperCase()) ||
+        (sr.reference && st.reference && sr.reference.trim().toLowerCase() === st.reference.trim().toLowerCase())
+      );
+      if (match && (match.totalRevenue || match.totalAmount)) {
+        amt = Number(match.totalRevenue || match.totalAmount);
+      } else {
+        amt = Number(st.totalAmount || 0);
+      }
+    }
+
+    const vNo = String(st.voucherNo || '').trim();
+    const ref = String(st.reference || '').trim();
+    const vType = String(st.voucherType || '').trim().toLowerCase();
+    const pay = String(st.paymentType || '').trim().toLowerCase();
+
+    // Credit Sales: CrSV, CRSV, CRSALE, credit_sale, paymentType credit
+    const isCredit =
+      /^(CrSV|CRSV|CRSALE)/i.test(vNo) ||
+      /(CrSV|CRSV|credit_sale|credit_sales)/i.test(ref) ||
+      vType === 'credit_sale' || vType === 'credit_sales' ||
+      pay === 'credit';
+
+    const txDate = st.date || st.createdAt;
+    const isToday = txDate && new Date(txDate) >= startOfToday;
+
+    if (isCredit) {
       totalCreditSales += amt;
       creditSalesCount += 1;
       if (isToday) todayCreditSales += amt;
+    } else {
+      // Cash Sales (CSV, CSALE, sales_import, or default)
+      totalCashSales += amt;
+      cashSalesCount += 1;
+      if (isToday) todayCashSales += amt;
+    }
+  }
+
+  // 2. Process independent SalesRecords (POS/Excel reports) that have no companion StockTransaction
+  for (const sr of (salesRecords || [])) {
+    const vNo = String(sr.voucherNo || '').trim().toUpperCase();
+    const ref = String(sr.reference || '').trim().toUpperCase();
+
+    // Prevent double counting if already processed via StockTransaction
+    if (vNo && seenVoucherNos.has(vNo)) continue;
+    if (ref && seenVoucherNos.has(ref)) continue;
+    if (sr.stockTransaction && seenTxnIds.has(sr.stockTransaction.toString())) continue;
+
+    const amt = Number(sr.totalRevenue || sr.totalAmount || 0);
+    const saleDate = sr.saleDate || sr.importDate || sr.createdAt;
+    const isToday = saleDate && new Date(saleDate) >= startOfToday;
+
+    const isCredit =
+      /^(CrSV|CRSV|CRSALE)/i.test(vNo) ||
+      /^(CrSV|CRSV|CRSALE)/i.test(ref) ||
+      sr.source === 'credit_sale' ||
+      sr.paymentType === 'credit';
+
+    if (isCredit) {
+      totalCreditSales += amt;
+      creditSalesCount += 1;
+      if (isToday) todayCreditSales += amt;
+    } else {
+      totalCashSales += amt;
+      cashSalesCount += 1;
+      if (isToday) todayCashSales += amt;
     }
   }
 

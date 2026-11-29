@@ -142,7 +142,7 @@ const updateSettings = asyncHandler(async (req, res) => {
   const numericFields = [
     'currencySymbol', 'currency', // handle string/symbol
     'lowStockThresholdDefault', 'taxRate',
-    'contingencyPercent', 'overheadPercent', 'defaultFoodCostPercent',
+    'contingencyPercent', 'overheadPercent', 'defaultArticleCostPercent',
     'rawMaterialPriceAdjustValue', 'productSellingPriceAdjustPercent',
   ];
 
@@ -211,7 +211,7 @@ const updateSettings = asyncHandler(async (req, res) => {
     { field: 'taxRate', defaultVal: 15 },
     { field: 'contingencyPercent', defaultVal: 10 },
     { field: 'overheadPercent', defaultVal: 25 },
-    { field: 'defaultFoodCostPercent', defaultVal: 30 },
+    { field: 'defaultArticleCostPercent', defaultVal: 30 },
     { field: 'rawMaterialPriceAdjustValue', defaultVal: 0 },
     { field: 'productSellingPriceAdjustPercent', defaultVal: 0 },
   ];

@@ -13,7 +13,7 @@ const emptyForm = {
   code: '',
   name: '',
   category: '',
-  parentCategory: 'FOOD',
+  parentCategory: 'Article',
   uom: 'Pcs',
   description: '',
   sellingPrice: 0,
@@ -107,7 +107,7 @@ const Products = () => {
       code: p.code || '',
       name: p.name,
       category: p.category,
-      parentCategory: p.parentCategory || 'FOOD',
+      parentCategory: p.parentCategory || 'Article',
       uom: p.uom || 'Pcs',
       description: p.description,
       sellingPrice: p.sellingPrice,
@@ -410,7 +410,7 @@ const Products = () => {
     return products.map(p => ({
       'Code': p.code || '—',
       'Product Name': p.name,
-      'Department': p.parentCategory || 'FOOD',
+      'Department': p.parentCategory || 'Article',
       'Category': p.category || 'General',
       'Unit (UOM)': p.uom || 'Pcs',
       'Selling Price (ETB)': Number(p.sellingPrice || 0).toFixed(2),
@@ -785,7 +785,7 @@ const Products = () => {
             <div>
               <label className="mb-1 block text-sm font-medium text-ink-600">Parent Category</label>
               <input value={form.parentCategory} onChange={(e) => setForm({ ...form, parentCategory: e.target.value })}
-                placeholder="e.g. FOOD"
+                placeholder="e.g. Article"
                 className="w-full rounded-lg border border-ink-200 px-3 py-2 text-sm outline-none focus:border-blue-500" />
             </div>
             <div>
@@ -932,7 +932,7 @@ const Products = () => {
                         { label: 'Total after Contingency', value: selectedProduct.costBreakdown.withContingency, color: 'text-ink-700 font-semibold', divider: true },
                         { label: `+ Overhead (${selectedProduct.costBreakdown.settings?.overheadPercent}%)`, value: selectedProduct.costBreakdown.overheadAmount, color: 'text-violet-600' },
                         { label: 'Total Cost (G Total Cost)', value: selectedProduct.costBreakdown.totalCost, color: 'text-ink-900 font-black', divider: true },
-                        { label: `Suggested Price @ ${selectedProduct.costBreakdown.settings?.defaultFoodCostPercent}% Food Cost`, value: selectedProduct.costBreakdown.suggestedSellingPrice, color: 'text-emerald-700 font-black' },
+                        { label: `Suggested Price @ ${selectedProduct.costBreakdown.settings?.defaultArticleCostPercent}% Article Cost`, value: selectedProduct.costBreakdown.suggestedSellingPrice, color: 'text-emerald-700 font-black' },
                       ].map(({ label, value, color, divider }) => (
                         <tr key={label} className={divider ? 'border-t border-emerald-200' : ''}>
                           <td className="px-4 py-1.5 text-ink-600">{label}</td>
@@ -952,7 +952,7 @@ const Products = () => {
                         { pct: 50, val: selectedProduct.costBreakdown.sellingAt50pct },
                       ].map(({ pct, val }) => (
                         <div key={pct} className="rounded-lg bg-white border border-emerald-200 px-3 py-1.5 text-center">
-                          <p className="text-[9px] text-ink-400">Food cost {pct}%</p>
+                          <p className="text-[9px] text-ink-400">Article cost {pct}%</p>
                           <p className="font-black text-emerald-800 text-xs">ETB {Number(val ?? 0).toFixed(2)}</p>
                         </div>
                       ))}

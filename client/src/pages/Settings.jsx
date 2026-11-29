@@ -298,67 +298,67 @@ export const CRUD_MODULE_ROWS = [
 
 export const CRUD_SCREENSHOT_DEFAULTS = {
   raw_materials: {
-    view:    { storekeeper: true,  cashier: true,  waiter: false, supervisor: true,  manager: true, admin: true },
-    create:  { storekeeper: true,  cashier: false, waiter: false, supervisor: true,  manager: true, admin: true },
-    edit:    { storekeeper: false, cashier: false, waiter: false, supervisor: true,  manager: true, admin: true },
-    delete:  { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: false, admin: true },
+    view: { storekeeper: true, cashier: true, waiter: false, supervisor: true, manager: true, admin: true },
+    create: { storekeeper: true, cashier: false, waiter: false, supervisor: true, manager: true, admin: true },
+    edit: { storekeeper: false, cashier: false, waiter: false, supervisor: true, manager: true, admin: true },
+    delete: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: false, admin: true },
     approve: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: true, admin: true },
-    reject:  { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: true, admin: true },
-    export:  { storekeeper: true,  cashier: true,  waiter: false, supervisor: true,  manager: true, admin: true },
+    reject: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: true, admin: true },
+    export: { storekeeper: true, cashier: true, waiter: false, supervisor: true, manager: true, admin: true },
   },
   products: {
-    view:    { storekeeper: true,  cashier: true,  waiter: true,  supervisor: true,  manager: true, admin: true },
-    create:  { storekeeper: false, cashier: false, waiter: false, supervisor: true,  manager: true, admin: true },
-    edit:    { storekeeper: false, cashier: false, waiter: false, supervisor: true,  manager: true, admin: true },
-    delete:  { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: false, admin: true },
+    view: { storekeeper: true, cashier: true, waiter: true, supervisor: true, manager: true, admin: true },
+    create: { storekeeper: false, cashier: false, waiter: false, supervisor: true, manager: true, admin: true },
+    edit: { storekeeper: false, cashier: false, waiter: false, supervisor: true, manager: true, admin: true },
+    delete: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: false, admin: true },
     approve: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: true, admin: true },
-    reject:  { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: true, admin: true },
-    export:  { storekeeper: true,  cashier: true,  waiter: false, supervisor: true,  manager: true, admin: true },
+    reject: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: true, admin: true },
+    export: { storekeeper: true, cashier: true, waiter: false, supervisor: true, manager: true, admin: true },
   },
   suppliers: {
-    view:    { storekeeper: true,  cashier: true,  waiter: false, supervisor: true,  manager: true, admin: true },
-    create:  { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: true, admin: true },
-    edit:    { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: true, admin: true },
-    delete:  { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: false, admin: true },
+    view: { storekeeper: true, cashier: true, waiter: false, supervisor: true, manager: true, admin: true },
+    create: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: true, admin: true },
+    edit: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: true, admin: true },
+    delete: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: false, admin: true },
     approve: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: true, admin: true },
-    reject:  { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: true, admin: true },
-    export:  { storekeeper: false, cashier: false, waiter: false, supervisor: true,  manager: true, admin: true },
+    reject: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: true, admin: true },
+    export: { storekeeper: false, cashier: false, waiter: false, supervisor: true, manager: true, admin: true },
   },
   overhead_expenses: {
-    view:    { storekeeper: true,  cashier: false, waiter: false, supervisor: true,  manager: true, admin: true },
-    create:  { storekeeper: false, cashier: false, waiter: false, supervisor: true,  manager: true, admin: true },
-    edit:    { storekeeper: false, cashier: false, waiter: false, supervisor: true,  manager: true, admin: true },
-    delete:  { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: false, admin: true },
+    view: { storekeeper: true, cashier: false, waiter: false, supervisor: true, manager: true, admin: true },
+    create: { storekeeper: false, cashier: false, waiter: false, supervisor: true, manager: true, admin: true },
+    edit: { storekeeper: false, cashier: false, waiter: false, supervisor: true, manager: true, admin: true },
+    delete: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: false, admin: true },
     approve: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: true, admin: true },
-    reject:  { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: true, admin: true },
-    export:  { storekeeper: false, cashier: false, waiter: false, supervisor: true,  manager: true, admin: true },
+    reject: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: true, admin: true },
+    export: { storekeeper: false, cashier: false, waiter: false, supervisor: true, manager: true, admin: true },
   },
   stock_movements: {
-    view:    { storekeeper: true,  cashier: true,  waiter: false, supervisor: true,  manager: true, admin: true },
-    create:  { storekeeper: true,  cashier: false, waiter: false, supervisor: true,  manager: true, admin: true },
-    edit:    { storekeeper: false, cashier: false, waiter: false, supervisor: true,  manager: true, admin: true },
-    delete:  { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: false, admin: true },
-    approve: { storekeeper: false, cashier: false, waiter: false, supervisor: true,  manager: true, admin: true },
-    reject:  { storekeeper: false, cashier: false, waiter: false, supervisor: true,  manager: true, admin: true },
-    export:  { storekeeper: true,  cashier: true,  waiter: false, supervisor: true,  manager: true, admin: true },
+    view: { storekeeper: true, cashier: true, waiter: false, supervisor: true, manager: true, admin: true },
+    create: { storekeeper: true, cashier: false, waiter: false, supervisor: true, manager: true, admin: true },
+    edit: { storekeeper: false, cashier: false, waiter: false, supervisor: true, manager: true, admin: true },
+    delete: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: false, admin: true },
+    approve: { storekeeper: false, cashier: false, waiter: false, supervisor: true, manager: true, admin: true },
+    reject: { storekeeper: false, cashier: false, waiter: false, supervisor: true, manager: true, admin: true },
+    export: { storekeeper: true, cashier: true, waiter: false, supervisor: true, manager: true, admin: true },
   },
   purchases: {
-    view:    { storekeeper: true,  cashier: true,  waiter: false, supervisor: true,  manager: true, admin: true },
-    create:  { storekeeper: true,  cashier: false, waiter: false, supervisor: true,  manager: true, admin: true },
-    edit:    { storekeeper: false, cashier: false, waiter: false, supervisor: true,  manager: true, admin: true },
-    delete:  { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: false, admin: true },
-    approve: { storekeeper: false, cashier: false, waiter: false, supervisor: true,  manager: true, admin: true },
-    reject:  { storekeeper: false, cashier: false, waiter: false, supervisor: true,  manager: true, admin: true },
-    export:  { storekeeper: true,  cashier: true,  waiter: false, supervisor: true,  manager: true, admin: true },
+    view: { storekeeper: true, cashier: true, waiter: false, supervisor: true, manager: true, admin: true },
+    create: { storekeeper: true, cashier: false, waiter: false, supervisor: true, manager: true, admin: true },
+    edit: { storekeeper: false, cashier: false, waiter: false, supervisor: true, manager: true, admin: true },
+    delete: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: false, admin: true },
+    approve: { storekeeper: false, cashier: false, waiter: false, supervisor: true, manager: true, admin: true },
+    reject: { storekeeper: false, cashier: false, waiter: false, supervisor: true, manager: true, admin: true },
+    export: { storekeeper: true, cashier: true, waiter: false, supervisor: true, manager: true, admin: true },
   },
   employees: {
-    view:    { storekeeper: true,  cashier: false, waiter: false, supervisor: true,  manager: true, admin: true },
-    create:  { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: false, admin: true },
-    edit:    { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: true, admin: true },
-    delete:  { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: false, admin: true },
+    view: { storekeeper: true, cashier: false, waiter: false, supervisor: true, manager: true, admin: true },
+    create: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: false, admin: true },
+    edit: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: true, admin: true },
+    delete: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: false, admin: true },
     approve: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: false, admin: true },
-    reject:  { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: false, admin: true },
-    export:  { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: true, admin: true },
+    reject: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: false, admin: true },
+    export: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: true, admin: true },
   },
 };
 
@@ -464,7 +464,7 @@ export default function Settings() {
     // Pricing & Cost Parameters
     contingencyPercent: 10,
     overheadPercent: 25,
-    defaultFoodCostPercent: 30,
+    defaultArticleCostPercent: 30,
     rawMaterialPriceAdjustType: 'percent',
     rawMaterialPriceAdjustValue: 0,
     productSellingPriceAdjustPercent: 0,
@@ -1968,12 +1968,12 @@ export default function Settings() {
               key={tab.id}
               onClick={() => setTab(tab.id)}
               className={`flex items-center gap-2 border-b-2 px-3 py-3 text-xs sm:text-sm font-semibold transition whitespace-nowrap ${isActive
-                  ? isDevTab
-                    ? 'border-amber-500 text-amber-600 font-bold'
-                    : 'border-blue-600 text-blue-600 font-bold'
-                  : isDevTab
-                    ? 'border-transparent text-amber-700 hover:text-amber-900'
-                    : 'border-transparent text-ink-500 hover:text-ink-800'
+                ? isDevTab
+                  ? 'border-amber-500 text-amber-600 font-bold'
+                  : 'border-blue-600 text-blue-600 font-bold'
+                : isDevTab
+                  ? 'border-transparent text-amber-700 hover:text-amber-900'
+                  : 'border-transparent text-ink-500 hover:text-ink-800'
                 }`}
             >
               <Icon size={16} className={isDevTab ? 'text-amber-500' : isActive ? 'text-blue-600' : 'text-ink-400'} />
@@ -2641,7 +2641,7 @@ export default function Settings() {
               <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-700">Admin Exclusive</span>
             </div>
             <p className="text-xs text-ink-400 mb-6">
-              Configure contingency, overhead, food cost %, and raw material price adjustments. These are applied automatically when calculating recipe costs and suggested selling prices on all products.
+              Configure contingency, overhead, Article cost %, and raw material price adjustments. These are applied automatically when calculating recipe costs and suggested selling prices on all products.
             </p>
 
             {/* Live Preview */}
@@ -2650,7 +2650,7 @@ export default function Settings() {
               const adjVal = Number(systemForm.rawMaterialPriceAdjustValue) || 0;
               const cont = Number(systemForm.contingencyPercent) || 0;
               const ovhd = Number(systemForm.overheadPercent) || 0;
-              const fc = Math.max(Number(systemForm.defaultFoodCostPercent) || 30, 1);
+              const fc = Math.max(Number(systemForm.defaultArticleCostPercent) || 30, 1);
               // Example: raw material cost = 357.90 ETB (from the screenshot)
               const exampleRaw = 357.90;
               const adjCost = adjType === 'percent'
@@ -2683,7 +2683,7 @@ export default function Settings() {
                   <div className="mt-3 flex flex-wrap gap-2">
                     {[30, 35, 40, 50].map(pct => (
                       <span key={pct} className="rounded-lg bg-white border border-emerald-200 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
-                        Food cost {pct}% → Sell at {fmt(total / (pct / 100))}
+                        Article cost {pct}% → Sell at {fmt(total / (pct / 100))}
                       </span>
                     ))}
                   </div>
@@ -2781,10 +2781,10 @@ export default function Settings() {
                 </div>
               </div>
 
-              {/* Default Food Cost % */}
+              {/* Default Article Cost % */}
               <div>
                 <label className="block text-xs font-bold text-ink-700 mb-1.5">
-                  Default Food Cost % <span className="font-normal text-ink-400">(used to calculate suggested selling price)</span>
+                  Default Article Cost % <span className="font-normal text-ink-400">(used to calculate suggested selling price)</span>
                 </label>
                 <div className="flex items-center gap-4">
                   <div className="relative w-48">
@@ -2793,8 +2793,8 @@ export default function Settings() {
                       min="1"
                       max="100"
                       step="1"
-                      value={systemForm.defaultFoodCostPercent}
-                      onChange={e => setSystemForm(p => ({ ...p, defaultFoodCostPercent: e.target.value }))}
+                      value={systemForm.defaultArticleCostPercent}
+                      onChange={e => setSystemForm(p => ({ ...p, defaultArticleCostPercent: e.target.value }))}
                       className="w-full rounded-xl border border-ink-200 py-2.5 pl-3 pr-10 text-sm outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                       placeholder="30"
                     />
@@ -2805,8 +2805,8 @@ export default function Settings() {
                       <button
                         key={pct}
                         type="button"
-                        onClick={() => setSystemForm(p => ({ ...p, defaultFoodCostPercent: pct }))}
-                        className={`rounded-lg px-3 py-1.5 text-xs font-bold transition border ${Number(systemForm.defaultFoodCostPercent) === pct
+                        onClick={() => setSystemForm(p => ({ ...p, defaultArticleCostPercent: pct }))}
+                        className={`rounded-lg px-3 py-1.5 text-xs font-bold transition border ${Number(systemForm.defaultArticleCostPercent) === pct
                           ? 'bg-emerald-600 text-white border-emerald-600'
                           : 'bg-white text-ink-600 border-ink-200 hover:border-emerald-400 hover:text-emerald-700'
                           }`}
@@ -2817,7 +2817,7 @@ export default function Settings() {
                   </div>
                 </div>
                 <p className="text-[10px] text-ink-400 mt-1">
-                  If total cost = ETB 492, at 30% food cost → suggested price = ETB 1,640. Industry standard: 28–35%
+                  If total cost = ETB 492, at 30% Article cost → suggested price = ETB 1,640. Industry standard: 28–35%
                 </p>
               </div>
 
@@ -2967,8 +2967,8 @@ export default function Settings() {
                       key={th.id}
                       onClick={() => handleDevThemeSelect(th.id)}
                       className={`p-3.5 rounded-2xl border cursor-pointer transition relative flex flex-col justify-between ${isSelected
-                          ? 'border-amber-400 bg-amber-50/20 ring-2 ring-amber-400/20 shadow-xs'
-                          : 'border-ink-200 bg-white hover:border-ink-300'
+                        ? 'border-amber-400 bg-amber-50/20 ring-2 ring-amber-400/20 shadow-xs'
+                        : 'border-ink-200 bg-white hover:border-ink-300'
                         }`}
                     >
                       <div>
@@ -3023,8 +3023,8 @@ export default function Settings() {
                     {(systemSaving || savingUserPerms)
                       ? 'Saving to Database…'
                       : privilegeScope === 'user'
-                      ? `Save ${selectedUserObj?.name || 'User'} Access`
-                      : 'Save Changes Now'}
+                        ? `Save ${selectedUserObj?.name || 'User'} Access`
+                        : 'Save Changes Now'}
                   </p>
                 </div>
               </button>
@@ -3105,11 +3105,10 @@ export default function Settings() {
               <button
                 type="button"
                 onClick={() => setPrivilegeScope('role')}
-                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
-                  privilegeScope === 'role'
+                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${privilegeScope === 'role'
                     ? 'bg-white text-blue-700 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
-                }`}
+                  }`}
               >
                 <Shield size={14} className={privilegeScope === 'role' ? 'text-blue-600' : 'text-slate-400'} />
                 <span>By System Role</span>
@@ -3117,18 +3116,16 @@ export default function Settings() {
               <button
                 type="button"
                 onClick={() => setPrivilegeScope('user')}
-                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
-                  privilegeScope === 'user'
+                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${privilegeScope === 'user'
                     ? 'bg-blue-600 text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
-                }`}
+                  }`}
               >
                 <Users size={14} className={privilegeScope === 'user' ? 'text-white' : 'text-slate-400'} />
                 <span>By Selected User</span>
                 {usersList.length > 0 && (
-                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-                    privilegeScope === 'user' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
-                  }`}>
+                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${privilegeScope === 'user' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
+                    }`}>
                     {usersList.length}
                   </span>
                 )}
@@ -3139,696 +3136,694 @@ export default function Settings() {
           {privilegeScope === 'role' && (
             <>
               {/* Main Matrix Card */}
-          <Card className="p-6 border border-ink-100 shadow-sm rounded-2xl bg-white">
-            {/* Header with shield icon */}
-            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-ink-100">
-              <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 border border-blue-100 text-blue-600">
-                  <Shield size={22} className="stroke-[2.2]" />
-                </div>
-                <div>
-                  <h2 className="text-lg font-black text-ink-900 tracking-tight">
-                    System Roles &amp; Permissions Matrix
-                  </h2>
-                  <p className="text-xs text-ink-400 mt-0.5">
-                    Your current assigned role is <span className="font-bold text-ink-700">{user?.role === 'developer' ? 'Dev' : user?.role}</span>. You can modify the system permissions below.
-                  </p>
-                </div>
-              </div>
+              <Card className="p-6 border border-ink-100 shadow-sm rounded-2xl bg-white">
+                {/* Header with shield icon */}
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-ink-100">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 border border-blue-100 text-blue-600">
+                      <Shield size={22} className="stroke-[2.2]" />
+                    </div>
+                    <div>
+                      <h2 className="text-lg font-black text-ink-900 tracking-tight">
+                        System Roles &amp; Permissions Matrix
+                      </h2>
+                      <p className="text-xs text-ink-400 mt-0.5">
+                        Your current assigned role is <span className="font-bold text-ink-700">{user?.role === 'developer' ? 'Dev' : user?.role}</span>. You can modify the system permissions below.
+                      </p>
+                    </div>
+                  </div>
 
-              <div className="flex items-center gap-2 self-end sm:self-auto">
-                <button
-                  type="button"
-                  onClick={handleResetCapabilityDefaults}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-ink-200 bg-white px-3.5 py-2 text-xs font-semibold text-ink-600 hover:bg-ink-50 transition shadow-xs"
-                >
-                  <RotateCcw size={13} /> Reset Defaults
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSystemSubmit}
-                  disabled={systemSaving}
-                  className="inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 px-4 py-2 text-xs font-bold text-white shadow-sm transition disabled:opacity-50"
-                >
-                  <Save size={14} /> {systemSaving ? 'Saving Changes…' : 'Save Changes'}
-                </button>
-              </div>
-            </div>
-
-            {/* Bulk Action Controls Bar for Capabilities */}
-            <div className="mt-4 rounded-xl border border-ink-200/80 bg-slate-50/70 p-3.5 space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                <div className="flex items-center gap-2">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-100 text-blue-700">
-                    <SlidersHorizontal size={13} />
-                  </span>
-                  <span className="text-xs font-bold text-ink-800 uppercase tracking-wide">
-                    Capability Controls
-                  </span>
-                  <span className="text-[11px] text-ink-400">
-                    (Bulk toggle role capabilities across all system roles)
-                  </span>
+                  <div className="flex items-center gap-2 self-end sm:self-auto">
+                    <button
+                      type="button"
+                      onClick={handleResetCapabilityDefaults}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-ink-200 bg-white px-3.5 py-2 text-xs font-semibold text-ink-600 hover:bg-ink-50 transition shadow-xs"
+                    >
+                      <RotateCcw size={13} /> Reset Defaults
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSystemSubmit}
+                      disabled={systemSaving}
+                      className="inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 px-4 py-2 text-xs font-bold text-white shadow-sm transition disabled:opacity-50"
+                    >
+                      <Save size={14} /> {systemSaving ? 'Saving Changes…' : 'Save Changes'}
+                    </button>
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-2 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => handleSelectAllCapabilities(true)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
-                  >
-                    <CheckSquare size={13} className="text-blue-600" />
-                    <span>All ON</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSelectAllCapabilities(false)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-red-50 hover:border-red-300 hover:text-red-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
-                  >
-                    <Square size={13} className="text-red-600" />
-                    <span>None (OFF)</span>
-                  </button>
-                </div>
-              </div>
-            </div>
+                {/* Bulk Action Controls Bar for Capabilities */}
+                <div className="mt-4 rounded-xl border border-ink-200/80 bg-slate-50/70 p-3.5 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-100 text-blue-700">
+                        <SlidersHorizontal size={13} />
+                      </span>
+                      <span className="text-xs font-bold text-ink-800 uppercase tracking-wide">
+                        Capability Controls
+                      </span>
+                      <span className="text-[11px] text-ink-400">
+                        (Bulk toggle role capabilities across all system roles)
+                      </span>
+                    </div>
 
-            {/* Matrix Table matching screenshot */}
-            <div className="overflow-x-auto mt-4 rounded-xl border border-ink-100">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-ink-100 bg-slate-50/70 text-xs font-bold text-ink-700">
-                    <th className="py-3.5 px-4 font-bold">System Capability</th>
-                    {MATRIX_ROLES.map((r) => (
-                      <th key={r.key} className="py-3.5 px-3 text-center font-bold">
-                        <div className="flex flex-col items-center gap-1">
-                          <span>{r.label}</span>
-                          <div className="flex items-center gap-1 text-[10px] font-normal text-ink-400">
-                            <button
-                              type="button"
-                              onClick={() => handleBulkToggleCapabilityRole(r.key, true)}
-                              className="hover:text-blue-600 hover:underline font-bold"
-                              title={`Enable all capabilities for ${r.label}`}
-                            >
-                              All
-                            </button>
-                            <span>/</span>
-                            <button
-                              type="button"
-                              onClick={() => handleBulkToggleCapabilityRole(r.key, false)}
-                              className="hover:text-red-600 hover:underline font-bold"
-                              title={`Disable all capabilities for ${r.label}`}
-                            >
-                              None
-                            </button>
-                          </div>
-                        </div>
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-ink-50 text-xs text-ink-800">
-                  {CAPABILITIES.map((cap) => (
-                    <tr key={cap.key} className="hover:bg-slate-50/60 transition-colors">
-                      <td className="py-3 px-4 font-medium text-ink-800 text-[13px]">
-                        <div className="flex items-center justify-between gap-2">
-                          <span>{cap.label}</span>
-                          <div className="flex items-center gap-1 text-[10px] font-bold opacity-75 hover:opacity-100">
-                            <button
-                              type="button"
-                              onClick={() => handleToggleCapabilityRow(cap.key, true)}
-                              className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 hover:bg-blue-100 transition"
-                              title={`Enable ${cap.label} for all roles`}
-                            >
-                              All
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleToggleCapabilityRow(cap.key, false)}
-                              className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 hover:bg-red-100 transition"
-                              title={`Disable ${cap.label} for all roles`}
-                            >
-                              None
-                            </button>
-                          </div>
-                        </div>
-                      </td>
-                      {MATRIX_ROLES.map((r) => {
-                        const isChecked = systemForm.rolePermissions?.[cap.key]?.[r.key] !== undefined
-                          ? Boolean(systemForm.rolePermissions[cap.key][r.key])
-                          : (DEFAULT_CAPABILITY_DEFAULTS[cap.key]?.[r.key] ?? false);
-
-                        return (
-                          <td key={r.key} className="py-3 px-3 text-center">
-                            <input
-                              type="checkbox"
-                              checked={isChecked}
-                              onChange={(e) => handleCapabilityToggle(cap.key, r.key, e.target.checked)}
-                              className="h-4 w-4 rounded border-ink-300 text-blue-600 focus:ring-blue-500 cursor-pointer transition hover:border-blue-400"
-                            />
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Save notice footer */}
-            <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-ink-400 pt-3 border-t border-ink-50">
-              <p>💡 Changes made to capabilities take effect in real-time across user sessions.</p>
-              <button
-                type="button"
-                onClick={handleSystemSubmit}
-                disabled={systemSaving}
-                className="self-end inline-flex items-center gap-1.5 font-bold text-blue-600 hover:text-blue-800"
-              >
-                <Save size={13} /> {systemSaving ? 'Saving…' : 'Quick Save Matrix'}
-              </button>
-            </div>
-          </Card>
-
-          {/* ── Sidebar Navigation Visibility Matrix Card (Matching Screenshot) ── */}
-          <Card className="p-6 border border-ink-100 shadow-sm rounded-2xl bg-white space-y-4">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-start justify-between pb-4 border-b border-ink-100 gap-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600">
-                  <Layers size={22} className="stroke-[2.2]" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-black text-ink-900 tracking-tight">Sidebar Navigation Visibility</h3>
-                  <p className="text-xs text-ink-400 mt-0.5">
-                    Control which sidebar menu items each role can see. Unchecking a section hides it completely for that role.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 self-end sm:self-auto">
-                <button
-                  type="button"
-                  onClick={handleResetNavDefaults}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-ink-200 bg-white px-3.5 py-2 text-xs font-semibold text-ink-600 hover:bg-ink-50 transition shadow-xs"
-                >
-                  <RotateCcw size={13} /> Reset Defaults
-                </button>
-                <Button
-                  type="button"
-                  onClick={handleSystemSubmit}
-                  disabled={systemSaving}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs py-2 px-4 shadow-sm"
-                >
-                  <Save size={13} /> {systemSaving ? 'Saving Visibility…' : 'Save Changes'}
-                </Button>
-              </div>
-            </div>
-
-            {/* Visibility Bulk Controls Bar */}
-            <div className="rounded-xl border border-ink-200/80 bg-slate-50/70 p-3.5 space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                <div className="flex items-center gap-2">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-md bg-emerald-100 text-emerald-700">
-                    <SlidersHorizontal size={13} />
-                  </span>
-                  <span className="text-xs font-bold text-ink-800 uppercase tracking-wide">
-                    Visibility Controls
-                  </span>
-                  <span className="text-[11px] text-ink-400">
-                    (Bulk toggle sidebar menu visibility across active roles)
-                  </span>
+                    <div className="flex items-center gap-2 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectAllCapabilities(true)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
+                      >
+                        <CheckSquare size={13} className="text-blue-600" />
+                        <span>All ON</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectAllCapabilities(false)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-red-50 hover:border-red-300 hover:text-red-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
+                      >
+                        <Square size={13} className="text-red-600" />
+                        <span>None (OFF)</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-2 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => handleSelectAllNav(true)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
-                  >
-                    <CheckSquare size={13} className="text-emerald-600" />
-                    <span>All Visible (ON)</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSelectAllNav(false)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-red-50 hover:border-red-300 hover:text-red-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
-                  >
-                    <Square size={13} className="text-red-600" />
-                    <span>Hide All (OFF)</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Filter & Search Toolbar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-              <div className="relative flex-1 max-w-sm">
-                <Search size={14} className="absolute left-3.5 top-3 text-ink-400" />
-                <input
-                  type="text"
-                  value={navSearch}
-                  onChange={(e) => setNavSearch(e.target.value)}
-                  placeholder="Search sidebar menus and submenus..."
-                  className="w-full rounded-xl border border-ink-200 pl-9 pr-8 py-2 text-xs outline-none focus:border-emerald-500 bg-white"
-                />
-                {navSearch && (
-                  <button
-                    type="button"
-                    onClick={() => setNavSearch('')}
-                    className="absolute right-2.5 top-2.5 text-xs text-ink-400 hover:text-ink-600"
-                  >
-                    ✕
-                  </button>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-ink-600">
-                  <Filter size={13} className="text-ink-400" />
-                  <span>Role:</span>
-                </div>
-                <select
-                  value={navRoleFilter}
-                  onChange={(e) => setNavRoleFilter(e.target.value)}
-                  className="rounded-xl border border-ink-200 px-3 py-1.5 text-xs font-bold text-ink-700 bg-white outline-none focus:border-emerald-500"
-                >
-                  <option value="all">All Roles ({MATRIX_ROLES.length})</option>
-                  {MATRIX_ROLES.map((r) => (
-                    <option key={r.key} value={r.key}>{r.label}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {/* Matrix Table */}
-            <div className="overflow-x-auto rounded-xl border border-ink-100">
-              <table className="min-w-full text-xs text-left">
-                <thead>
-                  <tr className="border-b border-ink-100 bg-slate-50/80 text-ink-700 font-bold">
-                    <th className="py-3 px-4 font-bold text-[13px]">Sidebar Section</th>
-                    {displayedRoles.map((r) => (
-                      <th key={r.key} className="py-3 px-3 text-center font-bold text-[13px]">
-                        <div className="flex flex-col items-center gap-1">
-                          <span>{r.label}</span>
-                          <div className="flex items-center gap-1 text-[10px] font-normal text-ink-400">
-                            <button
-                              type="button"
-                              onClick={() => handleSelectAllNavForRole(r.key)}
-                              className="hover:text-emerald-600 hover:underline"
-                            >
-                              All
-                            </button>
-                            <span>/</span>
-                            <button
-                              type="button"
-                              onClick={() => handleDeselectAllNavForRole(r.key)}
-                              className="hover:text-red-600 hover:underline"
-                            >
-                              None
-                            </button>
-                          </div>
-                        </div>
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-ink-50 text-ink-700">
-                  {filteredNavItems.length === 0 ? (
-                    <tr>
-                      <td colSpan={displayedRoles.length + 1} className="py-8 text-center text-xs text-ink-400 italic">
-                        No sidebar items match "{navSearch}".
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredNavItems.map((nav) => {
-                      return (
-                        <tr key={nav.key} className="hover:bg-slate-50/70 transition-colors bg-white">
-                          <td className="py-2.5 px-4 font-semibold text-ink-900">
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-2">
-                                <span className="text-[13px] text-ink-900 font-bold" title={nav.desc || nav.label}>
-                                  {nav.label}
-                                </span>
-                                {nav.route && (
-                                  <code className="hidden sm:inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-mono text-ink-500">
-                                    {nav.route}
-                                  </code>
-                                )}
+                {/* Matrix Table matching screenshot */}
+                <div className="overflow-x-auto mt-4 rounded-xl border border-ink-100">
+                  <table className="w-full text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-ink-100 bg-slate-50/70 text-xs font-bold text-ink-700">
+                        <th className="py-3.5 px-4 font-bold">System Capability</th>
+                        {MATRIX_ROLES.map((r) => (
+                          <th key={r.key} className="py-3.5 px-3 text-center font-bold">
+                            <div className="flex flex-col items-center gap-1">
+                              <span>{r.label}</span>
+                              <div className="flex items-center gap-1 text-[10px] font-normal text-ink-400">
+                                <button
+                                  type="button"
+                                  onClick={() => handleBulkToggleCapabilityRole(r.key, true)}
+                                  className="hover:text-blue-600 hover:underline font-bold"
+                                  title={`Enable all capabilities for ${r.label}`}
+                                >
+                                  All
+                                </button>
+                                <span>/</span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleBulkToggleCapabilityRole(r.key, false)}
+                                  className="hover:text-red-600 hover:underline font-bold"
+                                  title={`Disable all capabilities for ${r.label}`}
+                                >
+                                  None
+                                </button>
                               </div>
+                            </div>
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-ink-50 text-xs text-ink-800">
+                      {CAPABILITIES.map((cap) => (
+                        <tr key={cap.key} className="hover:bg-slate-50/60 transition-colors">
+                          <td className="py-3 px-4 font-medium text-ink-800 text-[13px]">
+                            <div className="flex items-center justify-between gap-2">
+                              <span>{cap.label}</span>
                               <div className="flex items-center gap-1 text-[10px] font-bold opacity-75 hover:opacity-100">
                                 <button
                                   type="button"
-                                  onClick={() => handleToggleNavRow(nav.key, true)}
-                                  className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition"
-                                  title={`Make ${nav.label} visible for all roles`}
+                                  onClick={() => handleToggleCapabilityRow(cap.key, true)}
+                                  className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 hover:bg-blue-100 transition"
+                                  title={`Enable ${cap.label} for all roles`}
                                 >
                                   All
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => handleToggleNavRow(nav.key, false)}
+                                  onClick={() => handleToggleCapabilityRow(cap.key, false)}
                                   className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 hover:bg-red-100 transition"
-                                  title={`Hide ${nav.label} for all roles`}
+                                  title={`Disable ${cap.label} for all roles`}
                                 >
                                   None
                                 </button>
                               </div>
                             </div>
                           </td>
-                          {displayedRoles.map((r) => {
-                            const isChecked = getNavVisibility(nav.key, r.key);
+                          {MATRIX_ROLES.map((r) => {
+                            const isChecked = systemForm.rolePermissions?.[cap.key]?.[r.key] !== undefined
+                              ? Boolean(systemForm.rolePermissions[cap.key][r.key])
+                              : (DEFAULT_CAPABILITY_DEFAULTS[cap.key]?.[r.key] ?? false);
 
                             return (
-                              <td key={r.key} className="py-3 px-3 text-center align-middle">
+                              <td key={r.key} className="py-3 px-3 text-center">
                                 <input
                                   type="checkbox"
                                   checked={isChecked}
-                                  onChange={(e) => handleNavVisibilityToggle(nav.key, r.key, e.target.checked)}
-                                  className="h-4 w-4 rounded border-ink-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer transition hover:border-emerald-400"
+                                  onChange={(e) => handleCapabilityToggle(cap.key, r.key, e.target.checked)}
+                                  className="h-4 w-4 rounded border-ink-300 text-blue-600 focus:ring-blue-500 cursor-pointer transition hover:border-blue-400"
                                 />
                               </td>
                             );
                           })}
                         </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Table Footer */}
-            <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-ink-400 border-t border-ink-50">
-              <p>🔒 Parent items automatically control submenus. Unchecking a menu item immediately hides it from that role's sidebar and prevents URL navigation.</p>
-              <button
-                type="button"
-                onClick={handleSystemSubmit}
-                disabled={systemSaving}
-                className="self-end inline-flex items-center gap-1.5 font-bold text-emerald-600 hover:text-emerald-800"
-              >
-                <Save size={13} /> {systemSaving ? 'Saving…' : 'Quick Save Visibility'}
-              </button>
-            </div>
-          </Card>
-
-          {/* ── Upgraded 7-Action Role-Based Permission Matrix Card ── */}
-          <Card className="p-6 border border-ink-100 shadow-sm rounded-2xl bg-white space-y-5">
-            {/* Header with Title, Description & Action Buttons */}
-            <div className="flex flex-col lg:flex-row lg:items-start justify-between pb-4 border-b border-ink-100 gap-4">
-              <div className="flex items-center gap-3.5">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600 border border-blue-200/60 shadow-xs flex-shrink-0">
-                  <Shield size={20} />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-display text-base font-bold text-ink-900">
-                      CRUD Action Privileges — Role-Based Permission Matrix
-                    </h3>
-                    <span className="rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-blue-700">
-                      7 Actions
-                    </span>
-                  </div>
-                  <p className="text-xs text-ink-400 mt-0.5">
-                    Control which roles can <strong className="text-emerald-600">View</strong>, <strong className="text-blue-600">Create</strong>, <strong className="text-amber-500">Edit</strong>, <strong className="text-red-600">Delete</strong>, <strong className="text-purple-600">Approve</strong>, <strong className="text-rose-800">Reject</strong>, and <strong className="text-slate-600">Print / Export</strong> records in each module.
-                  </p>
-                </div>
-              </div>
-
-              {/* Quick Save & Reset Controls */}
-              <div className="flex items-center gap-2.5 self-end lg:self-center">
-                <button
-                  type="button"
-                  onClick={handleResetCrudDefaults}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-ink-200 bg-white hover:bg-ink-50 px-3.5 py-2 text-xs font-bold text-ink-600 transition shadow-xs"
-                  title="Reset CRUD permissions to standard defaults"
-                >
-                  <RotateCcw size={13} className="text-ink-500" />
-                  <span>Reset Defaults</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSystemSubmit}
-                  disabled={systemSaving}
-                  className="inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 px-4 py-2 text-xs font-bold text-white shadow-xs transition active:scale-[0.98] disabled:opacity-50"
-                >
-                  <Save size={14} />
-                  <span>{systemSaving ? 'Saving…' : 'Save Changes'}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Bulk Permission Controls Bar */}
-            <div className="rounded-xl border border-ink-200/80 bg-slate-50/70 p-3.5 space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                <div className="flex items-center gap-2">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-100 text-blue-700">
-                    <SlidersHorizontal size={13} />
-                  </span>
-                  <span className="text-xs font-bold text-ink-800 uppercase tracking-wide">
-                    Bulk Permission Controls
-                  </span>
-                  <span className="text-[11px] text-ink-400">
-                    (Click an action to toggle across all modules and active roles)
-                  </span>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
 
-                <div className="flex items-center gap-2 text-xs">
+                {/* Save notice footer */}
+                <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-ink-400 pt-3 border-t border-ink-50">
+                  <p>💡 Changes made to capabilities take effect in real-time across user sessions.</p>
                   <button
                     type="button"
-                    onClick={handleSelectAllCrud}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
+                    onClick={handleSystemSubmit}
+                    disabled={systemSaving}
+                    className="self-end inline-flex items-center gap-1.5 font-bold text-blue-600 hover:text-blue-800"
                   >
-                    <CheckSquare size={13} className="text-blue-600" />
-                    <span>Select All</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleDeselectAllCrud}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-red-50 hover:border-red-300 hover:text-red-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
-                  >
-                    <Square size={13} className="text-red-600" />
-                    <span>Clear All</span>
+                    <Save size={13} /> {systemSaving ? 'Saving…' : 'Quick Save Matrix'}
                   </button>
                 </div>
-              </div>
+              </Card>
 
-              {/* 7 Action Bulk Toggles with Distinct Colors & ON/OFF Controls */}
-              <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-ink-200/60">
-                {CRUD_ACTIONS.map((act) => (
-                  <div
-                    key={act.key}
-                    className="inline-flex items-center rounded-lg border border-ink-200 bg-white overflow-hidden shadow-2xs hover:border-ink-300 transition"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => handleBulkToggleAction(act.key)}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold ${act.color} hover:bg-slate-50 transition border-r border-ink-100`}
-                      title={`Toggle ${act.label} across all modules and roles`}
-                    >
-                      <span className={`w-2 h-2 rounded-full ${act.dot}`} />
-                      <span>{act.label}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleBulkToggleAction(act.key, true)}
-                      className="px-2 py-1.5 text-[11px] font-bold text-emerald-700 hover:bg-emerald-50 transition border-r border-ink-100"
-                      title={`Turn ON ${act.label} for all modules & roles`}
-                    >
-                      ON
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleBulkToggleAction(act.key, false)}
-                      className="px-2 py-1.5 text-[11px] font-bold text-red-600 hover:bg-red-50 transition"
-                      title={`Turn OFF ${act.label} for all modules & roles`}
-                    >
-                      OFF
-                    </button>
+              {/* ── Sidebar Navigation Visibility Matrix Card (Matching Screenshot) ── */}
+              <Card className="p-6 border border-ink-100 shadow-sm rounded-2xl bg-white space-y-4">
+                {/* Header */}
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between pb-4 border-b border-ink-100 gap-4">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600">
+                      <Layers size={22} className="stroke-[2.2]" />
+                    </div>
+                    <div>
+                      <h3 className="text-lg font-black text-ink-900 tracking-tight">Sidebar Navigation Visibility</h3>
+                      <p className="text-xs text-ink-400 mt-0.5">
+                        Control which sidebar menu items each role can see. Unchecking a section hides it completely for that role.
+                      </p>
+                    </div>
                   </div>
-                ))}
-              </div>
-            </div>
 
-            {/* Upgraded 7-Action Role-Based Permission Matrix Table */}
-            <div className="overflow-x-auto rounded-xl border border-ink-200 shadow-2xs max-h-[640px] overflow-y-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead className="sticky top-0 z-30 bg-white shadow-2xs">
-                  {/* Top Level: Module Header & Grouped Role Headers */}
-                  <tr className="border-b border-ink-200 bg-slate-100/90 text-ink-900">
-                    <th
-                      rowSpan={2}
-                      className="sticky left-0 top-0 z-40 py-3 px-4 font-black text-xs text-ink-900 align-middle border-r-2 border-b border-ink-200 bg-slate-100 min-w-[200px] shadow-sm uppercase tracking-wider"
+                  <div className="flex items-center gap-2 self-end sm:self-auto">
+                    <button
+                      type="button"
+                      onClick={handleResetNavDefaults}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-ink-200 bg-white px-3.5 py-2 text-xs font-semibold text-ink-600 hover:bg-ink-50 transition shadow-xs"
                     >
-                      Module / Feature
-                    </th>
-                    {displayedRoles.map((role) => (
-                      <th
-                        key={role.key}
-                        colSpan={7}
-                        className="py-2.5 px-3 text-center font-extrabold text-xs text-ink-900 border-r-2 border-b border-ink-200 bg-slate-100/90 min-w-[480px]"
+                      <RotateCcw size={13} /> Reset Defaults
+                    </button>
+                    <Button
+                      type="button"
+                      onClick={handleSystemSubmit}
+                      disabled={systemSaving}
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs py-2 px-4 shadow-sm"
+                    >
+                      <Save size={13} /> {systemSaving ? 'Saving Visibility…' : 'Save Changes'}
+                    </Button>
+                  </div>
+                </div>
+
+                {/* Visibility Bulk Controls Bar */}
+                <div className="rounded-xl border border-ink-200/80 bg-slate-50/70 p-3.5 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-6 w-6 items-center justify-center rounded-md bg-emerald-100 text-emerald-700">
+                        <SlidersHorizontal size={13} />
+                      </span>
+                      <span className="text-xs font-bold text-ink-800 uppercase tracking-wide">
+                        Visibility Controls
+                      </span>
+                      <span className="text-[11px] text-ink-400">
+                        (Bulk toggle sidebar menu visibility across active roles)
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectAllNav(true)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
                       >
-                        <div className="flex items-center justify-between px-2">
-                          <span className="font-extrabold text-xs uppercase tracking-wider text-ink-900 flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-full bg-blue-600 inline-block" />
-                            {role.label}
-                          </span>
-                          <div className="flex items-center gap-1 text-[10px] font-bold">
-                            <button
-                              type="button"
-                              onClick={() => handleBulkToggleRole(role.key, true)}
-                              className="rounded px-2 py-0.5 bg-blue-50 text-blue-700 hover:bg-blue-100 transition"
-                              title={`Check all 7 permissions for ${role.label}`}
-                            >
-                              ✓ All
-                            </button>
-                            <span className="text-ink-300">|</span>
-                            <button
-                              type="button"
-                              onClick={() => handleBulkToggleRole(role.key, false)}
-                              className="rounded px-2 py-0.5 bg-red-50 text-red-700 hover:bg-red-100 transition"
-                              title={`Uncheck all permissions for ${role.label}`}
-                            >
-                              ✕ None
-                            </button>
-                          </div>
-                        </div>
-                      </th>
-                    ))}
-                  </tr>
+                        <CheckSquare size={13} className="text-emerald-600" />
+                        <span>All Visible (ON)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectAllNav(false)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-red-50 hover:border-red-300 hover:text-red-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
+                      >
+                        <Square size={13} className="text-red-600" />
+                        <span>Hide All (OFF)</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
 
-                  {/* Second Level: 7 Individual Action Headers per Role */}
-                  <tr className="border-b border-ink-200 bg-slate-50 text-[10px] font-black">
-                    {displayedRoles.map((role) => (
-                      <React.Fragment key={role.key}>
-                        {CRUD_ACTIONS.map((act) => (
-                          <th
-                            key={`${role.key}-${act.key}`}
-                            className={`py-2 px-1 text-center font-black tracking-wider ${act.color} ${act.bg} ${
-                              act.key === 'export' ? 'border-r-2 border-ink-200' : 'border-r border-ink-100'
-                            }`}
-                            title={`${role.label}: ${act.desc}`}
-                          >
-                            {act.label}
+                {/* Filter & Search Toolbar */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                  <div className="relative flex-1 max-w-sm">
+                    <Search size={14} className="absolute left-3.5 top-3 text-ink-400" />
+                    <input
+                      type="text"
+                      value={navSearch}
+                      onChange={(e) => setNavSearch(e.target.value)}
+                      placeholder="Search sidebar menus and submenus..."
+                      className="w-full rounded-xl border border-ink-200 pl-9 pr-8 py-2 text-xs outline-none focus:border-emerald-500 bg-white"
+                    />
+                    {navSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setNavSearch('')}
+                        className="absolute right-2.5 top-2.5 text-xs text-ink-400 hover:text-ink-600"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-ink-600">
+                      <Filter size={13} className="text-ink-400" />
+                      <span>Role:</span>
+                    </div>
+                    <select
+                      value={navRoleFilter}
+                      onChange={(e) => setNavRoleFilter(e.target.value)}
+                      className="rounded-xl border border-ink-200 px-3 py-1.5 text-xs font-bold text-ink-700 bg-white outline-none focus:border-emerald-500"
+                    >
+                      <option value="all">All Roles ({MATRIX_ROLES.length})</option>
+                      {MATRIX_ROLES.map((r) => (
+                        <option key={r.key} value={r.key}>{r.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Matrix Table */}
+                <div className="overflow-x-auto rounded-xl border border-ink-100">
+                  <table className="min-w-full text-xs text-left">
+                    <thead>
+                      <tr className="border-b border-ink-100 bg-slate-50/80 text-ink-700 font-bold">
+                        <th className="py-3 px-4 font-bold text-[13px]">Sidebar Section</th>
+                        {displayedRoles.map((r) => (
+                          <th key={r.key} className="py-3 px-3 text-center font-bold text-[13px]">
+                            <div className="flex flex-col items-center gap-1">
+                              <span>{r.label}</span>
+                              <div className="flex items-center gap-1 text-[10px] font-normal text-ink-400">
+                                <button
+                                  type="button"
+                                  onClick={() => handleSelectAllNavForRole(r.key)}
+                                  className="hover:text-emerald-600 hover:underline"
+                                >
+                                  All
+                                </button>
+                                <span>/</span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeselectAllNavForRole(r.key)}
+                                  className="hover:text-red-600 hover:underline"
+                                >
+                                  None
+                                </button>
+                              </div>
+                            </div>
                           </th>
                         ))}
-                      </React.Fragment>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-ink-50 text-ink-700">
+                      {filteredNavItems.length === 0 ? (
+                        <tr>
+                          <td colSpan={displayedRoles.length + 1} className="py-8 text-center text-xs text-ink-400 italic">
+                            No sidebar items match "{navSearch}".
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredNavItems.map((nav) => {
+                          return (
+                            <tr key={nav.key} className="hover:bg-slate-50/70 transition-colors bg-white">
+                              <td className="py-2.5 px-4 font-semibold text-ink-900">
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-[13px] text-ink-900 font-bold" title={nav.desc || nav.label}>
+                                      {nav.label}
+                                    </span>
+                                    {nav.route && (
+                                      <code className="hidden sm:inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-mono text-ink-500">
+                                        {nav.route}
+                                      </code>
+                                    )}
+                                  </div>
+                                  <div className="flex items-center gap-1 text-[10px] font-bold opacity-75 hover:opacity-100">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleToggleNavRow(nav.key, true)}
+                                      className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition"
+                                      title={`Make ${nav.label} visible for all roles`}
+                                    >
+                                      All
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleToggleNavRow(nav.key, false)}
+                                      className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 hover:bg-red-100 transition"
+                                      title={`Hide ${nav.label} for all roles`}
+                                    >
+                                      None
+                                    </button>
+                                  </div>
+                                </div>
+                              </td>
+                              {displayedRoles.map((r) => {
+                                const isChecked = getNavVisibility(nav.key, r.key);
+
+                                return (
+                                  <td key={r.key} className="py-3 px-3 text-center align-middle">
+                                    <input
+                                      type="checkbox"
+                                      checked={isChecked}
+                                      onChange={(e) => handleNavVisibilityToggle(nav.key, r.key, e.target.checked)}
+                                      className="h-4 w-4 rounded border-ink-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer transition hover:border-emerald-400"
+                                    />
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Table Footer */}
+                <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-ink-400 border-t border-ink-50">
+                  <p>🔒 Parent items automatically control submenus. Unchecking a menu item immediately hides it from that role's sidebar and prevents URL navigation.</p>
+                  <button
+                    type="button"
+                    onClick={handleSystemSubmit}
+                    disabled={systemSaving}
+                    className="self-end inline-flex items-center gap-1.5 font-bold text-emerald-600 hover:text-emerald-800"
+                  >
+                    <Save size={13} /> {systemSaving ? 'Saving…' : 'Quick Save Visibility'}
+                  </button>
+                </div>
+              </Card>
+
+              {/* ── Upgraded 7-Action Role-Based Permission Matrix Card ── */}
+              <Card className="p-6 border border-ink-100 shadow-sm rounded-2xl bg-white space-y-5">
+                {/* Header with Title, Description & Action Buttons */}
+                <div className="flex flex-col lg:flex-row lg:items-start justify-between pb-4 border-b border-ink-100 gap-4">
+                  <div className="flex items-center gap-3.5">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600 border border-blue-200/60 shadow-xs flex-shrink-0">
+                      <Shield size={20} />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="font-display text-base font-bold text-ink-900">
+                          CRUD Action Privileges — Role-Based Permission Matrix
+                        </h3>
+                        <span className="rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-blue-700">
+                          7 Actions
+                        </span>
+                      </div>
+                      <p className="text-xs text-ink-400 mt-0.5">
+                        Control which roles can <strong className="text-emerald-600">View</strong>, <strong className="text-blue-600">Create</strong>, <strong className="text-amber-500">Edit</strong>, <strong className="text-red-600">Delete</strong>, <strong className="text-purple-600">Approve</strong>, <strong className="text-rose-800">Reject</strong>, and <strong className="text-slate-600">Print / Export</strong> records in each module.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Quick Save & Reset Controls */}
+                  <div className="flex items-center gap-2.5 self-end lg:self-center">
+                    <button
+                      type="button"
+                      onClick={handleResetCrudDefaults}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-ink-200 bg-white hover:bg-ink-50 px-3.5 py-2 text-xs font-bold text-ink-600 transition shadow-xs"
+                      title="Reset CRUD permissions to standard defaults"
+                    >
+                      <RotateCcw size={13} className="text-ink-500" />
+                      <span>Reset Defaults</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSystemSubmit}
+                      disabled={systemSaving}
+                      className="inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 px-4 py-2 text-xs font-bold text-white shadow-xs transition active:scale-[0.98] disabled:opacity-50"
+                    >
+                      <Save size={14} />
+                      <span>{systemSaving ? 'Saving…' : 'Save Changes'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Bulk Permission Controls Bar */}
+                <div className="rounded-xl border border-ink-200/80 bg-slate-50/70 p-3.5 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-100 text-blue-700">
+                        <SlidersHorizontal size={13} />
+                      </span>
+                      <span className="text-xs font-bold text-ink-800 uppercase tracking-wide">
+                        Bulk Permission Controls
+                      </span>
+                      <span className="text-[11px] text-ink-400">
+                        (Click an action to toggle across all modules and active roles)
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2 text-xs">
+                      <button
+                        type="button"
+                        onClick={handleSelectAllCrud}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
+                      >
+                        <CheckSquare size={13} className="text-blue-600" />
+                        <span>Select All</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDeselectAllCrud}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-red-50 hover:border-red-300 hover:text-red-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
+                      >
+                        <Square size={13} className="text-red-600" />
+                        <span>Clear All</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 7 Action Bulk Toggles with Distinct Colors & ON/OFF Controls */}
+                  <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-ink-200/60">
+                    {CRUD_ACTIONS.map((act) => (
+                      <div
+                        key={act.key}
+                        className="inline-flex items-center rounded-lg border border-ink-200 bg-white overflow-hidden shadow-2xs hover:border-ink-300 transition"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleBulkToggleAction(act.key)}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold ${act.color} hover:bg-slate-50 transition border-r border-ink-100`}
+                          title={`Toggle ${act.label} across all modules and roles`}
+                        >
+                          <span className={`w-2 h-2 rounded-full ${act.dot}`} />
+                          <span>{act.label}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleBulkToggleAction(act.key, true)}
+                          className="px-2 py-1.5 text-[11px] font-bold text-emerald-700 hover:bg-emerald-50 transition border-r border-ink-100"
+                          title={`Turn ON ${act.label} for all modules & roles`}
+                        >
+                          ON
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleBulkToggleAction(act.key, false)}
+                          className="px-2 py-1.5 text-[11px] font-bold text-red-600 hover:bg-red-50 transition"
+                          title={`Turn OFF ${act.label} for all modules & roles`}
+                        >
+                          OFF
+                        </button>
+                      </div>
                     ))}
-                  </tr>
-                </thead>
+                  </div>
+                </div>
 
-                <tbody className="divide-y divide-ink-100 text-ink-800 bg-white">
-                  {CRUD_MODULE_ROWS.map((mod) => (
-                    <tr key={mod.key} className="hover:bg-blue-50/20 transition-colors">
-                      {/* Sticky Left Column: Module / Feature */}
-                      <td className="sticky left-0 z-20 py-2.5 px-4 font-bold text-ink-900 border-r-2 border-ink-200 bg-white whitespace-nowrap shadow-xs">
-                        <div className="pr-2 flex items-center justify-between gap-3">
-                          <span className="text-xs font-bold text-slate-900 leading-tight" title={mod.desc}>
-                            {mod.label}
-                          </span>
-                          <div className="flex items-center gap-1 text-[10px] font-bold">
-                            <button
-                              type="button"
-                              onClick={() => handleToggleCrudModuleRow(mod.key, true)}
-                              className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 hover:bg-blue-100 transition cursor-pointer"
-                              title={`Enable all 7 actions for ${mod.label}`}
-                            >
-                              All
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleToggleCrudModuleRow(mod.key, false)}
-                              className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 hover:bg-red-100 transition cursor-pointer"
-                              title={`Disable all 7 actions for ${mod.label}`}
-                            >
-                              None
-                            </button>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* 7 Permission Checkboxes per Role */}
-                      {displayedRoles.map((role) => (
-                        <React.Fragment key={role.key}>
-                          {CRUD_ACTIONS.map((act) => (
-                            <td
-                              key={`${mod.key}-${role.key}-${act.key}`}
-                              className={`py-3 px-1 text-center align-middle ${
-                                act.key === 'export' ? 'border-r-2 border-ink-200' : 'border-r border-ink-100'
-                              } hover:bg-blue-50/40 transition-colors`}
-                            >
-                              <div className="flex items-center justify-center">
-                                <input
-                                  type="checkbox"
-                                  checked={getCrudPermission(mod.key, act.key, role.key)}
-                                  onChange={(e) => handleCrudToggle(mod.key, act.key, role.key, e.target.checked)}
-                                  className="h-4 w-4 rounded border-ink-300 text-blue-600 focus:ring-blue-500 cursor-pointer transition hover:border-blue-500"
-                                  title={`${mod.label} • ${role.label} • ${act.label} (${act.desc})`}
-                                />
+                {/* Upgraded 7-Action Role-Based Permission Matrix Table */}
+                <div className="overflow-x-auto rounded-xl border border-ink-200 shadow-2xs max-h-[640px] overflow-y-auto">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead className="sticky top-0 z-30 bg-white shadow-2xs">
+                      {/* Top Level: Module Header & Grouped Role Headers */}
+                      <tr className="border-b border-ink-200 bg-slate-100/90 text-ink-900">
+                        <th
+                          rowSpan={2}
+                          className="sticky left-0 top-0 z-40 py-3 px-4 font-black text-xs text-ink-900 align-middle border-r-2 border-b border-ink-200 bg-slate-100 min-w-[200px] shadow-sm uppercase tracking-wider"
+                        >
+                          Module / Feature
+                        </th>
+                        {displayedRoles.map((role) => (
+                          <th
+                            key={role.key}
+                            colSpan={7}
+                            className="py-2.5 px-3 text-center font-extrabold text-xs text-ink-900 border-r-2 border-b border-ink-200 bg-slate-100/90 min-w-[480px]"
+                          >
+                            <div className="flex items-center justify-between px-2">
+                              <span className="font-extrabold text-xs uppercase tracking-wider text-ink-900 flex items-center gap-1.5">
+                                <span className="w-2 h-2 rounded-full bg-blue-600 inline-block" />
+                                {role.label}
+                              </span>
+                              <div className="flex items-center gap-1 text-[10px] font-bold">
+                                <button
+                                  type="button"
+                                  onClick={() => handleBulkToggleRole(role.key, true)}
+                                  className="rounded px-2 py-0.5 bg-blue-50 text-blue-700 hover:bg-blue-100 transition"
+                                  title={`Check all 7 permissions for ${role.label}`}
+                                >
+                                  ✓ All
+                                </button>
+                                <span className="text-ink-300">|</span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleBulkToggleRole(role.key, false)}
+                                  className="rounded px-2 py-0.5 bg-red-50 text-red-700 hover:bg-red-100 transition"
+                                  title={`Uncheck all permissions for ${role.label}`}
+                                >
+                                  ✕ None
+                                </button>
                               </div>
-                            </td>
+                            </div>
+                          </th>
+                        ))}
+                      </tr>
+
+                      {/* Second Level: 7 Individual Action Headers per Role */}
+                      <tr className="border-b border-ink-200 bg-slate-50 text-[10px] font-black">
+                        {displayedRoles.map((role) => (
+                          <React.Fragment key={role.key}>
+                            {CRUD_ACTIONS.map((act) => (
+                              <th
+                                key={`${role.key}-${act.key}`}
+                                className={`py-2 px-1 text-center font-black tracking-wider ${act.color} ${act.bg} ${act.key === 'export' ? 'border-r-2 border-ink-200' : 'border-r border-ink-100'
+                                  }`}
+                                title={`${role.label}: ${act.desc}`}
+                              >
+                                {act.label}
+                              </th>
+                            ))}
+                          </React.Fragment>
+                        ))}
+                      </tr>
+                    </thead>
+
+                    <tbody className="divide-y divide-ink-100 text-ink-800 bg-white">
+                      {CRUD_MODULE_ROWS.map((mod) => (
+                        <tr key={mod.key} className="hover:bg-blue-50/20 transition-colors">
+                          {/* Sticky Left Column: Module / Feature */}
+                          <td className="sticky left-0 z-20 py-2.5 px-4 font-bold text-ink-900 border-r-2 border-ink-200 bg-white whitespace-nowrap shadow-xs">
+                            <div className="pr-2 flex items-center justify-between gap-3">
+                              <span className="text-xs font-bold text-slate-900 leading-tight" title={mod.desc}>
+                                {mod.label}
+                              </span>
+                              <div className="flex items-center gap-1 text-[10px] font-bold">
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleCrudModuleRow(mod.key, true)}
+                                  className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 hover:bg-blue-100 transition cursor-pointer"
+                                  title={`Enable all 7 actions for ${mod.label}`}
+                                >
+                                  All
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleCrudModuleRow(mod.key, false)}
+                                  className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 hover:bg-red-100 transition cursor-pointer"
+                                  title={`Disable all 7 actions for ${mod.label}`}
+                                >
+                                  None
+                                </button>
+                              </div>
+                            </div>
+                          </td>
+
+                          {/* 7 Permission Checkboxes per Role */}
+                          {displayedRoles.map((role) => (
+                            <React.Fragment key={role.key}>
+                              {CRUD_ACTIONS.map((act) => (
+                                <td
+                                  key={`${mod.key}-${role.key}-${act.key}`}
+                                  className={`py-3 px-1 text-center align-middle ${act.key === 'export' ? 'border-r-2 border-ink-200' : 'border-r border-ink-100'
+                                    } hover:bg-blue-50/40 transition-colors`}
+                                >
+                                  <div className="flex items-center justify-center">
+                                    <input
+                                      type="checkbox"
+                                      checked={getCrudPermission(mod.key, act.key, role.key)}
+                                      onChange={(e) => handleCrudToggle(mod.key, act.key, role.key, e.target.checked)}
+                                      className="h-4 w-4 rounded border-ink-300 text-blue-600 focus:ring-blue-500 cursor-pointer transition hover:border-blue-500"
+                                      title={`${mod.label} • ${role.label} • ${act.label} (${act.desc})`}
+                                    />
+                                  </div>
+                                </td>
+                              ))}
+                            </React.Fragment>
                           ))}
-                        </React.Fragment>
+                        </tr>
                       ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                    </tbody>
+                  </table>
+                </div>
 
-            {/* Bottom Legend & Save Action Controls */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-3 border-t border-ink-100">
-              {/* 7 Permission Actions Legend */}
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-ink-600">
-                <div className="flex items-center gap-1.5 font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                  <span>View</span> <span className="font-normal text-[11px] text-ink-500">— Read records</span>
-                </div>
-                <div className="flex items-center gap-1.5 font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200">
-                  <span className="w-2 h-2 rounded-full bg-blue-600" />
-                  <span>Create</span> <span className="font-normal text-[11px] text-ink-500">— Add records</span>
-                </div>
-                <div className="flex items-center gap-1.5 font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
-                  <span className="w-2 h-2 rounded-full bg-amber-500" />
-                  <span>Edit</span> <span className="font-normal text-[11px] text-ink-500">— Update records</span>
-                </div>
-                <div className="flex items-center gap-1.5 font-semibold text-red-700 bg-red-50 px-2 py-0.5 rounded-md border border-red-200">
-                  <span className="w-2 h-2 rounded-full bg-red-600" />
-                  <span>Delete</span> <span className="font-normal text-[11px] text-ink-500">— Remove records</span>
-                </div>
-                <div className="flex items-center gap-1.5 font-semibold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md border border-purple-200">
-                  <span className="w-2 h-2 rounded-full bg-purple-600" />
-                  <span>Approve</span> <span className="font-normal text-[11px] text-ink-500">— Approve vouchers</span>
-                </div>
-                <div className="flex items-center gap-1.5 font-semibold text-rose-800 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200">
-                  <span className="w-2 h-2 rounded-full bg-rose-800" />
-                  <span>Reject</span> <span className="font-normal text-[11px] text-ink-500">— Reject vouchers</span>
-                </div>
-                <div className="flex items-center gap-1.5 font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-300">
-                  <span className="w-2 h-2 rounded-full bg-slate-500" />
-                  <span>Print / Export</span> <span className="font-normal text-[11px] text-ink-500">— Export reports</span>
-                </div>
-              </div>
+                {/* Bottom Legend & Save Action Controls */}
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-3 border-t border-ink-100">
+                  {/* 7 Permission Actions Legend */}
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-ink-600">
+                    <div className="flex items-center gap-1.5 font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                      <span>View</span> <span className="font-normal text-[11px] text-ink-500">— Read records</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200">
+                      <span className="w-2 h-2 rounded-full bg-blue-600" />
+                      <span>Create</span> <span className="font-normal text-[11px] text-ink-500">— Add records</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
+                      <span className="w-2 h-2 rounded-full bg-amber-500" />
+                      <span>Edit</span> <span className="font-normal text-[11px] text-ink-500">— Update records</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 font-semibold text-red-700 bg-red-50 px-2 py-0.5 rounded-md border border-red-200">
+                      <span className="w-2 h-2 rounded-full bg-red-600" />
+                      <span>Delete</span> <span className="font-normal text-[11px] text-ink-500">— Remove records</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 font-semibold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md border border-purple-200">
+                      <span className="w-2 h-2 rounded-full bg-purple-600" />
+                      <span>Approve</span> <span className="font-normal text-[11px] text-ink-500">— Approve vouchers</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 font-semibold text-rose-800 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200">
+                      <span className="w-2 h-2 rounded-full bg-rose-800" />
+                      <span>Reject</span> <span className="font-normal text-[11px] text-ink-500">— Reject vouchers</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-300">
+                      <span className="w-2 h-2 rounded-full bg-slate-500" />
+                      <span>Print / Export</span> <span className="font-normal text-[11px] text-ink-500">— Export reports</span>
+                    </div>
+                  </div>
 
-              {/* Save & Reset Buttons */}
-              <div className="flex items-center gap-2.5 self-end lg:self-auto">
-                <button
-                  type="button"
-                  onClick={handleResetCrudDefaults}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-ink-200 bg-white hover:bg-ink-50 px-3.5 py-2 text-xs font-bold text-ink-600 transition shadow-xs"
-                >
-                  <RotateCcw size={13} className="text-ink-500" />
-                  <span>Reset Defaults</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSystemSubmit}
-                  disabled={systemSaving}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 px-5 py-2.5 text-xs font-bold text-white shadow-md transition active:scale-[0.98] disabled:opacity-50"
-                >
-                  <Save size={15} />
-                  <span>{systemSaving ? 'Saving…' : 'Save Role Permissions'}</span>
-                </button>
-              </div>
-            </div>
-          </Card>
+                  {/* Save & Reset Buttons */}
+                  <div className="flex items-center gap-2.5 self-end lg:self-auto">
+                    <button
+                      type="button"
+                      onClick={handleResetCrudDefaults}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-ink-200 bg-white hover:bg-ink-50 px-3.5 py-2 text-xs font-bold text-ink-600 transition shadow-xs"
+                    >
+                      <RotateCcw size={13} className="text-ink-500" />
+                      <span>Reset Defaults</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSystemSubmit}
+                      disabled={systemSaving}
+                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 px-5 py-2.5 text-xs font-bold text-white shadow-md transition active:scale-[0.98] disabled:opacity-50"
+                    >
+                      <Save size={15} />
+                      <span>{systemSaving ? 'Saving…' : 'Save Role Permissions'}</span>
+                    </button>
+                  </div>
+                </div>
+              </Card>
             </>
           )}
 
@@ -3957,17 +3952,16 @@ export default function Settings() {
                             <span className="text-xs font-mono font-bold text-ink-500">
                               @{selectedUserObj.username}
                             </span>
-                            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider border ${
-                              selectedUserObj.role === 'admin'
+                            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider border ${selectedUserObj.role === 'admin'
                                 ? 'bg-amber-100 text-amber-800 border-amber-300'
                                 : selectedUserObj.role === 'manager'
-                                ? 'bg-purple-100 text-purple-800 border-purple-300'
-                                : selectedUserObj.role === 'storekeeper'
-                                ? 'bg-blue-100 text-blue-800 border-blue-300'
-                                : selectedUserObj.role === 'cashier'
-                                ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                                : 'bg-slate-100 text-slate-800 border-slate-300'
-                            }`}>
+                                  ? 'bg-purple-100 text-purple-800 border-purple-300'
+                                  : selectedUserObj.role === 'storekeeper'
+                                    ? 'bg-blue-100 text-blue-800 border-blue-300'
+                                    : selectedUserObj.role === 'cashier'
+                                      ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                      : 'bg-slate-100 text-slate-800 border-slate-300'
+                              }`}>
                               Base Role: {selectedUserObj.role}
                             </span>
                           </div>
@@ -4130,9 +4124,8 @@ export default function Settings() {
                                   <div className="text-[11px] text-ink-400 font-mono mt-0.5">{cap.key}</div>
                                 </td>
                                 <td className="py-3 px-4 text-center">
-                                  <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
-                                    roleDefault ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500 border border-slate-200'
-                                  }`}>
+                                  <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${roleDefault ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500 border border-slate-200'
+                                    }`}>
                                     {roleDefault ? 'Allowed' : 'Denied'}
                                   </span>
                                 </td>
@@ -4249,9 +4242,8 @@ export default function Settings() {
                                   </div>
                                 </td>
                                 <td className="py-3.5 px-4 text-center">
-                                  <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
-                                    roleDefault ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500 border border-slate-200'
-                                  }`}>
+                                  <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${roleDefault ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500 border border-slate-200'
+                                    }`}>
                                     {roleDefault ? 'Visible' : 'Hidden'}
                                   </span>
                                 </td>
@@ -4375,11 +4367,10 @@ export default function Settings() {
                                         type="checkbox"
                                         checked={permitted}
                                         onChange={(e) => handleUserCrudToggle(mod.key, act.key, e.target.checked)}
-                                        className={`h-4 w-4 rounded cursor-pointer transition ${
-                                          cellOverridden
+                                        className={`h-4 w-4 rounded cursor-pointer transition ${cellOverridden
                                             ? 'border-purple-400 text-purple-600 ring-2 ring-purple-200'
                                             : 'border-ink-300 text-blue-600'
-                                        }`}
+                                          }`}
                                         title={`${act.label} permission for ${mod.label} (${permitted ? 'ON' : 'OFF'}${cellOverridden ? ' • Custom Override' : ''})`}
                                       />
                                     </td>
@@ -4543,9 +4534,8 @@ export default function Settings() {
                     {['#', 'Name', 'Username', 'Phone (OTP)', 'Subscribed At', 'Action'].map((h, idx) => (
                       <th
                         key={h}
-                        className={`px-4 py-2.5 text-[11px] font-bold uppercase tracking-wider text-blue-100 ${
-                          idx === 5 ? 'text-right' : 'text-left'
-                        }`}
+                        className={`px-4 py-2.5 text-[11px] font-bold uppercase tracking-wider text-blue-100 ${idx === 5 ? 'text-right' : 'text-left'
+                          }`}
                         style={{ borderBottom: '1px solid rgba(147,197,253,0.3)' }}
                       >
                         {h}
@@ -5362,8 +5352,8 @@ export default function Settings() {
                       key={th.id}
                       onClick={() => handleDevThemeSelect(th.id)}
                       className={`p-3.5 rounded-2xl border cursor-pointer transition relative flex flex-col justify-between ${isSelected
-                          ? 'border-amber-400 bg-amber-50/20 ring-2 ring-amber-400/20 shadow-xs'
-                          : 'border-ink-200 bg-white hover:border-ink-300'
+                        ? 'border-amber-400 bg-amber-50/20 ring-2 ring-amber-400/20 shadow-xs'
+                        : 'border-ink-200 bg-white hover:border-ink-300'
                         }`}
                     >
                       <div>

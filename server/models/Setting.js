@@ -151,9 +151,9 @@ const settingSchema = new mongoose.Schema(
     contingencyPercent: { type: Number, default: 10, min: 0, max: 100 },
     // Overhead: % of total cost added for electricity, labour, etc.
     overheadPercent: { type: Number, default: 25, min: 0, max: 100 },
-    // Default Food Cost %: used to back-calculate suggested selling price
-    // e.g. if food cost % = 30, selling price = totalCost / 0.30
-    defaultFoodCostPercent: { type: Number, default: 30, min: 1, max: 100 },
+    // Default Article Cost %: used to back-calculate suggested selling price
+    // e.g. if Article cost % = 30, selling price = totalCost / 0.30
+    defaultArticleCostPercent: { type: Number, default: 30, min: 1, max: 100 },
     // Raw Material Price Adjustment: apply globally before recipe cost calculation
     // 'percent' = add X% to every unit cost | 'fixed' = add fixed ETB amount
     rawMaterialPriceAdjustType: { type: String, default: 'percent', enum: ['percent', 'fixed'] },

@@ -144,7 +144,7 @@ export default function Analytics() {
         'Revenue (ETB)': Number(p.revenue || 0).toFixed(2),
         'COGS (ETB)': Number(p.cogs || 0).toFixed(2),
         'Gross Profit (ETB)': Number(p.profit ?? ((p.revenue || 0) - (p.cogs || 0))).toFixed(2),
-        'Food Cost %': (p.costRatio !== undefined ? Number(p.costRatio).toFixed(1) : Number(p.foodCostPct || 0).toFixed(1)) + '%',
+        'Article Cost %': (p.costRatio !== undefined ? Number(p.costRatio).toFixed(1) : Number(p.ArticleCostPct || 0).toFixed(1)) + '%',
         'Margin %': (p.margin !== undefined ? Number(p.margin).toFixed(1) : Number(p.marginPct || 0).toFixed(1)) + '%',
       }));
     }
@@ -201,7 +201,7 @@ export default function Analytics() {
     const totalProfit = totalRevenue - totalCOGS;
     const avgSellingPrice = totalQty > 0 ? totalRevenue / totalQty : 0;
     const avgUnitCogs = totalQty > 0 ? totalCOGS / totalQty : 0;
-    const overallFoodCostPct = totalRevenue > 0 ? (totalCOGS / totalRevenue) * 100 : 0;
+    const overallArticleCostPct = totalRevenue > 0 ? (totalCOGS / totalRevenue) * 100 : 0;
     const overallMarginPct = totalRevenue > 0 ? (totalProfit / totalRevenue) * 100 : 0;
 
     return {
@@ -212,7 +212,7 @@ export default function Analytics() {
       totalRevenue,
       totalCOGS,
       totalProfit,
-      overallFoodCostPct,
+      overallArticleCostPct,
       overallMarginPct,
     };
   }, [filteredMatrixItems]);
@@ -227,7 +227,7 @@ export default function Analytics() {
       'Recipe COGS (ETB)': Number(item.unitCogs || 0).toFixed(2),
       'Total Revenue (ETB)': Number(item.revenue || 0).toFixed(2),
       'Gross Profit (ETB)': Number(item.profit || 0).toFixed(2),
-      'Food Cost %': pct(item.costRatio),
+      'Article Cost %': pct(item.costRatio),
       'Margin %': pct(item.margin),
     }));
 
@@ -240,7 +240,7 @@ export default function Analytics() {
         'Recipe COGS (ETB)': Number(matrixTotals.totalCOGS || 0).toFixed(2),
         'Total Revenue (ETB)': Number(matrixTotals.totalRevenue || 0).toFixed(2),
         'Gross Profit (ETB)': Number(matrixTotals.totalProfit || 0).toFixed(2),
-        'Food Cost %': pct(matrixTotals.overallFoodCostPct),
+        'Article Cost %': pct(matrixTotals.overallArticleCostPct),
         'Margin %': pct(matrixTotals.overallMarginPct),
       });
     }
@@ -262,7 +262,7 @@ export default function Analytics() {
                 P&amp;L &amp; Stock Analytics
               </h1>
               <p className="text-xs text-ink-500 font-medium">
-                International company &amp; Business Standard · POS Sales, Recipe COGS, Food Cost % &amp; Par Predictions
+                International company &amp; Business Standard · POS Sales, Recipe COGS, Article Cost % &amp; Par Predictions
               </p>
             </div>
           </div>
@@ -500,14 +500,14 @@ export default function Analytics() {
 
             <div className="rounded-2xl border border-violet-100 bg-gradient-to-b from-violet-50/60 to-white p-4 shadow-sm">
               <div className="flex items-center justify-between">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-violet-600">Food Cost %</p>
-                <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${(plData?.summary?.foodCostPct || 0) <= 35 ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'
+                <p className="text-[11px] font-bold uppercase tracking-wider text-violet-600">Article Cost %</p>
+                <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${(plData?.summary?.ArticleCostPct || 0) <= 35 ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'
                   }`}>
-                  {(plData?.summary?.foodCostPct || 0) <= 35 ? 'Optimal' : 'High'}
+                  {(plData?.summary?.ArticleCostPct || 0) <= 35 ? 'Optimal' : 'High'}
                 </span>
               </div>
               <p className="mt-1 text-xl font-extrabold text-violet-800">
-                {pct(plData?.summary?.foodCostPct)}
+                {pct(plData?.summary?.ArticleCostPct)}
               </p>
               <p className="mt-1 text-[11px] text-ink-400">Target: 28% – 35%</p>
             </div>
@@ -584,7 +584,7 @@ export default function Analytics() {
                   </span>
                 </div>
                 <p className="text-xs text-ink-400 mt-1 flex flex-wrap items-center gap-1.5">
-                  <span>Itemized profitability, recipe food cost percentage, and popularity analysis ·</span>
+                  <span>Itemized profitability, recipe Article cost percentage, and popularity analysis ·</span>
                   <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-2 py-0.5 font-semibold text-blue-700 border border-blue-200">
                     <Calendar size={11} />
                     {dateRange === 'daily' || dateRange === 'today'
@@ -751,7 +751,7 @@ export default function Analytics() {
                     { header: 'COGS (ETB)', accessor: 'Recipe COGS (ETB)', align: 'right' },
                     { header: 'Revenue (ETB)', accessor: 'Total Revenue (ETB)', align: 'right' },
                     { header: 'Gross Profit (ETB)', accessor: 'Gross Profit (ETB)', align: 'right' },
-                    { header: 'Food Cost %', accessor: 'Food Cost %', align: 'right' },
+                    { header: 'Article Cost %', accessor: 'Article Cost %', align: 'right' },
                     { header: 'Margin %', accessor: 'Margin %', align: 'right' },
                   ]}
                 />
@@ -802,7 +802,7 @@ export default function Analytics() {
                     <th className="py-2.5 px-3 text-right">Recipe COGS</th>
                     <th className="py-2.5 px-3 text-right">Total Revenue</th>
                     <th className="py-2.5 px-3 text-right">Gross Profit</th>
-                    <th className="py-2.5 px-3 text-right">Food Cost %</th>
+                    <th className="py-2.5 px-3 text-right">Article Cost %</th>
                     <th className="py-2.5 px-3 text-right">Margin %</th>
                   </tr>
                 </thead>
@@ -879,9 +879,9 @@ export default function Analytics() {
                         ETB {fmt(matrixTotals.totalProfit)}
                       </td>
                       <td className="py-3.5 px-3 text-right font-mono">
-                        <span className={`px-2 py-0.5 rounded text-xs font-bold ${matrixTotals.overallFoodCostPct <= 35 ? 'bg-emerald-100 text-emerald-800' : 'bg-orange-100 text-orange-800'
+                        <span className={`px-2 py-0.5 rounded text-xs font-bold ${matrixTotals.overallArticleCostPct <= 35 ? 'bg-emerald-100 text-emerald-800' : 'bg-orange-100 text-orange-800'
                           }`}>
-                          {pct(matrixTotals.overallFoodCostPct)}
+                          {pct(matrixTotals.overallArticleCostPct)}
                         </span>
                       </td>
                       <td className="py-3.5 px-3 text-right font-mono font-black text-indigo-700 text-sm">

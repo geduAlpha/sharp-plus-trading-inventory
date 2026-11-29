@@ -42,6 +42,7 @@ function parseCnetPosSheet(rawRows) {
         if (/^quantity$/i.test(v)    || /^quantity$/i.test(k))      colMap.qty      = k;
         if (/avg.?amount/i.test(v)   || /avg.?amount/i.test(k))    colMap.avgAmt   = k;
         if (/total.?amount/i.test(v) || /total.?amount/i.test(k))  colMap.totalAmt = k;
+        if (/voucher|invoice|type|sales.?type|trans.?type|doc.?no/i.test(v) || /voucher|invoice|type|sales.?type|trans.?type|doc.?no/i.test(k)) colMap.voucher = k;
       }
       break;
     }
@@ -61,6 +62,7 @@ function parseCnetPosSheet(rawRows) {
         if (/quantity/i.test(k))        colMap.qty      = k;
         if (/avg.?amount/i.test(k))    colMap.avgAmt   = k;
         if (/total.?amount/i.test(k))  colMap.totalAmt = k;
+        if (/voucher|invoice|type|sales.?type|trans.?type|doc.?no/i.test(k)) colMap.voucher = k;
       }
     }
   }
@@ -77,6 +79,13 @@ function parseCnetPosSheet(rawRows) {
     const qty      = parseFloat(row[colMap.qty]      || 0) || 0;
     const avgAmt   = parseFloat(row[colMap.avgAmt]   || 0) || 0;
     const totalAmt = parseFloat(row[colMap.totalAmt] || 0) || 0;
+    const rawVoucher = String(row[colMap.voucher] || '').trim();
+    let voucherCode = 'CSV';
+    if (/^(CRSV|CrSV|credit)/i.test(rawVoucher)) {
+      voucherCode = 'CrSV';
+    } else if (/^(CSV|cash)/i.test(rawVoucher)) {
+      voucherCode = 'CSV';
+    }
 
     // ── STRICT PRODUCT CODE REQUIRED ───────────────────────────────
     // Category subtotal rows (BEVERAGES, SOFT DRINKS, LUNCH & DINNER, etc.)
@@ -93,7 +102,7 @@ function parseCnetPosSheet(rawRows) {
     // Must have qty > 0 to be a real sold line
     if (qty <= 0) continue;
 
-    parsed.push({ code, name, qty, avgAmt, totalAmt });
+    parsed.push({ code, name, qty, avgAmt, totalAmt, voucherCode, rawVoucher });
   }
 
   return { rows: parsed, colMap };
@@ -114,6 +123,7 @@ export default function SalesImport() {
 
   // Store & Real Stock Interlink State
   const [selectedStore,    setSelectedStore]    = useState('Main Store');
+  const [selectedVoucherType, setSelectedVoucherType] = useState('CSV'); // 'CSV' | 'CrSV' | 'auto'
   const [configuredStores, setConfiguredStores] = useState(['Main Store']);
   const [stockCheckData,   setStockCheckData]   = useState(null);
   const [stockCheckLoading, setStockCheckLoading] = useState(false);
@@ -361,22 +371,32 @@ export default function SalesImport() {
   const handleCnetSubmit = async () => {
     if (!parsed?.rows?.length) return;
 
-    const salesData = parsed.rows.map(r => ({
-      productCode: r.code,
-      productName: r.name,
-      quantity:    r.qty,
-      revenue:     r.totalAmt,   // Total Amount = total revenue for this line
-      unitPrice:   r.avgAmt,     // Avg Amount   = avg selling price per unit (incl. tax)
-    })).filter(s => s.productCode || s.productName);
+    const salesData = parsed.rows.map(r => {
+      const rowVCode = selectedVoucherType === 'auto' ? (r.voucherCode || 'CSV') : selectedVoucherType;
+      return {
+        productCode: r.code,
+        productName: r.name,
+        quantity:    r.qty,
+        revenue:     r.totalAmt,   // Total Amount = total revenue for this line
+        unitPrice:   r.avgAmt,     // Avg Amount   = avg selling price per unit (incl. tax)
+        voucherCode: rowVCode,
+        voucherType: rowVCode === 'CrSV' ? 'credit_sale' : 'cash_sale',
+      };
+    }).filter(s => s.productCode || s.productName);
+
+    const targetType = selectedVoucherType === 'CrSV' ? 'credit_sale' : (selectedVoucherType === 'auto' ? 'auto' : 'cash_sale');
+    const voucherTag = selectedVoucherType === 'CrSV' ? 'CrSV (Credit Sales)' : (selectedVoucherType === 'auto' ? 'CSV/CrSV Auto-Detected' : 'CSV (Cash Sales)');
 
     setLoading(true); setResult(null);
     try {
       const res = await api.post('/transactions/import-sales', {
         sales:              salesData,
         storeLocation:      selectedStore,
+        voucherType:        targetType,
+        voucherCodePrefix:  selectedVoucherType,
         allowNegativeStock: true,
-        notes:              `Imported via POS Sales Report (CNET format) — ${selectedStore} (Negative Stock Approved)`,
-        reference:          `POS Import — ${new Date().toLocaleDateString()}`,
+        notes:              `Imported via POS Sales Report (${voucherTag}) — ${selectedStore} (Negative Stock Approved)`,
+        reference:          `${selectedVoucherType} POS Import — ${new Date().toLocaleDateString()}`,
       });
       setResult({ success: true, data: res.data });
       setFileData(null); setParsed(null); setStockCheckData(null);
@@ -401,16 +421,23 @@ export default function SalesImport() {
       revenue:     revenueCol ? (Number(row[revenueCol]) || 0) : 0,
       unitPrice:   revenueCol ? (Number(row[revenueCol]) || 0) : 0,
       saleDate:    dateCol ? row[dateCol] : null,
+      voucherCode: selectedVoucherType === 'CrSV' ? 'CrSV' : 'CSV',
+      voucherType: selectedVoucherType === 'CrSV' ? 'credit_sale' : 'cash_sale',
     })).filter(s => s.productName || s.productCode);
+
+    const targetType = selectedVoucherType === 'CrSV' ? 'credit_sale' : 'cash_sale';
+    const voucherTag = selectedVoucherType === 'CrSV' ? 'CrSV (Credit Sales)' : 'CSV (Cash Sales)';
 
     setLoading(true); setResult(null);
     try {
       const res = await api.post('/transactions/import-sales', {
         sales:              salesData,
         storeLocation:      selectedStore,
+        voucherType:        targetType,
+        voucherCodePrefix:  selectedVoucherType,
         allowNegativeStock: true,
-        notes:              `Imported via POS/Excel Report — ${selectedStore} (Negative Stock Approved)`,
-        reference:          `POS Import — ${new Date().toLocaleDateString()}`,
+        notes:              `Imported via POS/Excel Report (${voucherTag}) — ${selectedStore} (Negative Stock Approved)`,
+        reference:          `${selectedVoucherType} POS Import — ${new Date().toLocaleDateString()}`,
       });
       setResult({ success: true, data: res.data });
       setFileData(null); setStockCheckData(null);
@@ -544,8 +571,11 @@ export default function SalesImport() {
       const res = await api.post('/transactions/import-sales', {
         sales:         salesData,
         storeLocation: selectedStore,
-        notes:         `Imported via POS Photo / Image OCR — ${selectedStore}`,
-        reference:     `POS Image Import — ${new Date().toLocaleDateString()}`,
+        voucherType:   selectedVoucherType === 'CrSV' ? 'credit_sale' : 'cash_sale',
+        voucherCodePrefix: selectedVoucherType,
+        allowNegativeStock: true,
+        notes:         `Imported via POS Photo / Image OCR (${selectedVoucherType === 'CrSV' ? 'CrSV' : 'CSV'}) — ${selectedStore}`,
+        reference:     `POS Image Import — ${selectedVoucherType} — ${new Date().toLocaleDateString()}`,
       });
       setResult({ success: true, data: res.data });
       setImageOcrOpen(false);
@@ -667,18 +697,34 @@ export default function SalesImport() {
 
             {/* Store & Real Stock Interlink Header */}
             <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 bg-gradient-to-r from-blue-50/90 via-indigo-50/70 to-slate-50 rounded-xl border border-blue-200 shadow-2xs">
-              <div className="flex items-center gap-2">
-                <Store className="w-4 h-4 text-blue-700" />
-                <span className="text-xs font-bold text-slate-900">Deduct Stock From Store:</span>
-                <select
-                  value={selectedStore}
-                  onChange={e => handleStoreChange(e.target.value)}
-                  className="text-xs font-bold px-3 py-1 rounded-lg border border-blue-300 bg-white text-blue-950 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
-                >
-                  {configuredStores.map(st => (
-                    <option key={st} value={st}>{st}</option>
-                  ))}
-                </select>
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-2">
+                  <Store className="w-4 h-4 text-blue-700" />
+                  <span className="text-xs font-bold text-slate-900">Deduct Stock From Store:</span>
+                  <select
+                    value={selectedStore}
+                    onChange={e => handleStoreChange(e.target.value)}
+                    className="text-xs font-bold px-3 py-1 rounded-lg border border-blue-300 bg-white text-blue-950 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
+                  >
+                    {configuredStores.map(st => (
+                      <option key={st} value={st}>{st}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-2 border-l border-blue-200 pl-3">
+                  <span className="text-xs font-bold text-slate-900">Voucher Type:</span>
+                  <select
+                    value={selectedVoucherType}
+                    onChange={e => setSelectedVoucherType(e.target.value)}
+                    className="text-xs font-bold px-3 py-1 rounded-lg border border-indigo-300 bg-white text-indigo-950 shadow-2xs focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
+                  >
+                    <option value="CSV">💵 Cash Sales Voucher (CSV)</option>
+                    <option value="CrSV">💳 Credit Sales Voucher (CrSV)</option>
+                    <option value="auto">🔄 Auto-Detect (CSV / CrSV per line)</option>
+                  </select>
+                </div>
+
                 {stockCheckLoading && (
                   <span className="text-[11px] text-blue-600 font-medium animate-pulse flex items-center gap-1">
                     <RefreshCw className="w-3 h-3 animate-spin" /> Checking opening balance…
@@ -754,6 +800,7 @@ export default function SalesImport() {
                 <thead className="bg-ink-100/90 sticky top-0 z-10 font-bold text-ink-700">
                   <tr>
                     <th className="px-3 py-2 text-left">#</th>
+                    <th className="px-3 py-2 text-center">Voucher Code</th>
                     <th className="px-3 py-2 text-left">Article Code</th>
                     <th className="px-3 py-2 text-left">Article Name</th>
                     <th className="px-3 py-2 text-left">Matched Item in Stock</th>
@@ -770,6 +817,7 @@ export default function SalesImport() {
                 </thead>
                 <tbody className="divide-y divide-ink-50 text-ink-700 bg-white">
                   {parsed.rows.map((row, i) => {
+                    const rowVoucher = selectedVoucherType === 'auto' ? (row.voucherCode || 'CSV') : selectedVoucherType;
                     const stock = stockCheckData?.lines?.[i]?.stock;
                     const openBal = stock?.openingBalance ?? stock?.availableStock;
                     const stockBal = stock?.stockBalance ?? stock?.remainingStock;
@@ -782,6 +830,15 @@ export default function SalesImport() {
                     return (
                       <tr key={i} className="hover:bg-blue-50/20">
                         <td className="px-3 py-1.5 text-ink-400 font-mono text-[11px]">{i + 1}</td>
+                        <td className="px-3 py-1.5 text-center whitespace-nowrap">
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-black uppercase tracking-wider ${
+                            rowVoucher === 'CrSV'
+                              ? 'bg-indigo-100 text-indigo-800 border border-indigo-300'
+                              : 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                          }`}>
+                            {rowVoucher}
+                          </span>
+                        </td>
                         <td className="px-3 py-1.5 font-mono text-blue-700 font-bold">{row.code || '—'}</td>
                         <td className="px-3 py-1.5 font-semibold text-ink-900">{row.name}</td>
                         <td className="px-3 py-1.5 text-ink-700">
@@ -877,7 +934,7 @@ export default function SalesImport() {
                 </tbody>
                 <tfoot className="bg-ink-50 font-bold text-xs border-t border-ink-200">
                   <tr>
-                    <td colSpan={4} className="px-3 py-2 text-ink-700 font-bold">Total ({parsed.rows.length} items)</td>
+                    <td colSpan={5} className="px-3 py-2 text-ink-700 font-bold">Total ({parsed.rows.length} items)</td>
                     <td className="px-3 py-2 text-right text-slate-400">—</td>
                     <td className="px-3 py-2 text-right tabular text-rose-700 font-bold">
                       −{parsed.rows.reduce((s, r) => s + r.qty, 0).toLocaleString()}

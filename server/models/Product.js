@@ -13,14 +13,14 @@ const productSchema = new mongoose.Schema(
     code: { type: String, trim: true, default: '' },
     name: { type: String, required: true, trim: true },
     category: { type: String, trim: true, default: 'General' },      // Child Category
-    parentCategory: { type: String, trim: true, default: 'FOOD' },   // Parent Category
+    parentCategory: { type: String, trim: true, default: 'Article' },   // Parent Category
     uom: { type: String, trim: true, default: 'Pcs' },               // Unit of Measure
     description: { type: String, trim: true, default: '' },
     sellingPrice: { type: Number, default: 0 },                      // Default Value
     ingredients: [ingredientSchema],
     isActive: { type: Boolean, default: true },
-    deletedAt:   { type: Date, default: null },
-    deletedBy:   { type: String, default: null },
+    deletedAt: { type: Date, default: null },
+    deletedBy: { type: String, default: null },
     deletedFrom: { type: String, default: 'products' },
   },
   { timestamps: true }

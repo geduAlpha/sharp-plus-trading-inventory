@@ -11,12 +11,12 @@ const tg = require('../utils/telegramNotifier');
 //   adjustedMaterialCost  = raw material cost with price adjustment applied
 //   withContingency       = + contingency %
 //   totalCost             = + overhead %
-//   suggestedSellingPrice = totalCost / (foodCostPercent / 100)
+//   suggestedSellingPrice = totalCost / (ArticleCostPercent / 100)
 function calcRecipeCostBreakdown(ingredients, settings = {}) {
   const {
     contingencyPercent = 10,
     overheadPercent = 25,
-    defaultFoodCostPercent = 30,
+    defaultArticleCostPercent = 30,
     rawMaterialPriceAdjustType = 'percent',
     rawMaterialPriceAdjustValue = 0,
   } = settings;
@@ -41,9 +41,9 @@ function calcRecipeCostBreakdown(ingredients, settings = {}) {
   // Step 3: add overhead
   const totalCost = withContingency * (1 + overheadPercent / 100);
 
-  // Step 4: suggested selling price (back-calc from food cost %)
-  const foodCostFraction = Math.max(defaultFoodCostPercent, 1) / 100;
-  const suggestedSellingPrice = totalCost / foodCostFraction;
+  // Step 4: suggested selling price (back-calc from Article cost %)
+  const ArticleCostFraction = Math.max(defaultArticleCostPercent, 1) / 100;
+  const suggestedSellingPrice = totalCost / ArticleCostFraction;
 
   return {
     rawMaterialCost: Math.round(rawMaterialCost * 100) / 100,
@@ -52,13 +52,13 @@ function calcRecipeCostBreakdown(ingredients, settings = {}) {
     overheadAmount: Math.round((totalCost - withContingency) * 100) / 100,
     totalCost: Math.round(totalCost * 100) / 100,
     suggestedSellingPrice: Math.round(suggestedSellingPrice * 100) / 100,
-    // Selling prices at common food cost benchmarks
+    // Selling prices at common Article cost benchmarks
     sellingAt30pct: Math.round((totalCost / 0.30) * 100) / 100,
     sellingAt35pct: Math.round((totalCost / 0.35) * 100) / 100,
     sellingAt40pct: Math.round((totalCost / 0.40) * 100) / 100,
     sellingAt50pct: Math.round((totalCost / 0.50) * 100) / 100,
     // Settings used (for display in UI)
-    settings: { contingencyPercent, overheadPercent, defaultFoodCostPercent, rawMaterialPriceAdjustType, rawMaterialPriceAdjustValue },
+    settings: { contingencyPercent, overheadPercent, defaultArticleCostPercent, rawMaterialPriceAdjustType, rawMaterialPriceAdjustValue },
   };
 }
 
@@ -265,7 +265,7 @@ const exportProductsExcel = asyncHandler(async (req, res) => {
     'Name': p.name,
     'UOM': p.uom || 'Pcs',
     'Child Category': p.category || '',
-    'Parent Category': p.parentCategory || 'FOOD',
+    'Parent Category': p.parentCategory || 'Article',
     'Default Value': p.sellingPrice ?? 0,
     'Default Tax': 1,
     'Created On': p.createdAt ? new Date(p.createdAt).toISOString() : '',
@@ -498,7 +498,7 @@ const validateProductsExcel = asyncHandler(async (req, res) => {
 
     const parentCategory = hasProductCol(row, IMPORT_PRODUCT_COLUMN_KEYS.parentCategory)
       ? String(getProductColVal(row, IMPORT_PRODUCT_COLUMN_KEYS.parentCategory)).trim()
-      : (dbExisting ? dbExisting.parentCategory : 'FOOD');
+      : (dbExisting ? dbExisting.parentCategory : 'Article');
 
     const uom = hasProductCol(row, IMPORT_PRODUCT_COLUMN_KEYS.uom)
       ? String(getProductColVal(row, IMPORT_PRODUCT_COLUMN_KEYS.uom)).trim()
@@ -517,7 +517,7 @@ const validateProductsExcel = asyncHandler(async (req, res) => {
       code,
       name: name || (code ? `Product ${code}` : `Product ${rowNumber}`),
       category: category || 'General',
-      parentCategory: parentCategory || 'FOOD',
+      parentCategory: parentCategory || 'Article',
       uom: uom || 'Pcs',
       unit: uom || 'Pcs',
       sellingPrice,
@@ -648,7 +648,7 @@ const importProductsExcel = asyncHandler(async (req, res) => {
 
   // Stream SSE events by default to feed the client-side reader
   const isStream = req.query.stream !== 'false';
-  let send = () => {};
+  let send = () => { };
   if (isStream) {
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
@@ -710,7 +710,7 @@ const importProductsExcel = asyncHandler(async (req, res) => {
 
       const parentCategory = hasProductCol(row, IMPORT_PRODUCT_COLUMN_KEYS.parentCategory)
         ? String(getProductColVal(row, IMPORT_PRODUCT_COLUMN_KEYS.parentCategory)).trim()
-        : (existing ? existing.parentCategory : 'FOOD');
+        : (existing ? existing.parentCategory : 'Article');
 
       const uom = hasProductCol(row, IMPORT_PRODUCT_COLUMN_KEYS.uom)
         ? String(getProductColVal(row, IMPORT_PRODUCT_COLUMN_KEYS.uom)).trim()
@@ -739,7 +739,7 @@ const importProductsExcel = asyncHandler(async (req, res) => {
           code,
           name: name || (code ? `Product ${code}` : `Product ${rowNumber}`),
           category: category || 'General',
-          parentCategory: parentCategory || 'FOOD',
+          parentCategory: parentCategory || 'Article',
           uom: uom || 'Pcs',
           sellingPrice,
           description,
@@ -766,7 +766,7 @@ const importProductsExcel = asyncHandler(async (req, res) => {
           code,
           name: name || (code ? `Product ${code}` : `Product ${rowNumber}`),
           category: category || 'General',
-          parentCategory: parentCategory || 'FOOD',
+          parentCategory: parentCategory || 'Article',
           uom: uom || 'Pcs',
           sellingPrice,
           description,

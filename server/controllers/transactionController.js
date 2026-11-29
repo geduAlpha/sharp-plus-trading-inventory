@@ -43,11 +43,11 @@ const generateVoucherNo = async (voucherType) => {
     psav: 'PSAV',
     nsav: 'NSAV',
     fresh_bazaar: 'FBR',
-    sales_import: 'SALE',
-    cash_sale: 'CSALE',
-    credit_sale: 'CRSALE',
-    cash_sales: 'CSALE',
-    credit_sales: 'CRSALE',
+    sales_import: 'CSV',
+    cash_sale: 'CSV',
+    credit_sale: 'CrSV',
+    cash_sales: 'CSV',
+    credit_sales: 'CrSV',
   };
   const effectiveType = (voucherType === 'psav') ? 'pos_adjustment'
     : ((voucherType === 'nsav') ? 'neg_adjustment'
@@ -55,7 +55,12 @@ const generateVoucherNo = async (voucherType) => {
         : ((voucherType === 'credit_sales') ? 'credit_sale' : voucherType)));
   const prefix = prefixes[voucherType] ?? prefixes[effectiveType] ?? 'TXN';
 
-  const prefixRegex = new RegExp(`^${prefix}-(\\d+)`, 'i');
+  const prefixRegex = prefix === 'CSV'
+    ? /^(CSV|CSALE)-(\d+)/i
+    : (prefix === 'CrSV'
+      ? /^(CrSV|CRSV|CRSALE)-(\d+)/i
+      : new RegExp(`^${prefix}-(\\d+)`, 'i'));
+
   const existing = await StockTransaction.find({
     $or: [
       { voucherType: { $in: [voucherType, effectiveType] } },
@@ -500,298 +505,298 @@ const createTransaction = asyncHandler(async (req, res) => {
   const rawTotalAmount = resolvedItems.reduce((s, i) => s + i.totalCost, 0);
   const totalRevenue = resolvedItems.reduce((s, i) => s + (i.totalRevenue || 0), 0);
   const grossProfit = totalRevenue - rawTotalAmount;
-    const assignedPaymentType = paymentType || (isCredit ? 'credit' : 'cash');
-    const initialAmountPaid = isSale ? (isCredit ? Number(amountPaid) || 0 : totalRevenue) : 0;
-    const assignedPaymentStatus = paymentStatus || (isCredit
-      ? (initialAmountPaid >= totalRevenue && totalRevenue > 0 ? 'paid' : (initialAmountPaid > 0 ? 'partial' : 'unpaid'))
-      : 'paid');
+  const assignedPaymentType = paymentType || (isCredit ? 'credit' : 'cash');
+  const initialAmountPaid = isSale ? (isCredit ? Number(amountPaid) || 0 : totalRevenue) : 0;
+  const assignedPaymentStatus = paymentStatus || (isCredit
+    ? (initialAmountPaid >= totalRevenue && totalRevenue > 0 ? 'paid' : (initialAmountPaid > 0 ? 'partial' : 'unpaid'))
+    : 'paid');
 
-    // VAT & Fiscal Tax Calculation
-    let computedSubTotal = req.body.subTotal !== undefined ? Number(req.body.subTotal) : 0;
-    let computedVat = req.body.vatAmount !== undefined ? Number(req.body.vatAmount) : (req.body.taxAmount !== undefined ? Number(req.body.taxAmount) : 0);
-    let computedGrandTotal = rawTotalAmount;
+  // VAT & Fiscal Tax Calculation
+  let computedSubTotal = req.body.subTotal !== undefined ? Number(req.body.subTotal) : 0;
+  let computedVat = req.body.vatAmount !== undefined ? Number(req.body.vatAmount) : (req.body.taxAmount !== undefined ? Number(req.body.taxAmount) : 0);
+  let computedGrandTotal = rawTotalAmount;
 
-    if (isSale) {
-      if (!computedSubTotal || !computedVat) {
-        if (isTaxInclusive) {
-          computedSubTotal = assignedTaxRate > 0 ? Number((totalRevenue / (1 + assignedTaxRate / 100)).toFixed(2)) : totalRevenue;
-          computedVat = Number((totalRevenue - computedSubTotal).toFixed(2));
-        } else {
-          computedSubTotal = totalRevenue;
-          computedVat = assignedTaxRate > 0 ? Number((computedSubTotal * (assignedTaxRate / 100)).toFixed(2)) : 0;
-        }
-      }
-    } else if (isGRV) {
-      if (req.body.subTotal !== undefined && req.body.vatAmount !== undefined) {
-        computedSubTotal = Number(req.body.subTotal);
-        computedVat = Number(req.body.vatAmount);
-        computedGrandTotal = Number(req.body.totalAmount || (computedSubTotal + computedVat));
-      } else if (isTaxInclusive) {
-        computedSubTotal = assignedTaxRate > 0 ? Number((rawTotalAmount / (1 + assignedTaxRate / 100)).toFixed(2)) : rawTotalAmount;
-        computedVat = Number((rawTotalAmount - computedSubTotal).toFixed(2));
-        computedGrandTotal = rawTotalAmount;
+  if (isSale) {
+    if (!computedSubTotal || !computedVat) {
+      if (isTaxInclusive) {
+        computedSubTotal = assignedTaxRate > 0 ? Number((totalRevenue / (1 + assignedTaxRate / 100)).toFixed(2)) : totalRevenue;
+        computedVat = Number((totalRevenue - computedSubTotal).toFixed(2));
       } else {
-        computedSubTotal = rawTotalAmount;
+        computedSubTotal = totalRevenue;
         computedVat = assignedTaxRate > 0 ? Number((computedSubTotal * (assignedTaxRate / 100)).toFixed(2)) : 0;
-        computedGrandTotal = Number((computedSubTotal + computedVat).toFixed(2));
       }
+    }
+  } else if (isGRV) {
+    if (req.body.subTotal !== undefined && req.body.vatAmount !== undefined) {
+      computedSubTotal = Number(req.body.subTotal);
+      computedVat = Number(req.body.vatAmount);
+      computedGrandTotal = Number(req.body.totalAmount || (computedSubTotal + computedVat));
+    } else if (isTaxInclusive) {
+      computedSubTotal = assignedTaxRate > 0 ? Number((rawTotalAmount / (1 + assignedTaxRate / 100)).toFixed(2)) : rawTotalAmount;
+      computedVat = Number((rawTotalAmount - computedSubTotal).toFixed(2));
+      computedGrandTotal = rawTotalAmount;
     } else {
       computedSubTotal = rawTotalAmount;
+      computedVat = assignedTaxRate > 0 ? Number((computedSubTotal * (assignedTaxRate / 100)).toFixed(2)) : 0;
+      computedGrandTotal = Number((computedSubTotal + computedVat).toFixed(2));
     }
+  } else {
+    computedSubTotal = rawTotalAmount;
+  }
 
-    const formattedAttachments = Array.isArray(attachments) && attachments.length > 0
-      ? attachments.map(a => ({
-        url: a.url || a,
-        name: a.name || 'Receipt',
-        mimeType: a.mimeType || 'image/jpeg',
-        size: a.size || 0,
-        uploadedAt: a.uploadedAt || new Date(),
-      }))
-      : (attachment ? [{ url: attachment, name: 'Receipt', mimeType: 'image/jpeg', size: 0, uploadedAt: new Date() }] : []);
+  const formattedAttachments = Array.isArray(attachments) && attachments.length > 0
+    ? attachments.map(a => ({
+      url: a.url || a,
+      name: a.name || 'Receipt',
+      mimeType: a.mimeType || 'image/jpeg',
+      size: a.size || 0,
+      uploadedAt: a.uploadedAt || new Date(),
+    }))
+    : (attachment ? [{ url: attachment, name: 'Receipt', mimeType: 'image/jpeg', size: 0, uploadedAt: new Date() }] : []);
 
-    let assignedFsNo = req.body.fsNo || '';
-    let assignedFsNumber = req.body.fsNumber || 0;
-    if (isSale && !assignedFsNo) {
-      const fsData = await generateFsNo();
-      assignedFsNo = fsData.fsNo;
-      assignedFsNumber = fsData.fsNumber;
-    }
+  let assignedFsNo = req.body.fsNo || '';
+  let assignedFsNumber = req.body.fsNumber || 0;
+  if (isSale && !assignedFsNo) {
+    const fsData = await generateFsNo();
+    assignedFsNo = fsData.fsNo;
+    assignedFsNumber = fsData.fsNumber;
+  }
 
-    let assignedVoucherNo = (voucherNo || '').trim();
-    if (isSale) {
-      // Sales voucher numbers are strictly system auto-generated (e.g. CSALE-00013 / CRSALE-00006)
-      const isValidSalesFormat = /^(CSALE|CRSALE)-\d{5,}$/i.test(assignedVoucherNo);
-      if (!isValidSalesFormat) {
-        assignedVoucherNo = await generateVoucherNo(canonicalVoucherType);
-      }
-    } else if (!assignedVoucherNo) {
+  let assignedVoucherNo = (voucherNo || '').trim();
+  if (isSale) {
+    // Sales voucher numbers are strictly system auto-generated (e.g. CSALE-00013 / CRSALE-00006)
+    const isValidSalesFormat = /^(CSALE|CRSALE)-\d{5,}$/i.test(assignedVoucherNo);
+    if (!isValidSalesFormat) {
       assignedVoucherNo = await generateVoucherNo(canonicalVoucherType);
     }
+  } else if (!assignedVoucherNo) {
+    assignedVoucherNo = await generateVoucherNo(canonicalVoucherType);
+  }
 
-    const firstItem = resolvedItems[0];
-    const txnData = {
-      voucherType: canonicalVoucherType,
-      voucherNo: assignedVoucherNo,
-      fsNo: assignedFsNo,
-      fsNumber: assignedFsNumber,
-      mrc: req.body.mrc || 'SPM00000189',
-      supplier: supplier || undefined,
-      employee: assignedEmployee || undefined,
-      employeeName: assignedEmployeeName,
-      employeeCode: assignedEmployeeCode,
-      employeePhone: assignedEmployeePhone,
-      tin: assignedTin,
-      storeLocation: assignedStoreLocation,
-      consigneeUnit: assignedConsigneeUnit,
-      deviceName: assignedDeviceName,
-      type: direction,
-      material: firstItem.material,
-      quantity: firstItem.quantity,
-      unitCost: firstItem.unitCost,
-      items: resolvedItems.map(it => ({
-        material: it.material,
-        articleCode: it.articleCode || '',
-        articleName: it.articleName || '',
-        materialCode: it.materialCode || '',
-        materialName: it.materialName || '',
-        quantity: it.quantity,
-        uom: it.uom,
-        unitCost: it.unitCost,
-        discount: it.discount,
-        additionalCharge: it.additionalCharge,
-        serialNumber: it.serialNumber,
-        category: it.category,
-        storeLocation: it.storeLocation,
-        openingBalance: it.openingBalance,
-        initialStock: it.initialStock,
-        availableStock: it.availableStock,
-        stockBalance: it.stockBalance,
-        remainingStock: it.remainingStock,
-        finalStock: it.finalStock,
-        itemsSoldOut: it.itemsSoldOut,
-        deductQuantity: it.deductQuantity,
-        systemStock: it.systemStock,
-        physicalCount: it.physicalCount,
-        projectedBalance: it.projectedBalance,
-        reconciliationNote: it.reconciliationNote,
-        taxRate: it.taxRate,
-        taxAmount: it.taxAmount,
-        subTotal: it.subTotal,
-        sellingPrice: it.sellingPrice,
-        totalCost: it.totalCost,
-        totalRevenue: it.totalRevenue,
-      })),
-      reason: reason || (isSale ? `${voucherType === 'cash_sale' ? 'Cash Sale' : 'Credit Sale'}` : ''),
-      reference: reference || '',
-      notes: notes || '',
-      remark: req.body.remark || '',
-      activity: req.body.activity || '',
-      creditTerms: req.body.creditTerms || '',
-      discount: req.body.discount !== undefined ? Number(req.body.discount) : resolvedItems.reduce((s, i) => s + (i.discount || 0), 0),
-      additionalCharge: req.body.additionalCharge !== undefined ? Number(req.body.additionalCharge) : resolvedItems.reduce((s, i) => s + (i.additionalCharge || 0), 0),
-      date: resolveTransactionDate(date, req),
-      attachment: attachment || (formattedAttachments[0]?.url || ''),
-      attachments: formattedAttachments,
-      performedBy: req.user._id,
-      subTotal: computedSubTotal,
-      totalAmount: isSale ? rawTotalAmount : computedGrandTotal,
-      totalRevenue: isSale ? totalRevenue : 0,
-      grossProfit: isSale ? grossProfit : 0,
-      taxRate: assignedTaxRate,
-      taxableAmount: computedSubTotal,
-      vatAmount: computedVat,
-      taxAmount: computedVat,
-      isVatInclusive: isTaxInclusive,
-      customerName: customerName || (voucherType === 'cash_sale' ? 'Walk-in Customer' : ''),
-      customerPhone: customerPhone || '',
-      customerAddress: customerAddress || '',
-      paymentType: assignedPaymentType,
-      paymentStatus: assignedPaymentStatus,
-      amountPaid: initialAmountPaid,
-      dueDate: dueDate ? new Date(dueDate) : null,
-      stockApplied: ['cash_grv', 'credit_grv', 'fresh_bazaar', 'pos_adjustment', 'neg_adjustment', 'psav', 'nsav'].includes(canonicalVoucherType),
-      status: 'pending',
-      postedBy: undefined,
-      postedAt: undefined,
-      trail: [{
-        action: 'pending',
-        by: req.user._id,
-        byName: req.user.name,
-        byRole: req.user.role,
-        note: isSale
-          ? `${voucherType === 'credit_sale' ? 'Credit' : 'Cash'} sale recorded (awaiting review & approval before posting)`
-          : ['cash_grv', 'credit_grv', 'fresh_bazaar', 'pos_adjustment', 'neg_adjustment', 'psav', 'nsav'].includes(canonicalVoucherType)
-            ? `Voucher prepared and stock effect performed immediately in real balance for ${resolvedItems.length} individual item(s).`
-            : 'Voucher prepared (awaiting approval before stock balance update)',
-      }],
-    };
+  const firstItem = resolvedItems[0];
+  const txnData = {
+    voucherType: canonicalVoucherType,
+    voucherNo: assignedVoucherNo,
+    fsNo: assignedFsNo,
+    fsNumber: assignedFsNumber,
+    mrc: req.body.mrc || 'SPM00000189',
+    supplier: supplier || undefined,
+    employee: assignedEmployee || undefined,
+    employeeName: assignedEmployeeName,
+    employeeCode: assignedEmployeeCode,
+    employeePhone: assignedEmployeePhone,
+    tin: assignedTin,
+    storeLocation: assignedStoreLocation,
+    consigneeUnit: assignedConsigneeUnit,
+    deviceName: assignedDeviceName,
+    type: direction,
+    material: firstItem.material,
+    quantity: firstItem.quantity,
+    unitCost: firstItem.unitCost,
+    items: resolvedItems.map(it => ({
+      material: it.material,
+      articleCode: it.articleCode || '',
+      articleName: it.articleName || '',
+      materialCode: it.materialCode || '',
+      materialName: it.materialName || '',
+      quantity: it.quantity,
+      uom: it.uom,
+      unitCost: it.unitCost,
+      discount: it.discount,
+      additionalCharge: it.additionalCharge,
+      serialNumber: it.serialNumber,
+      category: it.category,
+      storeLocation: it.storeLocation,
+      openingBalance: it.openingBalance,
+      initialStock: it.initialStock,
+      availableStock: it.availableStock,
+      stockBalance: it.stockBalance,
+      remainingStock: it.remainingStock,
+      finalStock: it.finalStock,
+      itemsSoldOut: it.itemsSoldOut,
+      deductQuantity: it.deductQuantity,
+      systemStock: it.systemStock,
+      physicalCount: it.physicalCount,
+      projectedBalance: it.projectedBalance,
+      reconciliationNote: it.reconciliationNote,
+      taxRate: it.taxRate,
+      taxAmount: it.taxAmount,
+      subTotal: it.subTotal,
+      sellingPrice: it.sellingPrice,
+      totalCost: it.totalCost,
+      totalRevenue: it.totalRevenue,
+    })),
+    reason: reason || (isSale ? `${voucherType === 'cash_sale' ? 'Cash Sale' : 'Credit Sale'}` : ''),
+    reference: reference || '',
+    notes: notes || '',
+    remark: req.body.remark || '',
+    activity: req.body.activity || '',
+    creditTerms: req.body.creditTerms || '',
+    discount: req.body.discount !== undefined ? Number(req.body.discount) : resolvedItems.reduce((s, i) => s + (i.discount || 0), 0),
+    additionalCharge: req.body.additionalCharge !== undefined ? Number(req.body.additionalCharge) : resolvedItems.reduce((s, i) => s + (i.additionalCharge || 0), 0),
+    date: resolveTransactionDate(date, req),
+    attachment: attachment || (formattedAttachments[0]?.url || ''),
+    attachments: formattedAttachments,
+    performedBy: req.user._id,
+    subTotal: computedSubTotal,
+    totalAmount: isSale ? rawTotalAmount : computedGrandTotal,
+    totalRevenue: isSale ? totalRevenue : 0,
+    grossProfit: isSale ? grossProfit : 0,
+    taxRate: assignedTaxRate,
+    taxableAmount: computedSubTotal,
+    vatAmount: computedVat,
+    taxAmount: computedVat,
+    isVatInclusive: isTaxInclusive,
+    customerName: customerName || (voucherType === 'cash_sale' ? 'Walk-in Customer' : ''),
+    customerPhone: customerPhone || '',
+    customerAddress: customerAddress || '',
+    paymentType: assignedPaymentType,
+    paymentStatus: assignedPaymentStatus,
+    amountPaid: initialAmountPaid,
+    dueDate: dueDate ? new Date(dueDate) : null,
+    stockApplied: ['cash_grv', 'credit_grv', 'fresh_bazaar', 'pos_adjustment', 'neg_adjustment', 'psav', 'nsav'].includes(canonicalVoucherType),
+    status: 'pending',
+    postedBy: undefined,
+    postedAt: undefined,
+    trail: [{
+      action: 'pending',
+      by: req.user._id,
+      byName: req.user.name,
+      byRole: req.user.role,
+      note: isSale
+        ? `${voucherType === 'credit_sale' ? 'Credit' : 'Cash'} sale recorded (awaiting review & approval before posting)`
+        : ['cash_grv', 'credit_grv', 'fresh_bazaar', 'pos_adjustment', 'neg_adjustment', 'psav', 'nsav'].includes(canonicalVoucherType)
+          ? `Voucher prepared and stock effect performed immediately in real balance for ${resolvedItems.length} individual item(s).`
+          : 'Voucher prepared (awaiting approval before stock balance update)',
+    }],
+  };
 
-    let session = null;
-    try {
-      session = await mongoose.startSession();
-      session.startTransaction();
-    } catch {
-      session = null;
+  let session = null;
+  try {
+    session = await mongoose.startSession();
+    session.startTransaction();
+  } catch {
+    session = null;
+  }
+
+  let transaction;
+  try {
+    const shouldApplyStockOnPrepare = ['cash_grv', 'credit_grv', 'fresh_bazaar', 'pos_adjustment', 'neg_adjustment', 'psav', 'nsav'].includes(canonicalVoucherType);
+    if (shouldApplyStockOnPrepare) {
+      if (direction === 'out' && !isAdjustmentOrApprovedOut) {
+        const val = await validateStockForReduction(resolvedItems, assignedStoreLocation, session);
+        if (!val.valid) {
+          throw new Error(val.error);
+        }
+      }
+      await applyStockMovement(resolvedItems, direction, session, {
+        defaultStore: assignedStoreLocation,
+        updateWac: ['cash_grv', 'credit_grv', 'fresh_bazaar', 'pos_adjustment', 'psav'].includes(canonicalVoucherType),
+      });
     }
 
-    let transaction;
-    try {
-      const shouldApplyStockOnPrepare = ['cash_grv', 'credit_grv', 'fresh_bazaar', 'pos_adjustment', 'neg_adjustment', 'psav', 'nsav'].includes(canonicalVoucherType);
-      if (shouldApplyStockOnPrepare) {
-        if (direction === 'out' && !isAdjustmentOrApprovedOut) {
-          const val = await validateStockForReduction(resolvedItems, assignedStoreLocation, session);
-          if (!val.valid) {
-            throw new Error(val.error);
-          }
-        }
-        await applyStockMovement(resolvedItems, direction, session, {
-          defaultStore: assignedStoreLocation,
-          updateWac: ['cash_grv', 'credit_grv', 'fresh_bazaar', 'pos_adjustment', 'psav'].includes(canonicalVoucherType),
+    const [createdTxn] = await StockTransaction.create([txnData], session ? { session } : {});
+    transaction = createdTxn;
+
+    // If this is a direct sale, also create companion SalesRecord
+    if (isSale) {
+      try {
+        const SalesRecord = require('../models/SalesRecord');
+        await SalesRecord.create([{
+          saleDate: txnData.date,
+          reference: txnData.voucherNo,
+          notes: `${voucherType === 'cash_sale' ? 'Cash Sale' : 'Credit Sale'}${customerName ? ' — ' + customerName : ''}`,
+          source: voucherType,
+          lines: resolvedItems.map(i => ({
+            productName: i._doc.name,
+            productCode: i._doc.code || '',
+            quantitySold: i.quantity,
+            sellingPrice: i.sellingPrice,
+            revenue: i.totalRevenue,
+            cogs: i.totalCost,
+            grossProfit: i.totalRevenue - i.totalCost,
+            matchStatus: 'direct_material',
+            ingredientsUsed: [{
+              materialId: i.material,
+              materialName: i._doc.name,
+              unit: i._doc.unit,
+              quantityUsed: i.quantity,
+              unitCost: i.unitCost,
+              totalCost: i.totalCost,
+            }],
+          })),
+          totalRevenue: txnData.totalRevenue,
+          totalCOGS: txnData.totalAmount,
+          grossProfit: txnData.grossProfit,
+          profitMargin: txnData.totalRevenue > 0 ? (txnData.grossProfit / txnData.totalRevenue) * 100 : 0,
+          stockTransaction: transaction._id,
+          importedBy: req.user._id,
+        }], session ? { session } : {});
+      } catch (sErr) {
+        console.warn('[Sale] Could not create companion SalesRecord:', sErr.message);
+      }
+    }
+
+    if (session) {
+      await session.commitTransaction();
+      session.endSession();
+    }
+  } catch (err) {
+    if (session) {
+      await session.abortTransaction();
+      session.endSession();
+    }
+    res.status(400);
+    throw err;
+  }
+
+  const populated = await StockTransaction.findById(transaction._id)
+    .populate('material', 'name unit unitCost category currentStock')
+    .populate('items.material', 'name unit unitCost category currentStock')
+    .populate('supplier', 'name')
+    .populate('performedBy', 'name role');
+
+  invalidateDashboardCache();
+  tg.notifyTransaction(populated, req.user);
+
+  // Notify privileged users who have approval/review rights
+  try {
+    const approvers = await User.find({
+      role: { $in: ['developer', 'admin', 'manager'] },
+      isActive: true,
+    }).select('_id name role');
+
+    for (const approver of approvers) {
+      if (approver._id.toString() !== req.user._id.toString()) {
+        notify.push({
+          type: 'transaction',
+          title: isSale
+            ? `${voucherType === 'credit_sale' ? 'Credit' : 'Cash'} Sale Awaiting Approval`
+            : 'Voucher Awaiting Approval',
+          message: `${req.user.name} recorded ${populated.voucherNo} (${isSale ? (voucherType === 'credit_sale' ? 'Credit Sale' : 'Cash Sale') : 'Voucher'}) — ETB ${(populated.totalRevenue || populated.totalAmount).toLocaleString()} requiring review & approval.`,
+          icon: '⏳',
+          link: isSale ? (voucherType === 'credit_sale' ? '/sales/credit' : '/sales/cash') : '/transactions',
+          severity: 'warning',
+          userId: approver._id,
         });
       }
-
-      const [createdTxn] = await StockTransaction.create([txnData], session ? { session } : {});
-      transaction = createdTxn;
-
-      // If this is a direct sale, also create companion SalesRecord
-      if (isSale) {
-        try {
-          const SalesRecord = require('../models/SalesRecord');
-          await SalesRecord.create([{
-            saleDate: txnData.date,
-            reference: txnData.voucherNo,
-            notes: `${voucherType === 'cash_sale' ? 'Cash Sale' : 'Credit Sale'}${customerName ? ' — ' + customerName : ''}`,
-            source: voucherType,
-            lines: resolvedItems.map(i => ({
-              productName: i._doc.name,
-              productCode: i._doc.code || '',
-              quantitySold: i.quantity,
-              sellingPrice: i.sellingPrice,
-              revenue: i.totalRevenue,
-              cogs: i.totalCost,
-              grossProfit: i.totalRevenue - i.totalCost,
-              matchStatus: 'direct_material',
-              ingredientsUsed: [{
-                materialId: i.material,
-                materialName: i._doc.name,
-                unit: i._doc.unit,
-                quantityUsed: i.quantity,
-                unitCost: i.unitCost,
-                totalCost: i.totalCost,
-              }],
-            })),
-            totalRevenue: txnData.totalRevenue,
-            totalCOGS: txnData.totalAmount,
-            grossProfit: txnData.grossProfit,
-            profitMargin: txnData.totalRevenue > 0 ? (txnData.grossProfit / txnData.totalRevenue) * 100 : 0,
-            stockTransaction: transaction._id,
-            importedBy: req.user._id,
-          }], session ? { session } : {});
-        } catch (sErr) {
-          console.warn('[Sale] Could not create companion SalesRecord:', sErr.message);
-        }
-      }
-
-      if (session) {
-        await session.commitTransaction();
-        session.endSession();
-      }
-    } catch (err) {
-      if (session) {
-        await session.abortTransaction();
-        session.endSession();
-      }
-      res.status(400);
-      throw err;
     }
+  } catch (nErr) {
+    console.warn('[Sale Notify] Failed to notify approvers:', nErr.message);
+  }
 
-    const populated = await StockTransaction.findById(transaction._id)
-      .populate('material', 'name unit unitCost category currentStock')
-      .populate('items.material', 'name unit unitCost category currentStock')
-      .populate('supplier', 'name')
-      .populate('performedBy', 'name role');
-
-    invalidateDashboardCache();
-    tg.notifyTransaction(populated, req.user);
-
-    // Notify privileged users who have approval/review rights
-    try {
-      const approvers = await User.find({
-        role: { $in: ['developer', 'admin', 'manager'] },
-        isActive: true,
-      }).select('_id name role');
-
-      for (const approver of approvers) {
-        if (approver._id.toString() !== req.user._id.toString()) {
-          notify.push({
-            type: 'transaction',
-            title: isSale
-              ? `${voucherType === 'credit_sale' ? 'Credit' : 'Cash'} Sale Awaiting Approval`
-              : 'Voucher Awaiting Approval',
-            message: `${req.user.name} recorded ${populated.voucherNo} (${isSale ? (voucherType === 'credit_sale' ? 'Credit Sale' : 'Cash Sale') : 'Voucher'}) — ETB ${(populated.totalRevenue || populated.totalAmount).toLocaleString()} requiring review & approval.`,
-            icon: '⏳',
-            link: isSale ? (voucherType === 'credit_sale' ? '/sales/credit' : '/sales/cash') : '/transactions',
-            severity: 'warning',
-            userId: approver._id,
-          });
-        }
-      }
-    } catch (nErr) {
-      console.warn('[Sale Notify] Failed to notify approvers:', nErr.message);
-    }
-
-    // Notify the submitting user
-    notify.push({
-      type: 'transaction',
-      title: isSale ? 'Sale Submitted for Approval' : 'New Stock Transaction',
-      message: `${populated.voucherNo} recorded and sent for review & approval before inventory deduction.`,
-      icon: isSale ? '📝' : (populated.type === 'in' ? '📥' : '📤'),
-      link: isSale ? (voucherType === 'credit_sale' ? '/sales/credit' : '/sales/cash') : '/transactions',
-      severity: 'info',
-      userId: req.user._id
-    });
-    res.status(201).json(populated);
+  // Notify the submitting user
+  notify.push({
+    type: 'transaction',
+    title: isSale ? 'Sale Submitted for Approval' : 'New Stock Transaction',
+    message: `${populated.voucherNo} recorded and sent for review & approval before inventory deduction.`,
+    icon: isSale ? '📝' : (populated.type === 'in' ? '📥' : '📤'),
+    link: isSale ? (voucherType === 'credit_sale' ? '/sales/credit' : '/sales/cash') : '/transactions',
+    severity: 'info',
+    userId: req.user._id
   });
+  res.status(201).json(populated);
+});
 // ── PUT /api/transactions/:id ─────────────────────────────────────────
 const updateTransaction = asyncHandler(async (req, res) => {
   const transaction = await StockTransaction.findById(req.params.id);
@@ -1883,7 +1888,7 @@ const importSales = asyncHandler(async (req, res) => {
         articleName: product.name || nameStr,
         productId: product._id,
         category: product.category || 'General',
-        parentCategory: product.parentCategory || 'FOOD',
+        parentCategory: product.parentCategory || 'Article',
         uom: product.uom || 'Pcs',
         quantitySold: qty,
         sellingPrice: lineSellingPrice,
@@ -2043,11 +2048,20 @@ const importSales = asyncHandler(async (req, res) => {
   }
 
   if (resolvedItems.length > 0) {
-    const totalAmount = resolvedItems.reduce((s, i) => s + i.totalCost, 0);
+    const isCreditImport = req.body.voucherType === 'credit_sale' ||
+      req.body.voucherCodePrefix === 'CrSV' ||
+      req.body.paymentType === 'credit' ||
+      sales.some(s => /^(CrSV|CRSV|credit)/i.test(s.voucherCode || s.voucherType));
+
+    const assignedVoucherType = isCreditImport ? 'credit_sale' : 'cash_sale';
+    const assignedPaymentType = isCreditImport ? 'credit' : 'cash';
+    const assignedVoucherNo = await generateVoucherNo(assignedVoucherType);
+
     transaction = await StockTransaction.create({
-      voucherType: 'sales_import',
-      voucherNo: await generateVoucherNo('sales_import'),
+      voucherType: assignedVoucherType,
+      voucherNo: assignedVoucherNo,
       type: 'out',
+      paymentType: assignedPaymentType,
       items: resolvedItems.map(item => ({
         material: item.material,
         articleCode: item.materialCode || '',
@@ -2072,12 +2086,14 @@ const importSales = asyncHandler(async (req, res) => {
       quantity: resolvedItems[0].quantity,
       unitCost: resolvedItems[0].unitCost,
       storeLocation: targetStore,
-      reason: 'Sales Report Import - Stock Balance Deduction',
-      reference: reference || '',
+      reason: `${isCreditImport ? 'Credit Sales (CrSV)' : 'Cash Sales (CSV)'} Import - Stock Balance Deduction`,
+      reference: reference || assignedVoucherNo,
       notes: notes || `Automated real stock deduction from sales import (${targetStore})`,
       date: saleDate ? new Date(saleDate) : new Date(),
       performedBy: req.user._id,
-      totalAmount,
+      totalAmount: totalRevenue,
+      totalRevenue: totalRevenue,
+      grossProfit: grossProfit,
       stockApplied: true,
       status: 'posted',
       trail: [
@@ -2086,13 +2102,14 @@ const importSales = asyncHandler(async (req, res) => {
           by: req.user._id,
           byName: req.user.name,
           byRole: req.user.role,
-          note: `Sales import posted & deducted from ${targetStore} real balance`,
+          note: `${isCreditImport ? 'Credit Sales (CrSV)' : 'Cash Sales (CSV)'} import posted & deducted from ${targetStore} real balance`,
         },
       ],
     });
 
     salesRecord.stockTransaction = transaction._id;
-    salesRecord.voucherNo = transaction.voucherNo;
+    salesRecord.voucherNo = assignedVoucherNo;
+    salesRecord.source = assignedVoucherType;
     salesRecord.storeLocation = targetStore;
     await salesRecord.save();
 

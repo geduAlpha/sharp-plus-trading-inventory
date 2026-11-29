@@ -8,12 +8,24 @@ export default class ErrorBoundary extends React.Component {
   }
 
   static getDerivedStateFromError(error) {
-    // If caused by external DOM translation mutation during unmount/navigation, reload seamlessly
+    // If caused by external DOM translation mutation or dev hot-reload hook mismatch, reload cleanly
     const msg = error?.message || '';
-    if (msg.includes('removeChild') || msg.includes('insertBefore') || msg.includes('not a child of this node')) {
+    if (
+      msg.includes('removeChild') ||
+      msg.includes('insertBefore') ||
+      msg.includes('not a child of this node') ||
+      msg.includes('Rendered more hooks') ||
+      msg.includes('Rendered fewer hooks')
+    ) {
       try {
-        window.location.reload();
-        return { hasError: false, error: null };
+        const lastAutoReload = sessionStorage.getItem('last_auto_reload_time');
+        const now = Date.now();
+        // Prevent infinite reload loops (allow at most once every 5 seconds)
+        if (!lastAutoReload || now - Number(lastAutoReload) > 5000) {
+          sessionStorage.setItem('last_auto_reload_time', String(now));
+          window.location.reload();
+          return { hasError: false, error: null };
+        }
       } catch { }
     }
     return { hasError: true, error };

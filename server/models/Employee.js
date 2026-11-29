@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 
 const DEPARTMENTS = [
   'branch',
-  'Food & Beverage',
+  'Article & Beverage',
   'Front Office',
   'Housekeeping',
   'Security',

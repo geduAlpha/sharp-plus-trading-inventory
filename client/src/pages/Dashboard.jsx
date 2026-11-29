@@ -88,11 +88,14 @@ const VOUCHER_LABELS = {
   pos_adjustment: { label: '+ve Adjustment', color: 'bg-violet-50 text-violet-700 border-violet-200' },
   disposal: { label: 'Disposal', color: 'bg-orange-50 text-orange-700 border-orange-200' },
   neg_adjustment: { label: '-ve Adjustment', color: 'bg-rose-50 text-rose-700 border-rose-200' },
-  cash_sale: { label: 'Cash Sale', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  cash_sales: { label: 'Cash Sale', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  credit_sale: { label: 'Credit Sale', color: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
-  credit_sales: { label: 'Credit Sale', color: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
-  sales_import: { label: 'Sales Import', color: 'bg-cyan-50 text-cyan-700 border-cyan-200' },
+  cash_sale: { label: 'Cash Sale (CSV)', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  cash_sales: { label: 'Cash Sale (CSV)', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  CSV: { label: 'Cash Sale (CSV)', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  credit_sale: { label: 'Credit Sale (CrSV)', color: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+  credit_sales: { label: 'Credit Sale (CrSV)', color: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+  CrSV: { label: 'Credit Sale (CrSV)', color: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+  CRSV: { label: 'Credit Sale (CrSV)', color: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+  sales_import: { label: 'Sales Import (CSV)', color: 'bg-cyan-50 text-cyan-700 border-cyan-200' },
 };
 
 // Custom Chart Tooltips
@@ -296,7 +299,7 @@ export default function Dashboard() {
           <div className="flex items-start justify-between">
             <div className="min-w-0 flex-1">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100/90 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 border border-emerald-200">
-                <Banknote size={13} className="text-emerald-700" /> {t('cash_sales', 'Cash Sales')}
+                <Banknote size={13} className="text-emerald-700" /> {t('cash_sales_csv', 'Cash Sales (CSV)')}
               </span>
               <p className="mt-2.5 text-2xl font-black text-slate-900 tracking-tight tabular-nums">
                 {formatETB(data.totalCashSales || 0)}
@@ -329,7 +332,7 @@ export default function Dashboard() {
           <div className="flex items-start justify-between">
             <div className="min-w-0 flex-1">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100/90 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800 border border-indigo-200">
-                <CreditCard size={13} className="text-indigo-700" /> {t('credit_sales', 'Credit Sales')}
+                <CreditCard size={13} className="text-indigo-700" /> {t('credit_sales_crsv', 'Credit Sales (CrSV)')}
               </span>
               <p className="mt-2.5 text-2xl font-black text-slate-900 tracking-tight tabular-nums">
                 {formatETB(data.totalCreditSales || 0)}
@@ -362,7 +365,7 @@ export default function Dashboard() {
           <div className="flex items-start justify-between">
             <div className="min-w-0 flex-1">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-100/90 px-2.5 py-0.5 text-[11px] font-bold text-blue-800 border border-blue-200">
-                <BadgeDollarSign size={13} className="text-blue-700" /> {t('total_sales', 'Total Sales (Cash + Credit)')}
+                <BadgeDollarSign size={13} className="text-blue-700" /> {t('total_sales_csv_crsv', 'Total Sales (CSV + CrSV)')}
               </span>
               <p className="mt-2.5 text-2xl font-black text-slate-900 tracking-tight tabular-nums">
                 {formatETB(data.totalSales || 0)}
@@ -848,7 +851,12 @@ export default function Dashboard() {
               </p>
             )}
             {data.recentTransactions?.map((t) => {
-              const vConfig = VOUCHER_LABELS[t.voucherType] || {
+              const vKey = (t.voucherNo && /^CrSV/i.test(t.voucherNo))
+                ? 'CrSV'
+                : (t.voucherNo && /^CSV/i.test(t.voucherNo))
+                  ? 'CSV'
+                  : t.voucherType;
+              const vConfig = VOUCHER_LABELS[vKey] || VOUCHER_LABELS[t.voucherType] || {
                 label: t.voucherType || 'Transaction',
                 color: 'bg-ink-50 text-ink-700 border-ink-200',
               };
@@ -874,6 +882,11 @@ export default function Dashboard() {
                         <span className={`rounded px-1.5 py-0.2 border text-[10px] font-semibold ${vConfig.color}`}>
                           {vConfig.label}
                         </span>
+                        {t.voucherNo && (
+                          <span className="font-mono text-[10px] font-bold text-slate-500">
+                            {t.voucherNo}
+                          </span>
+                        )}
                         <span>by {t.performedBy?.name || 'System'}</span>
                         {t.supplier?.name && <span>• {t.supplier.name}</span>}
                         {t.customerName && <span>• {t.customerName}</span>}

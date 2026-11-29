@@ -11,7 +11,7 @@ import ExportDropdown from '../components/ui/ExportDropdown';
 import Pagination from '../components/ui/Pagination';
 
 const DEPARTMENTS = [
-  'branch', 'Food & Beverage', 'Front Office', 'Housekeeping',
+  'branch', 'Article & Beverage', 'Front Office', 'Housekeeping',
   'Security', 'Maintenance', 'Finance & Accounting', 'Human Resources',
   'Sales & Marketing', 'Laundry', 'Management', 'Other',
 ];
