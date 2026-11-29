@@ -1205,52 +1205,64 @@ export const openA4PrintWindow = (sale, config = {}) => {
           }
           .operators-title {
             font-weight: 800;
-            font-size: 11px;
+            font-size: 10px;
             color: #020617;
+            margin-bottom: 2px;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+          }
+          .operators-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            font-size: 9.5px;
+            padding: 4px 8px;
+            background: #f8fafc;
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
             margin-bottom: 4px;
           }
-          .operators-row {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            font-size: 10.5px;
-            padding: 6px 10px;
-            background: #f8fafc;
-            border: 1px solid #e2e8f0;
-            border-radius: 4px;
-            margin-bottom: 6px;
+          .operator-col {
+            min-width: 0;
+            border-right: 1px solid #e2e8f0;
+            padding-right: 6px;
           }
-          .operator-item {
-            display: flex;
-            align-items: center;
-            gap: 6px;
+          .operator-col:last-child {
+            border-right: none;
+            padding-right: 0;
           }
           .operator-label {
             color: #64748b;
-            font-size: 9.5px;
-            font-weight: 700;
+            font-size: 8.5px;
+            font-weight: 800;
             text-transform: uppercase;
-            letter-spacing: 0.03em;
+            letter-spacing: 0.04em;
+            display: block;
+            margin-bottom: 1px;
           }
           .operator-name {
             font-weight: 700;
             color: #020617;
+            font-size: 9.5px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            display: block;
           }
           .operator-date {
-            font-size: 9.5px;
+            font-size: 8.5px;
             color: #64748b;
             font-family: monospace;
+            display: block;
           }
           .notice-text {
             text-align: center;
             font-weight: 800;
-            font-size: 11px;
+            font-size: 9.5px;
             color: #020617;
             text-transform: uppercase;
-            margin: 8px 0 4px 0;
-            letter-spacing: 0.03em;
+            margin: 4px 0 2px 0;
+            letter-spacing: 0.04em;
           }
           .footer-divider {
             border-bottom: 1px solid #020617;
@@ -1393,19 +1405,19 @@ export const openA4PrintWindow = (sale, config = {}) => {
           <!-- Voucher Operators (Workflow) - Compact & Space-Optimized -->
           <div class="operators-section">
             <div class="operators-title">Voucher Operators</div>
-            <div class="operators-row">
-              <div class="operator-item">
-                <span class="operator-label">Prepared by:</span>
+            <div class="operators-grid">
+              <div class="operator-col">
+                <span class="operator-label">Prepared by</span>
                 <span class="operator-name">${preparedByName}</span>
                 <span class="operator-date">on ${preparedDate}</span>
               </div>
-              <div class="operator-item">
-                <span class="operator-label">Approved by:</span>
+              <div class="operator-col">
+                <span class="operator-label">Approved by</span>
                 <span class="operator-name">${approvedByName !== '—' ? approvedByName : 'System / Manager'}</span>
                 <span class="operator-date">${approvedDate ? `on ${approvedDate}` : (sale?.status === 'approved' || sale?.approvedBy ? 'Approved' : 'Pending')}</span>
               </div>
-              <div class="operator-item">
-                <span class="operator-label">Received by:</span>
+              <div class="operator-col">
+                <span class="operator-label">Received by</span>
                 <span class="operator-name">${customerName}</span>
                 <span class="operator-date">(Customer Acceptance)</span>
               </div>

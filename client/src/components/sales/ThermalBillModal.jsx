@@ -932,46 +932,46 @@ export default function ThermalBillModal({ open, onClose, sale }) {
                 </div>
 
                 {/* Bottom Workflow Operators, Notice, and Footer (Compact & Space-Optimized) */}
-                <div className="mt-4 pt-2">
+                <div className="mt-3 pt-1">
                   {/* Voucher Operators Section */}
-                  <div className="font-bold text-slate-950 text-xs mb-1.5 tracking-tight">
+                  <div className="font-bold text-slate-900 text-[10px] mb-1 uppercase tracking-wider">
                     Voucher Operators
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2.5 text-xs py-2 px-3 bg-slate-50 rounded border border-slate-200">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-slate-500 font-bold uppercase text-[10px] tracking-wider">Prepared by:</span>
-                      <span className="font-bold text-slate-950">{preparedByName}</span>
-                      <span className="text-slate-500 font-mono text-[10px]">on {preparedDate}</span>
+                  <div className="grid grid-cols-3 gap-2 py-1 px-2.5 bg-slate-50 rounded border border-slate-200 text-[9.5px]">
+                    <div className="min-w-0 pr-1 border-r border-slate-200">
+                      <span className="text-slate-500 font-bold uppercase text-[8.5px] tracking-wider block">Prepared by</span>
+                      <span className="font-bold text-slate-950 truncate block text-[9.5px]" title={preparedByName}>{preparedByName}</span>
+                      <span className="text-slate-400 font-mono text-[8.5px] block">on {preparedDate}</span>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-slate-500 font-bold uppercase text-[10px] tracking-wider">Approved by:</span>
-                      <span className="font-bold text-slate-950">
+                    <div className="min-w-0 px-1 border-r border-slate-200">
+                      <span className="text-slate-500 font-bold uppercase text-[8.5px] tracking-wider block">Approved by</span>
+                      <span className="font-bold text-slate-950 truncate block text-[9.5px]" title={approvedByName !== '—' ? approvedByName : 'System / Manager'}>
                         {approvedByName !== '—' ? approvedByName : 'System / Manager'}
                       </span>
-                      <span className="text-slate-500 font-mono text-[10px]">
+                      <span className="text-slate-400 font-mono text-[8.5px] block">
                         {approvedDate ? `on ${approvedDate}` : (sale?.status === 'approved' || sale?.approvedBy ? 'Approved' : 'Pending')}
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-slate-500 font-bold uppercase text-[10px] tracking-wider">Received by:</span>
-                      <span className="font-bold text-slate-950">{customerName}</span>
-                      <span className="text-slate-500 text-[10px] font-medium">(Customer Acceptance)</span>
+                    <div className="min-w-0 pl-1">
+                      <span className="text-slate-500 font-bold uppercase text-[8.5px] tracking-wider block">Received by</span>
+                      <span className="font-bold text-slate-950 truncate block text-[9.5px]" title={customerName}>{customerName}</span>
+                      <span className="text-slate-400 text-[8.5px] block">(Customer Acceptance)</span>
                     </div>
                   </div>
 
                   {/* Centered Notice */}
-                  <div className="text-center font-bold text-slate-900 text-xs tracking-wide py-1.5 uppercase">
-                    INVALID WITHOUT FISCAL OR Refund ATTACHED
+                  <div className="text-center font-bold text-slate-900 text-[9.5px] tracking-wide py-1 uppercase">
+                    INVALID WITHOUT FISCAL OR REFUND ATTACHED
                   </div>
 
                   {/* Bottom Divider Line */}
                   <div className="border-b border-slate-900 my-0.5" />
 
                   {/* Bottom Footer Bar */}
-                  <div className="flex justify-between items-center text-[10px] text-slate-600 font-mono pt-0.5">
+                  <div className="flex justify-between items-center text-[8.5px] text-slate-500 font-mono pt-0.5">
                     <span>
                       ERP System Made By {companyInfo?.companyName || 'Sharp Plus Trading PLC'} System
                     </span>
