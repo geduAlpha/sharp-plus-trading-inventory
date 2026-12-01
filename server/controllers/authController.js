@@ -119,11 +119,12 @@ const loginUser = asyncHandler(async (req, res) => {
   const normalizedEmail = cleanIdentifier.toLowerCase();
   const escapedIdentifier = cleanIdentifier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-  // Look up user by exact/normalized email, case-insensitive regex, phone, or name
+  // Look up user by exact/normalized email, TIN number, case-insensitive regex, phone, or name
   let user = await User.findOne({
     $or: [
       { email: normalizedEmail },
       { email: { $regex: new RegExp(`^${escapedIdentifier}$`, 'i') } },
+      { tinNumber: cleanIdentifier },
       { phone: cleanIdentifier },
       { name: { $regex: new RegExp(`^${escapedIdentifier}$`, 'i') } },
     ],
@@ -191,6 +192,7 @@ const loginUser = asyncHandler(async (req, res) => {
     role: user.role,
     company: user.company || null,
     companyName: user.companyName || '',
+    tinNumber: user.tinNumber || '',
     phone: user.phone || '',
     avatar: user.avatar || '',
     customPermissions: user.customPermissions || null,
@@ -693,12 +695,15 @@ const registerCompany = asyncHandler(async (req, res) => {
   company.ownerUser = user._id;
   company.accessGranted = true;
   company.status = 'active';
+  const { FULL_COMPANY_MODULES, provisionCompanyApiKey } = require('./companyController');
+  company.allowedModules = { ...FULL_COMPANY_MODULES };
 
   await company.save();
 
-  // Link user to this company
+  // Link user to this company & TIN
   user.company = company._id;
   user.companyName = company.name;
+  if (tinNumber) user.tinNumber = tinNumber.trim();
   await user.save();
 
   // 2. Capture and update the Company Profile in Setting
@@ -750,8 +755,35 @@ const registerCompany = asyncHandler(async (req, res) => {
     }
   }
 
+  settings.modulesEnabled = {
+    ...(settings.modulesEnabled || {}),
+    dashboard: true,
+    items: true,
+    stockMovements: true,
+    stockRequests: true,
+    salesMarketing: true,
+    purchases: true,
+    adjustments: true,
+    accounting: true,
+    reports: true,
+    staff: true,
+    digitalMenu: true,
+  };
+  settings.markModified('modulesEnabled');
+
   await settings.save();
   if (clearSettingsCache) clearSettingsCache();
+  try {
+    const { clearModulesCache } = require('../middleware/moduleGateMiddleware');
+    clearModulesCache();
+  } catch {}
+
+  let issuedApiKey = null;
+  try {
+    issuedApiKey = await provisionCompanyApiKey(company, user);
+  } catch (apiErr) {
+    console.warn('[Company Register] Could not provision API key:', apiErr.message);
+  }
 
   try {
     if (tg && typeof tg.notifyUserCreated === 'function') {
@@ -772,10 +804,12 @@ const registerCompany = asyncHandler(async (req, res) => {
       name: user.name,
       email: user.email,
       role: user.role,
+      tinNumber: user.tinNumber || '',
       phone: user.phone || '',
       avatar: user.avatar || '',
       customPermissions: null,
     },
+    apiKey: issuedApiKey,
     company: {
       companyName: settings.companyName,
       tradeName: settings.tradeName,

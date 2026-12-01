@@ -4,6 +4,9 @@ const {
   getCompanies,
   getCompanyById,
   createCompany,
+  registerCompanyFromSettings,
+  issueCompanyApiKey,
+  lookupCompanyByTin,
   updateCompany,
   toggleCompanyAccess,
   getCompanyStaff,
@@ -13,6 +16,9 @@ const {
 } = require('../controllers/companyController');
 const { protect, authorize } = require('../middleware/authMiddleware');
 
+router.post('/register-from-settings', protect, authorize('developer', 'admin'), registerCompanyFromSettings);
+router.get('/by-tin/:tin', protect, authorize('developer', 'admin'), lookupCompanyByTin);
+
 router.route('/')
   .get(protect, authorize('developer', 'admin'), getCompanies)
   .post(protect, authorize('developer'), createCompany);
@@ -21,6 +27,8 @@ router.route('/:id')
   .get(protect, authorize('developer', 'admin'), getCompanyById)
   .put(protect, authorize('developer', 'admin'), updateCompany)
   .delete(protect, authorize('developer'), deleteCompany);
+
+router.post('/:id/issue-api-key', protect, authorize('developer', 'admin'), issueCompanyApiKey);
 
 // System Developer Access Toggle (Give Access / Deny Access)
 router.put('/:id/access', protect, authorize('developer'), toggleCompanyAccess);

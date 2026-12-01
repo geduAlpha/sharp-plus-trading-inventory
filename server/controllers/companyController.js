@@ -1,8 +1,68 @@
 const asyncHandler = require('express-async-handler');
+const crypto = require('crypto');
 const Company = require('../models/Company');
 const User = require('../models/User');
 const Setting = require('../models/Setting');
+const { ApiKey } = require('../models/ErpIntegration');
+const { hashApiKey } = require('../middleware/apiKeyAuthMiddleware');
 const tg = require('../utils/telegramNotifier');
+
+const FULL_COMPANY_MODULES = {
+  dashboard: true,
+  items: true,
+  products: true,
+  cashSales: true,
+  creditSales: true,
+  customers: true,
+  suppliers: true,
+  purchases: true,
+  stockMovements: true,
+  stockRequests: true,
+  adjustments: true,
+  consumption: true,
+  salesMarketing: true,
+  accounting: true,
+  reports: true,
+  analytics: true,
+  staff: true,
+  digitalMenu: true,
+};
+
+/**
+ * Provision (or rotate) a dedicated External ERP API Key bound to a Company & TIN Number
+ */
+const provisionCompanyApiKey = async (company, actor = null) => {
+  const rawSecret = `sk_erp_${crypto.randomBytes(24).toString('hex')}`;
+  const keyPrefix = `${rawSecret.slice(0, 14)}...${rawSecret.slice(-4)}`;
+  const keyHash = hashApiKey(rawSecret);
+
+  const apiKeyDoc = await ApiKey.create({
+    name: `${company.name} (TIN: ${company.tinNumber || 'N/A'})`,
+    keyPrefix,
+    keyHash,
+    company: company._id,
+    companyName: company.name,
+    tinNumber: company.tinNumber || '',
+    scopes: ['*', 'read:stock_balance', 'read:transactions', 'read:sales_audit', 'read:reports'],
+    rateLimitPerMinute: 240,
+    isActive: true,
+    notes: `Auto-provisioned full-access customer API key for ${company.name} (TIN: ${company.tinNumber || 'N/A'})`,
+    createdBy: actor?._id || company.ownerUser || null,
+    createdByName: actor?.name || company.ownerName || 'System',
+  });
+
+  company.apiKeyId = apiKeyDoc._id;
+  company.apiKeyPrefix = keyPrefix;
+  await company.save();
+
+  return {
+    id: apiKeyDoc._id,
+    keyPrefix,
+    plainTextKey: rawSecret,
+    tinNumber: apiKeyDoc.tinNumber,
+    scopes: apiKeyDoc.scopes,
+  };
+};
 
 // Helper to ensure at least one default company exists (migrates Setting if necessary)
 const ensureDefaultCompany = async () => {
@@ -48,15 +108,16 @@ const ensureDefaultCompany = async () => {
 const getCompanies = asyncHandler(async (req, res) => {
   await ensureDefaultCompany();
 
-  // If requester is not developer, only return their own company
+  // If requester is not developer, return their own company + companies they registered; support optional ?tinNumber=
   let query = {};
   if (req.user.role !== 'developer') {
-    if (req.user.company) {
-      query._id = req.user.company;
-    } else {
-      // Find company where user is owner
-      query.ownerEmail = req.user.email;
-    }
+    const orClauses = [{ registeredBy: req.user._id }, { ownerUser: req.user._id }, { ownerEmail: req.user.email }];
+    if (req.user.company) orClauses.push({ _id: req.user.company });
+    if (req.user.tinNumber) orClauses.push({ tinNumber: req.user.tinNumber });
+    query.$or = orClauses;
+  }
+  if (req.query.tinNumber && String(req.query.tinNumber).trim()) {
+    query.tinNumber = { $regex: String(req.query.tinNumber).trim(), $options: 'i' };
   }
 
   const companies = await Company.find(query).sort({ createdAt: -1 });
@@ -428,6 +489,257 @@ const updateCompanyStaff = asyncHandler(async (req, res) => {
   });
 });
 
+// @desc    Register a Company from Settings, grant whole system functionality & issue TIN-bound API Key
+// @route   POST /api/companies/register-from-settings
+// @access  Private (Developer, Admin)
+const registerCompanyFromSettings = asyncHandler(async (req, res) => {
+  const {
+    name,
+    companyName,
+    tradeName,
+    systemEmail,
+    phone,
+    address,
+    city,
+    country,
+    tinNumber,
+    currency,
+    currencySymbol,
+    taxRate,
+    logo,
+    notes,
+    ownerName,
+    ownerEmail,
+    ownerPassword,
+    ownerPhone,
+    maxUsers,
+    applyAsActiveProfile = true,
+  } = req.body;
+
+  const resolvedName = String(name || companyName || '').trim();
+  const cleanTin = String(tinNumber || '').trim();
+  const resolvedOwnerName = String(ownerName || '').trim();
+  const cleanOwnerEmail = String(ownerEmail || '').trim().toLowerCase();
+
+  if (!resolvedName) {
+    res.status(400);
+    throw new Error('Company name is required.');
+  }
+  if (!cleanTin) {
+    res.status(400);
+    throw new Error('TIN Number is required to identify the company and its API access.');
+  }
+  if (!resolvedOwnerName) {
+    res.status(400);
+    throw new Error('Customer / Owner full name is required.');
+  }
+  if (!cleanOwnerEmail) {
+    res.status(400);
+    throw new Error('Customer / Owner email is required.');
+  }
+
+  // Prevent TIN collision with a different existing company
+  const existingByTin = await Company.findOne({ tinNumber: cleanTin });
+  if (existingByTin) {
+    res.status(400);
+    throw new Error(`A company ("${existingByTin.name}") is already registered under TIN ${cleanTin}.`);
+  }
+
+  // 1. Create Company with WHOLE system functionality enabled
+  const company = await Company.create({
+    name: resolvedName,
+    tradeName: tradeName ? String(tradeName).trim() : resolvedName,
+    systemEmail: systemEmail ? String(systemEmail).trim().toLowerCase() : cleanOwnerEmail,
+    phone: phone ? String(phone).trim() : (ownerPhone ? String(ownerPhone).trim() : ''),
+    address: address ? String(address).trim() : '',
+    city: city ? String(city).trim() : 'Addis Ababa',
+    country: country ? String(country).trim() : 'Ethiopia',
+    tinNumber: cleanTin,
+    currency: currency ? String(currency).trim() : 'ETB',
+    currencySymbol: currencySymbol ? String(currencySymbol).trim() : (currency || 'ETB'),
+    taxRate: taxRate !== undefined && taxRate !== '' ? Number(taxRate) : 15,
+    logo: logo || '',
+    notes: notes || '',
+    ownerName: resolvedOwnerName,
+    ownerEmail: cleanOwnerEmail,
+    ownerPhone: ownerPhone ? String(ownerPhone).trim() : (phone ? String(phone).trim() : ''),
+    maxUsers: maxUsers ? Number(maxUsers) : 100,
+    allowedModules: { ...FULL_COMPANY_MODULES },
+    accessGranted: true,
+    status: 'active',
+    accessNotes: `Full system functionality & TIN-bound API granted upon registration by ${req.user?.name || 'Admin'}`,
+    registeredBy: req.user?._id || null,
+  });
+
+  // 2. Provision or link Customer Owner Account with TIN & full admin access
+  let owner = await User.findOne({ email: cleanOwnerEmail });
+  if (!owner) {
+    owner = await User.create({
+      name: resolvedOwnerName,
+      email: cleanOwnerEmail,
+      password: ownerPassword && String(ownerPassword).length >= 6 ? String(ownerPassword) : 'admin123',
+      role: 'admin',
+      phone: company.ownerPhone,
+      company: company._id,
+      companyName: company.name,
+      tinNumber: cleanTin,
+      isActive: true,
+    });
+  } else {
+    owner.name = resolvedOwnerName;
+    if (ownerPassword && String(ownerPassword).length >= 6) {
+      owner.password = String(ownerPassword);
+    }
+    if (owner.role !== 'developer') {
+      owner.role = 'admin';
+    }
+    owner.phone = company.ownerPhone || owner.phone;
+    owner.company = company._id;
+    owner.companyName = company.name;
+    owner.tinNumber = cleanTin;
+    owner.isActive = true;
+    await owner.save();
+  }
+
+  company.ownerUser = owner._id;
+  await company.save();
+
+  // 3. Ensure ALL system modules are unlocked in Setting & optionally activate company profile
+  const { clearSettingsCache } = require('../middleware/authMiddleware');
+  let setting = await Setting.findOne();
+  if (!setting) setting = new Setting();
+
+  setting.modulesEnabled = {
+    ...(setting.modulesEnabled || {}),
+    dashboard: true,
+    items: true,
+    stockMovements: true,
+    stockRequests: true,
+    salesMarketing: true,
+    purchases: true,
+    adjustments: true,
+    accounting: true,
+    reports: true,
+    staff: true,
+    digitalMenu: true,
+  };
+  setting.markModified('modulesEnabled');
+
+  if (applyAsActiveProfile) {
+    setting.companyName = company.name;
+    setting.tradeName = company.tradeName;
+    setting.tinNumber = cleanTin;
+    setting.systemEmail = company.systemEmail;
+    setting.phone = company.phone;
+    setting.address = company.address || setting.address;
+    setting.city = company.city;
+    setting.country = company.country;
+    setting.currency = company.currency;
+    setting.currencySymbol = company.currencySymbol;
+    setting.taxRate = company.taxRate;
+    setting.ownerName = company.ownerName;
+    setting.ownerEmail = company.ownerEmail;
+    setting.ownerPhone = company.ownerPhone;
+    if (company.logo) setting.companyLogo = company.logo;
+    setting.isConfigured = true;
+    setting.registeredAt = new Date();
+  }
+
+  if (!Array.isArray(setting.auditLogs)) setting.auditLogs = [];
+  setting.auditLogs.unshift({
+    action: 'COMPANY_REGISTERED',
+    details: `Company "${company.name}" (TIN: ${cleanTin}) registered with full system access and TIN-bound API key by ${req.user?.name || 'Admin'}`,
+    actorId: req.user?._id,
+    actorName: req.user?.name || 'Admin',
+    actorRole: req.user?.role || 'admin',
+    timestamp: new Date(),
+  });
+  await setting.save();
+  clearSettingsCache();
+  try {
+    const { clearModulesCache } = require('../middleware/moduleGateMiddleware');
+    clearModulesCache();
+  } catch {}
+
+  // 4. Provision TIN-bound API Key for this customer
+  const issuedApiKey = await provisionCompanyApiKey(company, req.user);
+
+  res.status(201).json({
+    message: `Company "${company.name}" registered (TIN: ${cleanTin}) with full system functionality and dedicated API key.`,
+    company,
+    owner: {
+      _id: owner._id,
+      name: owner.name,
+      email: owner.email,
+      role: owner.role,
+      tinNumber: owner.tinNumber,
+    },
+    apiKey: issuedApiKey,
+    fullAccessGranted: true,
+  });
+});
+
+// @desc    Issue or rotate a TIN-bound API key for an existing Company
+// @route   POST /api/companies/:id/issue-api-key
+// @access  Private (Developer, Admin)
+const issueCompanyApiKey = asyncHandler(async (req, res) => {
+  const company = await Company.findById(req.params.id);
+  if (!company) {
+    res.status(404);
+    throw new Error('Company not found');
+  }
+  if (
+    req.user.role !== 'developer' &&
+    String(req.user.company) !== String(company._id) &&
+    String(company.registeredBy) !== String(req.user._id)
+  ) {
+    res.status(403);
+    throw new Error('Not authorized to issue API key for another company');
+  }
+
+  const issuedApiKey = await provisionCompanyApiKey(company, req.user);
+  res.status(201).json({
+    message: `API key issued for ${company.name} (TIN: ${company.tinNumber || 'N/A'})`,
+    companyId: company._id,
+    companyName: company.name,
+    tinNumber: company.tinNumber,
+    apiKey: issuedApiKey,
+  });
+});
+
+// @desc    Identify a registered company & customer API status by TIN Number
+// @route   GET /api/companies/by-tin/:tin
+// @access  Private (Developer, Admin)
+const lookupCompanyByTin = asyncHandler(async (req, res) => {
+  const cleanTin = String(req.params.tin || '').trim();
+  if (!cleanTin) {
+    res.status(400);
+    throw new Error('TIN Number is required.');
+  }
+  const company = await Company.findOne({ tinNumber: cleanTin }).lean();
+  if (!company) {
+    res.status(404);
+    throw new Error(`No registered company found with TIN ${cleanTin}.`);
+  }
+  if (
+    req.user.role !== 'developer' &&
+    String(req.user.company) !== String(company._id) &&
+    String(company.registeredBy) !== String(req.user._id)
+  ) {
+    res.status(403);
+    throw new Error('Not authorized to view this company.');
+  }
+  const owner = company.ownerUser
+    ? await User.findById(company.ownerUser).select('name email role tinNumber phone isActive').lean()
+    : null;
+  const apiKeys = await ApiKey.find({ $or: [{ company: company._id }, { tinNumber: cleanTin }] })
+    .select('-keyHash')
+    .sort({ createdAt: -1 })
+    .lean();
+
+  res.json({ company, owner, apiKeys });
+});
+
 // @desc    Delete a company
 // @route   DELETE /api/companies/:id
 // @access  Private (Developer only)
@@ -452,9 +764,14 @@ const deleteCompany = asyncHandler(async (req, res) => {
 
 module.exports = {
   ensureDefaultCompany,
+  provisionCompanyApiKey,
+  FULL_COMPANY_MODULES,
   getCompanies,
   getCompanyById,
   createCompany,
+  registerCompanyFromSettings,
+  issueCompanyApiKey,
+  lookupCompanyByTin,
   updateCompany,
   toggleCompanyAccess,
   getCompanyStaff,

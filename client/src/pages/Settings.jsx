@@ -379,6 +379,7 @@ const SETTINGS_TABS = [
   { id: 'profile', label: 'My Profile', icon: User },
   { id: 'security', label: 'Security & Password', icon: Shield },
   { id: 'system', label: 'Company & System Config', icon: Building2, adminOnly: true },
+  { id: 'company_register', label: 'Company Registration', icon: FileBadge2, adminOnly: true },
   { id: 'permissions', label: 'Role Privileges', icon: Layers, adminOnly: true },
   { id: 'telegram', label: 'Telegram Subscribers', icon: Send, adminOnly: true },
   { id: 'printers', label: 'Order Printers', icon: Printer, adminOnly: true },
@@ -406,7 +407,7 @@ export default function Settings() {
     if (currentTab === 'permissions' && !hasRole('admin') && user?.role !== 'developer') {
       setTab('profile');
     }
-    if (['system', 'telegram', 'printers', 'api'].includes(currentTab) && !hasRole('admin') && user?.role !== 'developer') {
+    if (['system', 'company_register', 'telegram', 'printers', 'api'].includes(currentTab) && !hasRole('admin') && user?.role !== 'developer') {
       setTab('profile');
     }
     if (currentTab === 'serviceCharge' || currentTab === 'digitalMenu') {
@@ -712,6 +713,140 @@ export default function Settings() {
       setTimeout(() => setSystemError(''), 6000);
     } finally {
       setSystemSaving(false);
+    }
+  };
+
+  // Company Registration from Settings (Grants full system access + TIN-bound API key)
+  const [compRegForm, setCompRegForm] = useState({
+    companyName: '',
+    tradeName: '',
+    tinNumber: '',
+    systemEmail: '',
+    phone: '',
+    address: '',
+    city: 'Addis Ababa',
+    country: 'Ethiopia',
+    currency: 'ETB',
+    currencySymbol: 'ETB',
+    taxRate: 15,
+    maxUsers: 100,
+    notes: '',
+    ownerName: '',
+    ownerEmail: '',
+    ownerPhone: '',
+    ownerPassword: '',
+    applyAsActiveProfile: true,
+  });
+  const [compRegSubmitting, setCompRegSubmitting] = useState(false);
+  const [compRegError, setCompRegError] = useState('');
+  const [compRegResult, setCompRegResult] = useState(null);
+  const [registeredCompanies, setRegisteredCompanies] = useState([]);
+  const [companiesLoading, setCompaniesLoading] = useState(false);
+  const [tinSearchQuery, setTinSearchQuery] = useState('');
+  const [issuingKeyCompanyId, setIssuingKeyCompanyId] = useState('');
+  const [rotatedCompanyKeyInfo, setRotatedCompanyKeyInfo] = useState(null);
+  const [showCompRegPassword, setShowCompRegPassword] = useState(false);
+
+  const loadRegisteredCompanies = useCallback(async (tinQ = '') => {
+    if (!hasRole('admin') && user?.role !== 'developer') return;
+    setCompaniesLoading(true);
+    try {
+      const qs = tinQ?.trim() ? `?tinNumber=${encodeURIComponent(tinQ.trim())}` : '';
+      const res = await api.get(`/companies${qs}`);
+      setRegisteredCompanies(Array.isArray(res.data) ? res.data : []);
+    } catch {
+      // silent
+    } finally {
+      setCompaniesLoading(false);
+    }
+  }, [user?.role]);
+
+  useEffect(() => {
+    if (currentTab === 'company_register') {
+      loadRegisteredCompanies(tinSearchQuery);
+    }
+  }, [currentTab, loadRegisteredCompanies]);
+
+  const handleCompanyRegisterSubmit = async (e) => {
+    e.preventDefault();
+    setCompRegError('');
+    setCompRegResult(null);
+
+    if (!compRegForm.companyName.trim()) return setCompRegError('Company Legal Name is required.');
+    if (!compRegForm.tinNumber.trim()) return setCompRegError('TIN Number is required to identify the company and API access.');
+    if (!compRegForm.ownerName.trim()) return setCompRegError('Customer / Owner Full Name is required.');
+    if (!compRegForm.ownerEmail.trim()) return setCompRegError('Customer / Owner Email is required.');
+    if (!compRegForm.ownerPassword || compRegForm.ownerPassword.length < 6) {
+      return setCompRegError('Initial Password must be at least 6 characters.');
+    }
+
+    setCompRegSubmitting(true);
+    try {
+      const res = await api.post('/companies/register-from-settings', compRegForm);
+      setCompRegResult(res.data);
+      if (compRegForm.applyAsActiveProfile && res.data?.company) {
+        setSystemForm((prev) => ({
+          ...prev,
+          companyName: res.data.company.name || prev.companyName,
+          tradeName: res.data.company.tradeName || prev.tradeName,
+          tinNumber: res.data.company.tinNumber || prev.tinNumber,
+          systemEmail: res.data.company.systemEmail || prev.systemEmail,
+          phone: res.data.company.phone || prev.phone,
+          address: res.data.company.address || prev.address,
+          city: res.data.company.city || prev.city,
+          country: res.data.company.country || prev.country,
+          currency: res.data.company.currency || prev.currency,
+          currencySymbol: res.data.company.currencySymbol || prev.currencySymbol,
+          taxRate: res.data.company.taxRate ?? prev.taxRate,
+          ownerName: res.data.company.ownerName || prev.ownerName,
+          ownerEmail: res.data.company.ownerEmail || prev.ownerEmail,
+          ownerPhone: res.data.company.ownerPhone || prev.ownerPhone,
+          isConfigured: true,
+        }));
+        if (updateCompanyInfo) {
+          updateCompanyInfo(res.data.company);
+        }
+        await refreshPermissions();
+      }
+      setCompRegForm({
+        companyName: '',
+        tradeName: '',
+        tinNumber: '',
+        systemEmail: '',
+        phone: '',
+        address: '',
+        city: 'Addis Ababa',
+        country: 'Ethiopia',
+        currency: 'ETB',
+        currencySymbol: 'ETB',
+        taxRate: 15,
+        maxUsers: 100,
+        notes: '',
+        ownerName: '',
+        ownerEmail: '',
+        ownerPhone: '',
+        ownerPassword: '',
+        applyAsActiveProfile: true,
+      });
+      loadRegisteredCompanies(tinSearchQuery);
+    } catch (err) {
+      setCompRegError(err.response?.data?.message || 'Company registration failed.');
+    } finally {
+      setCompRegSubmitting(false);
+    }
+  };
+
+  const handleIssueCompanyApiKey = async (companyId) => {
+    setIssuingKeyCompanyId(companyId);
+    setRotatedCompanyKeyInfo(null);
+    try {
+      const res = await api.post(`/companies/${companyId}/issue-api-key`);
+      setRotatedCompanyKeyInfo(res.data);
+      loadRegisteredCompanies(tinSearchQuery);
+    } catch (err) {
+      setCompRegError(err.response?.data?.message || 'Failed to issue API key.');
+    } finally {
+      setIssuingKeyCompanyId('');
     }
   };
 
@@ -5566,6 +5701,455 @@ export default function Settings() {
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
+
+      {/* ── Tab: Company Registration (Full System Access + TIN & API Provisioning) ── */}
+      {currentTab === 'company_register' && (hasRole('admin') || user?.role === 'developer') && (
+        <div className="space-y-6 w-full max-w-6xl">
+          {/* Registration Form Card */}
+          <Card className="p-6 border border-ink-100 shadow-sm rounded-2xl bg-white space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-ink-100 gap-3">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 border border-blue-100 text-blue-600">
+                  <FileBadge2 size={20} />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-ink-900">Company &amp; Customer Registration Form</h3>
+                  <p className="text-xs text-ink-400 mt-0.5">
+                    Register a company with full system access enabled automatically, identified by TIN Number and dedicated API Key
+                  </p>
+                </div>
+              </div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-[11px] font-bold text-emerald-700">
+                <CheckCircle2 size={13} />
+                <span>Grants Full System Access + Auto API Key</span>
+              </span>
+            </div>
+
+            {compRegError && (
+              <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-800">
+                <AlertCircle size={16} />
+                <span>{compRegError}</span>
+              </div>
+            )}
+
+            {compRegResult && (
+              <div className="rounded-2xl border-2 border-emerald-400 bg-emerald-50/80 p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-emerald-900 font-black text-sm">
+                    <CheckCircle2 size={18} className="text-emerald-600" />
+                    <span>{compRegResult.message}</span>
+                  </div>
+                  <span className="rounded-full bg-emerald-600 text-white text-[10px] font-black px-2.5 py-0.5 uppercase tracking-wider">
+                    Whole System Functionality Granted
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                  <div className="rounded-xl bg-white border border-emerald-200 p-3">
+                    <div className="text-[10px] font-bold uppercase text-slate-400">Customer TIN Identifier</div>
+                    <div className="mt-1 font-mono text-sm font-black text-slate-900">
+                      {compRegResult.company?.tinNumber}
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">{compRegResult.company?.name}</div>
+                  </div>
+
+                  <div className="rounded-xl bg-white border border-emerald-200 p-3">
+                    <div className="text-[10px] font-bold uppercase text-slate-400">Customer Admin Login</div>
+                    <div className="mt-1 font-semibold text-slate-900">{compRegResult.owner?.email}</div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">
+                      Can also sign in using TIN: <span className="font-mono font-bold">{compRegResult.owner?.tinNumber}</span>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl bg-white border border-emerald-200 p-3">
+                    <div className="text-[10px] font-bold uppercase text-slate-400">All ERP Modules</div>
+                    <div className="mt-1 font-bold text-emerald-700">Unlocked &amp; Active</div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">Inventory, Sales, GRV, Audit, Reports, API</div>
+                  </div>
+                </div>
+
+                {compRegResult.apiKey?.plainTextKey && (
+                  <div className="rounded-xl bg-white border border-emerald-300 p-3.5 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black text-emerald-900">
+                        Provisioned Customer API Key (Copy now — shown once)
+                      </span>
+                      <span className="text-[10px] font-mono text-slate-500">
+                        Use with headers: X-API-Key &amp; X-TIN-Number: {compRegResult.company?.tinNumber}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <code className="flex-1 rounded-lg bg-slate-950 text-emerald-300 px-3 py-2 text-xs font-mono break-all">
+                        {compRegResult.apiKey.plainTextKey}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(compRegResult.apiKey.plainTextKey);
+                          setApiTabCopyId('regApiKey');
+                          setTimeout(() => setApiTabCopyId(''), 2500);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 text-xs font-bold shrink-0"
+                      >
+                        {apiTabCopyId === 'regApiKey' ? <Check size={13} /> : <Copy size={13} />}
+                        <span>{apiTabCopyId === 'regApiKey' ? 'Copied' : 'Copy Key'}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <form onSubmit={handleCompanyRegisterSubmit} className="space-y-6">
+              {/* Section 1: Company Details */}
+              <div>
+                <h4 className="text-xs font-black uppercase tracking-wider text-ink-500 mb-3 flex items-center gap-1.5">
+                  <Building2 size={14} className="text-blue-600" />
+                  1. Company &amp; Fiscal Identity Details
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-ink-700 mb-1">Company Legal Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={compRegForm.companyName}
+                      onChange={(e) => setCompRegForm({ ...compRegForm, companyName: e.target.value })}
+                      placeholder="e.g. Gedu Z-Great Trading PLC"
+                      className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs outline-none focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-ink-700 mb-1">Trade / Brand Name</label>
+                    <input
+                      type="text"
+                      value={compRegForm.tradeName}
+                      onChange={(e) => setCompRegForm({ ...compRegForm, tradeName: e.target.value })}
+                      placeholder="Optional short trade name"
+                      className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs outline-none focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-ink-700 mb-1">
+                      TIN Number (Unique Identifier) *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={compRegForm.tinNumber}
+                      onChange={(e) => setCompRegForm({ ...compRegForm, tinNumber: e.target.value })}
+                      placeholder="e.g. 0001234567"
+                      className="w-full rounded-xl border-2 border-indigo-200 bg-indigo-50/30 px-3 py-2 text-xs font-mono font-bold text-ink-900 outline-none focus:border-indigo-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-ink-700 mb-1">Company Email</label>
+                    <input
+                      type="email"
+                      value={compRegForm.systemEmail}
+                      onChange={(e) => setCompRegForm({ ...compRegForm, systemEmail: e.target.value })}
+                      placeholder="info@company.com"
+                      className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs outline-none focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-ink-700 mb-1">Company Phone</label>
+                    <input
+                      type="text"
+                      value={compRegForm.phone}
+                      onChange={(e) => setCompRegForm({ ...compRegForm, phone: e.target.value })}
+                      placeholder="+251 911 000 000"
+                      className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs outline-none focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-ink-700 mb-1">Address</label>
+                    <input
+                      type="text"
+                      value={compRegForm.address}
+                      onChange={(e) => setCompRegForm({ ...compRegForm, address: e.target.value })}
+                      placeholder="Street / Sub-city / Building"
+                      className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs outline-none focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-ink-700 mb-1">City</label>
+                    <input
+                      type="text"
+                      value={compRegForm.city}
+                      onChange={(e) => setCompRegForm({ ...compRegForm, city: e.target.value })}
+                      className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs outline-none focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-ink-700 mb-1">Country</label>
+                    <input
+                      type="text"
+                      value={compRegForm.country}
+                      onChange={(e) => setCompRegForm({ ...compRegForm, country: e.target.value })}
+                      className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs outline-none focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="block text-xs font-bold text-ink-700 mb-1">Currency</label>
+                      <input
+                        type="text"
+                        value={compRegForm.currency}
+                        onChange={(e) => setCompRegForm({ ...compRegForm, currency: e.target.value, currencySymbol: e.target.value })}
+                        className="w-full rounded-xl border border-ink-200 px-2.5 py-2 text-xs font-mono outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-ink-700 mb-1">VAT %</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={compRegForm.taxRate}
+                        onChange={(e) => setCompRegForm({ ...compRegForm, taxRate: Number(e.target.value) })}
+                        className="w-full rounded-xl border border-ink-200 px-2.5 py-2 text-xs font-mono outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-ink-700 mb-1">Max Users</label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={compRegForm.maxUsers}
+                        onChange={(e) => setCompRegForm({ ...compRegForm, maxUsers: Number(e.target.value) || 100 })}
+                        className="w-full rounded-xl border border-ink-200 px-2.5 py-2 text-xs font-mono outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Section 2: Customer / Owner Account Details */}
+              <div className="pt-4 border-t border-ink-100">
+                <h4 className="text-xs font-black uppercase tracking-wider text-ink-500 mb-3 flex items-center gap-1.5">
+                  <User size={14} className="text-emerald-600" />
+                  2. Customer Administrator Account (Receives Whole System Functionality)
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-ink-700 mb-1">Customer / Owner Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={compRegForm.ownerName}
+                      onChange={(e) => setCompRegForm({ ...compRegForm, ownerName: e.target.value })}
+                      placeholder="Full Name"
+                      className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs outline-none focus:border-emerald-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-ink-700 mb-1">Owner Login Email *</label>
+                    <input
+                      type="email"
+                      required
+                      value={compRegForm.ownerEmail}
+                      onChange={(e) => setCompRegForm({ ...compRegForm, ownerEmail: e.target.value })}
+                      placeholder="owner@customer.com"
+                      className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs outline-none focus:border-emerald-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-ink-700 mb-1">Owner Phone</label>
+                    <input
+                      type="text"
+                      value={compRegForm.ownerPhone}
+                      onChange={(e) => setCompRegForm({ ...compRegForm, ownerPhone: e.target.value })}
+                      placeholder="+251 9..."
+                      className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs outline-none focus:border-emerald-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-ink-700 mb-1">Account Password *</label>
+                    <div className="relative">
+                      <input
+                        type={showCompRegPassword ? 'text' : 'password'}
+                        required
+                        minLength={6}
+                        value={compRegForm.ownerPassword}
+                        onChange={(e) => setCompRegForm({ ...compRegForm, ownerPassword: e.target.value })}
+                        placeholder="Min 6 characters"
+                        className="w-full rounded-xl border border-ink-200 px-3 py-2 pr-8 text-xs outline-none focus:border-emerald-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowCompRegPassword((v) => !v)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                      >
+                        {showCompRegPassword ? <EyeOff size={13} /> : <Eye size={13} />}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-ink-100">
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-ink-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(compRegForm.applyAsActiveProfile)}
+                    onChange={(e) => setCompRegForm({ ...compRegForm, applyAsActiveProfile: e.target.checked })}
+                    className="rounded border-slate-300 text-blue-600"
+                  />
+                  <span>Activate as current system company profile &amp; unlock all ERP modules immediately</span>
+                </label>
+
+                <Button type="submit" disabled={compRegSubmitting} className="bg-blue-600 hover:bg-blue-700 text-white text-xs">
+                  {compRegSubmitting ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
+                  <span>{compRegSubmitting ? 'Registering…' : 'Register Company, Grant Full Access & Issue API'}</span>
+                </Button>
+              </div>
+            </form>
+          </Card>
+
+          {/* Directory: Registered Companies Identified by TIN No & API Key */}
+          <Card className="p-6 border border-ink-100 shadow-sm rounded-2xl bg-white space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-ink-100">
+              <div>
+                <h3 className="text-sm font-bold text-ink-900">
+                  Registered Customer Companies (Identified by TIN No &amp; API Key)
+                </h3>
+                <p className="text-xs text-ink-400">
+                  Search by TIN Number to verify active full-system access and manage customer API credentials
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="relative">
+                  <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={tinSearchQuery}
+                    onChange={(e) => setTinSearchQuery(e.target.value)}
+                    placeholder="Filter by TIN No..."
+                    className="rounded-xl border border-ink-200 pl-8 pr-3 py-1.5 text-xs font-mono outline-none focus:border-blue-500"
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => loadRegisteredCompanies(tinSearchQuery)}
+                  className="border border-ink-200 text-xs py-1.5 px-3"
+                >
+                  <RefreshCw size={13} className={companiesLoading ? 'animate-spin' : ''} />
+                  <span>Lookup</span>
+                </Button>
+              </div>
+            </div>
+
+            {rotatedCompanyKeyInfo?.apiKey?.plainTextKey && (
+              <div className="rounded-xl border border-indigo-300 bg-indigo-50 p-3.5 text-xs space-y-1.5">
+                <div className="font-bold text-indigo-900">
+                  API Key Issued for {rotatedCompanyKeyInfo.companyName} (TIN: {rotatedCompanyKeyInfo.tinNumber || 'N/A'}) — copy now:
+                </div>
+                <div className="flex items-center gap-2">
+                  <code className="flex-1 rounded-lg bg-white border border-indigo-200 px-2.5 py-1.5 font-mono text-slate-900 break-all">
+                    {rotatedCompanyKeyInfo.apiKey.plainTextKey}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(rotatedCompanyKeyInfo.apiKey.plainTextKey);
+                      setApiTabCopyId('rotApiKey');
+                      setTimeout(() => setApiTabCopyId(''), 2000);
+                    }}
+                    className="rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 font-bold shrink-0"
+                  >
+                    {apiTabCopyId === 'rotApiKey' ? 'Copied!' : 'Copy'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {companiesLoading ? (
+              <div className="py-8 text-center text-xs text-ink-400">Loading registered companies…</div>
+            ) : registeredCompanies.length === 0 ? (
+              <div className="py-8 text-center text-xs text-ink-400">
+                No companies matched{tinSearchQuery ? ` TIN "${tinSearchQuery}"` : ''}. Register one above.
+              </div>
+            ) : (
+              <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 text-slate-700 font-bold border-b border-slate-200">
+                    <tr>
+                      <th className="py-2.5 px-3">TIN Number</th>
+                      <th className="py-2.5 px-3">Company Name</th>
+                      <th className="py-2.5 px-3">Customer Owner</th>
+                      <th className="py-2.5 px-3">System Access</th>
+                      <th className="py-2.5 px-3">Assigned API Key</th>
+                      <th className="py-2.5 px-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {registeredCompanies.map((c) => (
+                      <tr key={c._id} className="hover:bg-slate-50/70">
+                        <td className="py-2.5 px-3 font-mono font-bold text-indigo-700">
+                          {c.tinNumber || '—'}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <div className="font-bold text-ink-900">{c.name}</div>
+                          <div className="text-[10px] text-ink-400">{c.city}, {c.country}</div>
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <div className="font-semibold text-ink-800">{c.ownerName}</div>
+                          <div className="text-[10px] text-ink-400">{c.ownerEmail}</div>
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              c.accessGranted !== false && c.status !== 'suspended'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-rose-100 text-rose-800'
+                            }`}
+                          >
+                            {c.accessGranted !== false && c.status !== 'suspended'
+                              ? 'Full Access Active'
+                              : 'Suspended'}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 font-mono text-[11px] text-slate-700">
+                          {c.apiKeyPrefix || <span className="text-slate-400">Not issued</span>}
+                        </td>
+                        <td className="py-2.5 px-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleIssueCompanyApiKey(c._id)}
+                            disabled={issuingKeyCompanyId === c._id}
+                            className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-2.5 py-1 text-[11px] font-bold"
+                          >
+                            {issuingKeyCompanyId === c._id ? (
+                              <Loader2 size={11} className="animate-spin" />
+                            ) : (
+                              <KeyRound size={11} />
+                            )}
+                            <span>{c.apiKeyPrefix ? 'Rotate API Key' : 'Issue API Key'}</span>
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
           </Card>

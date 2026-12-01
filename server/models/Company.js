@@ -9,7 +9,7 @@ const companySchema = new mongoose.Schema(
     address: { type: String, trim: true, default: '' },
     city: { type: String, trim: true, default: 'Addis Ababa' },
     country: { type: String, trim: true, default: 'Ethiopia' },
-    tinNumber: { type: String, trim: true, default: '' },
+    tinNumber: { type: String, trim: true, default: '', index: true },
     currency: { type: String, trim: true, default: 'ETB' },
     currencySymbol: { type: String, trim: true, default: 'ETB' },
     taxRate: { type: Number, default: 15 },
@@ -21,6 +21,11 @@ const companySchema = new mongoose.Schema(
     ownerEmail: { type: String, required: true, trim: true, lowercase: true },
     ownerPhone: { type: String, trim: true, default: '' },
     ownerUser: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+
+    // Provisioned Customer External API Key Reference
+    apiKeyId: { type: mongoose.Schema.Types.ObjectId, ref: 'ApiKey', default: null },
+    apiKeyPrefix: { type: String, trim: true, default: '' },
+    registeredBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
 
     // Access Control governed by System Developer
     accessGranted: { type: Boolean, default: true },

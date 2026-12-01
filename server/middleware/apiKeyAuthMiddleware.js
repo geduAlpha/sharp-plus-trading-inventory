@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const { ApiKey, IntegrationLog } = require('../models/ErpIntegration');
 const Setting = require('../models/Setting');
+const Company = require('../models/Company');
 
 // In-memory sliding-window rate limiter keyed by apiKey._id
 const rateBuckets = new Map();
@@ -199,6 +200,39 @@ const authenticateExternalApi = (requiredScope = null) => async (req, res, next)
     req.externalApiKey = apiKeyDoc;
     req.externalStartedAt = startedAt;
     req.externalClientIp = clientIp;
+
+    // Customer identification via TIN Number + API Key
+    const suppliedTin = String(
+      req.headers['x-tin-number'] || req.query?.tinNumber || req.query?.tin || ''
+    ).trim();
+
+    if (apiKeyDoc.tinNumber && suppliedTin && suppliedTin !== String(apiKeyDoc.tinNumber).trim()) {
+      logAttempt(403, false, `TIN mismatch (expected ${apiKeyDoc.tinNumber}, received ${suppliedTin})`, apiKeyDoc);
+      return res.status(403).json({
+        success: false,
+        error: 'TIN_MISMATCH',
+        message: 'Provided TIN Number does not match the company registered for this API key.',
+      });
+    }
+
+    let linkedCompany = null;
+    if (apiKeyDoc.company) {
+      linkedCompany = await Company.findById(apiKeyDoc.company).select('name tinNumber accessGranted status allowedModules').lean();
+    } else if (suppliedTin || apiKeyDoc.tinNumber) {
+      linkedCompany = await Company.findOne({ tinNumber: suppliedTin || apiKeyDoc.tinNumber }).select('name tinNumber accessGranted status allowedModules').lean();
+    }
+
+    if (linkedCompany && (linkedCompany.accessGranted === false || linkedCompany.status === 'suspended')) {
+      logAttempt(403, false, `Company "${linkedCompany.name}" access suspended`, apiKeyDoc);
+      return res.status(403).json({
+        success: false,
+        error: 'COMPANY_SUSPENDED',
+        message: 'Access for this company has been suspended.',
+      });
+    }
+
+    req.externalCompany = linkedCompany;
+    req.externalTinNumber = apiKeyDoc.tinNumber || linkedCompany?.tinNumber || suppliedTin || '';
 
     // Track usage & log when response finishes
     res.on('finish', () => {

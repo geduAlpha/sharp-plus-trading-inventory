@@ -13,6 +13,7 @@ const userSchema = new mongoose.Schema(
     },
     company: { type: mongoose.Schema.Types.ObjectId, ref: 'Company', default: null },
     companyName: { type: String, trim: true, default: '' },
+    tinNumber: { type: String, trim: true, default: '', index: true },
     phone: { type: String, trim: true, default: '' },
     telegramChatId: { type: String, trim: true, default: '' },
     avatar: { type: String, default: '' },

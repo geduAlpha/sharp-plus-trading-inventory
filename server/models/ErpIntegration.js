@@ -5,6 +5,9 @@ const apiKeySchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true },
     keyPrefix: { type: String, required: true, trim: true },
     keyHash: { type: String, required: true, unique: true, index: true },
+    company: { type: mongoose.Schema.Types.ObjectId, ref: 'Company', default: null },
+    companyName: { type: String, trim: true, default: '' },
+    tinNumber: { type: String, trim: true, default: '', index: true },
     scopes: {
       type: [String],
       default: [

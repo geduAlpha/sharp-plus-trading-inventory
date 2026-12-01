@@ -131,10 +131,18 @@ const pingExternalApi = asyncHandler(async (req, res) => {
     apiVersion: 'v1',
     timestamp: new Date().toISOString(),
     company: {
-      name: setting?.companyName || 'Sharp Plus Trading PLC',
+      id: req.externalCompany?._id || null,
+      name: req.externalCompany?.name || setting?.companyName || 'Sharp Plus Trading PLC',
       tradeName: setting?.tradeName || '',
-      tinNumber: setting?.tinNumber || '',
+      tinNumber: req.externalTinNumber || req.externalCompany?.tinNumber || setting?.tinNumber || '',
       currency: setting?.currency || 'ETB',
+    },
+    customerIdentity: {
+      tinNumber: req.externalTinNumber || setting?.tinNumber || '',
+      companyId: req.externalCompany?._id || req.externalApiKey?.company || null,
+      companyName: req.externalCompany?.name || req.externalApiKey?.companyName || setting?.companyName || '',
+      apiKeyPrefix: req.externalApiKey?.keyPrefix || '',
+      fullAccessGranted: req.externalCompany ? Boolean(req.externalCompany.accessGranted) : true,
     },
     auth: {
       keyName: req.externalApiKey?.name,
@@ -1080,7 +1088,7 @@ const getApiKeys = asyncHandler(async (req, res) => {
 });
 
 const createApiKey = asyncHandler(async (req, res) => {
-  const { name, scopes, allowedIps, rateLimitPerMinute, expiresAt, notes } = req.body;
+  const { name, scopes, allowedIps, rateLimitPerMinute, expiresAt, notes, tinNumber, companyId, companyName } = req.body;
   if (!name || !String(name).trim()) {
     res.status(400);
     throw new Error('API key name is required.');
@@ -1104,6 +1112,9 @@ const createApiKey = asyncHandler(async (req, res) => {
     name: String(name).trim(),
     keyPrefix,
     keyHash,
+    company: companyId || null,
+    companyName: companyName || '',
+    tinNumber: tinNumber ? String(tinNumber).trim() : '',
     scopes: validScopes,
     allowedIps: cleanIps,
     rateLimitPerMinute: Number(rateLimitPerMinute) || 120,
