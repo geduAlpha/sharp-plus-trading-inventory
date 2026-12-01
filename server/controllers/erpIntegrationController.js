@@ -15,6 +15,7 @@ const {
 } = require('../models/ErpIntegration');
 const { hashApiKey } = require('../middleware/apiKeyAuthMiddleware');
 const { deliverToEndpoint } = require('../utils/webhookDispatcher');
+const { performDirectHandshakeAndSync } = require('../utils/erpAutoSyncScheduler');
 const {
   buildRangeFilter,
   parseDateBoundary,
@@ -1288,10 +1289,14 @@ const createRemoteConnection = asyncHandler(async (req, res) => {
     createdBy: req.user?._id,
   });
 
+  // Immediately initiate direct API handshake & initial snapshot push upon integration
+  const directCommunication = await performDirectHandshakeAndSync(created, { pushSnapshot: true });
+
   res.status(201).json({
     ...created.toObject(),
     hasCredentials: Boolean(created.authCredentials),
     authCredentials: created.authCredentials ? '••••••••' : '',
+    directCommunication,
   });
 });
 
@@ -1713,6 +1718,36 @@ const pushSnapshotToRemoteErp = asyncHandler(async (req, res) => {
   }
 });
 
+// @desc    Receive direct push events / sync payloads from an integrated remote ERP
+// @route   POST /api/external/v1/sync/receive
+const receiveExternalSync = asyncHandler(async (req, res) => {
+  const payload = req.body || {};
+  const eventName = req.headers['x-sharpplus-event'] || payload.event || 'remote.sync';
+  const itemsCount = Array.isArray(payload.stockBalances)
+    ? payload.stockBalances.length
+    : (Array.isArray(payload.items) ? payload.items.length : 0);
+  const txnsCount = Array.isArray(payload.transactions) ? payload.transactions.length : 0;
+
+  res.setHeader('X-Records-Count', String(itemsCount + txnsCount || 1));
+
+  res.status(200).json({
+    success: true,
+    received: true,
+    event: eventName,
+    receivedAt: new Date().toISOString(),
+    customerIdentity: {
+      tinNumber: req.externalTinNumber || '',
+      companyId: req.externalCompany?._id || req.externalApiKey?.company || null,
+      companyName: req.externalCompany?.name || req.externalApiKey?.companyName || '',
+      apiKeyPrefix: req.externalApiKey?.keyPrefix || '',
+    },
+    processed: {
+      stockBalancesReceived: itemsCount,
+      transactionsReceived: txnsCount,
+    },
+  });
+});
+
 // ── Integration Audit Logs ───────────────────────────────────────────────────
 
 const getIntegrationLogs = asyncHandler(async (req, res) => {
@@ -1743,6 +1778,7 @@ module.exports = {
   getExternalStockLedger,
   getExternalDailySummary,
   getOpenApiSpec,
+  receiveExternalSync,
   // Internal Management
   getIntegrationOverview,
   getApiKeys,

@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const { WebhookEndpoint, IntegrationLog } = require('../models/ErpIntegration');
+const { pushEventToRemoteConnections } = require('./erpAutoSyncScheduler');
 
 /**
  * Sign a JSON payload string with HMAC-SHA256
@@ -98,6 +99,10 @@ const deliverToEndpoint = async (endpoint, eventName, data) => {
  * Non-blocking fire-and-forget dispatcher for ERP events
  */
 const dispatchWebhookEvent = (eventName, data) => {
+  // 1. Direct real-time push to any active Remote ERP Connections
+  pushEventToRemoteConnections(eventName, data);
+
+  // 2. Signed webhook delivery to subscribed WebhookEndpoints
   setImmediate(async () => {
     try {
       const endpoints = await WebhookEndpoint.find({

@@ -629,6 +629,7 @@ export default function Settings() {
   const [generatedKeyPlain, setGeneratedKeyPlain] = useState('');
   const [showThirdPartySecrets, setShowThirdPartySecrets] = useState(false);
   const [apiTabCopyId, setApiTabCopyId] = useState('');
+  const [directCommStatus, setDirectCommStatus] = useState(null);
 
   const loadSettingsApiKeys = useCallback(async () => {
     if (!hasRole('admin') && user?.role !== 'developer') return;
@@ -688,9 +689,11 @@ export default function Settings() {
     setSystemSaving(true);
     setSystemError('');
     setSystemSuccess('');
+    setDirectCommStatus(null);
     try {
-      await api.put('/settings', systemForm);
-      await api.post('/integrations/remote-erp', {
+      const saveRes = await api.put('/settings', systemForm);
+      let dc = saveRes.data?.directCommunication || null;
+      const connRes = await api.post('/integrations/remote-erp', {
         name: cfg.thirdPartyName?.trim() || 'Third-Party Remote ERP',
         erpType: cfg.thirdPartyPlatform || 'generic_rest',
         baseUrl: cfg.thirdPartyBaseUrl.trim(),
@@ -698,6 +701,9 @@ export default function Settings() {
         authHeaderName: cfg.thirdPartyAuthHeader || 'X-API-Key',
         authCredentials: cfg.thirdPartyApiKey || cfg.thirdPartySecretKey || '',
       });
+      if (connRes.data?.directCommunication) {
+        dc = connRes.data.directCommunication;
+      }
       if (cfg.webhookCallbackUrl?.trim()) {
         await api.post('/integrations/webhooks', {
           name: `${cfg.thirdPartyName?.trim() || 'Third-Party'} Webhook`,
@@ -705,9 +711,14 @@ export default function Settings() {
           secret: cfg.webhookSigningSecret?.trim() || undefined,
         });
       }
+      setDirectCommStatus(dc);
       setHasUnsavedPerms(false);
-      setSystemSuccess('✓ Third-Party API settings saved and registered with Remote ERP Sync & Webhooks!');
-      setTimeout(() => setSystemSuccess(''), 6000);
+      setSystemSuccess(
+        dc?.connected
+          ? `✓ Integrated & Connected Directly! ${dc.message} (${dc.durationMs}ms)`
+          : `✓ Third-Party API settings saved & registered. ${dc?.message || 'Waiting for remote ERP endpoint to respond.'}`
+      );
+      setTimeout(() => setSystemSuccess(''), 7000);
     } catch (err) {
       setSystemError(err.response?.data?.message || 'Failed to sync third-party connector.');
       setTimeout(() => setSystemError(''), 6000);
@@ -1089,6 +1100,9 @@ export default function Settings() {
     try {
       const res = await api.put('/settings', systemForm);
       setSystemForm((prev) => ({ ...prev, ...res.data }));
+      if (res.data?.directCommunication) {
+        setDirectCommStatus(res.data.directCommunication);
+      }
       setHasUnsavedPerms(false);
       settingsLoadedRef.current = true;
       if (updateCompanyInfo) {
@@ -1099,8 +1113,11 @@ export default function Settings() {
       } else {
         await refreshPermissions();
       }
+      const dcMsg = res.data?.directCommunication?.attempted
+        ? ` Direct API status: ${res.data.directCommunication.message}.`
+        : '';
       setSystemSuccess(
-        `✓ Role Privileges & System Settings saved successfully! All permissions and sidebar visibility are now permanently stored in the database and active immediately across all user sessions.`
+        `✓ Settings saved successfully!${dcMsg} All changes are active immediately across sessions.`
       );
       setTimeout(() => setSystemSuccess(''), 7000);
     } catch (err) {
@@ -5268,6 +5285,27 @@ export default function Settings() {
             <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-800">
               <AlertCircle size={16} />
               <span>{systemError}</span>
+            </div>
+          )}
+          {directCommStatus?.attempted && (
+            <div
+              className={`flex items-center justify-between gap-2 rounded-xl border px-4 py-3 text-xs font-semibold ${
+                directCommStatus.connected
+                  ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+                  : 'border-amber-300 bg-amber-50 text-amber-900'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                {directCommStatus.connected ? <CheckCircle2 size={16} className="text-emerald-600" /> : <AlertTriangle size={16} className="text-amber-600" />}
+                <span>
+                  Direct API Communication: {directCommStatus.message} ({directCommStatus.durationMs}ms)
+                </span>
+              </div>
+              {directCommStatus.initialSyncPushed && (
+                <span className="rounded-full bg-emerald-600 text-white px-2.5 py-0.5 text-[10px] font-bold">
+                  Auto-Synced {directCommStatus.pushedCount} Records
+                </span>
+              )}
             </div>
           )}
 

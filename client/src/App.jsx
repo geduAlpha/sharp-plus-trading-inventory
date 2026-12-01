@@ -147,7 +147,7 @@ function App() {
             <Route
               path="/erp-integrations"
               element={
-                <ProtectedRoute roles={['admin', 'manager', 'developer']}>
+                <ProtectedRoute roles={['admin', 'developer']}>
                   <ErpIntegrations />
                 </ProtectedRoute>
               }

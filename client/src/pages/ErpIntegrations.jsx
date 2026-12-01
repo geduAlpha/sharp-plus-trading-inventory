@@ -401,7 +401,8 @@ export default function ErpIntegrations() {
     }
     setCreatingRemote(true);
     try {
-      await api.post('/integrations/remote-erp', newRemoteForm);
+      const res = await api.post('/integrations/remote-erp', newRemoteForm);
+      const dc = res.data?.directCommunication;
       setNewRemoteForm({
         name: '',
         erpType: 'generic_rest',
@@ -418,7 +419,16 @@ export default function ErpIntegrations() {
         },
         notes: '',
       });
-      showBanner('success', 'Remote ERP connection saved.');
+      if (dc?.attempted) {
+        showBanner(
+          dc.connected ? 'success' : 'error',
+          dc.connected
+            ? `Remote ERP integrated & connected directly! ${dc.message} (${dc.durationMs}ms)`
+            : `Remote ERP saved, but direct handshake failed: ${dc.message}`
+        );
+      } else {
+        showBanner('success', 'Remote ERP connection saved.');
+      }
       fetchAll();
     } catch (err) {
       showBanner('error', err.response?.data?.message || 'Failed to add remote ERP connection.');

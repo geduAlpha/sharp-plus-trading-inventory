@@ -162,6 +162,12 @@ const PORT = process.env.PORT || 5000;
 if (!process.env.VERCEL) {
   const server = app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
+    try {
+      const { startErpAutoSyncScheduler } = require('./utils/erpAutoSyncScheduler');
+      startErpAutoSyncScheduler();
+    } catch (schedErr) {
+      console.warn('[ERP AutoSync Scheduler] Startup warning:', schedErr.message);
+    }
 
     // ── Keep-alive ping every 10 minutes ──────────────────────────
     // Prevents free-tier hosting (Aletcloud, Render) from sleeping.

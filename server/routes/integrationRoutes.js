@@ -29,7 +29,7 @@ const {
 } = require('../controllers/erpIntegrationController');
 
 router.use(protect);
-router.use(authorize('admin', 'manager', 'developer'));
+router.use(authorize('admin', 'developer'));
 
 router.get('/overview', getIntegrationOverview);
 

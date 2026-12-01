@@ -26,6 +26,8 @@ const DEFAULT_NAV_VISIBILITY = {
   staff_accounts: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: false, admin: true, employee: false, developer: true },
   staffAccounts: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: false, admin: true, employee: false, developer: true },
   employees: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: false, admin: true, employee: false, developer: true },
+  erpIntegrations: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: false, admin: true, employee: false, developer: true },
+  companyRegistration: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: false, admin: true, employee: false, developer: true },
 };
 
 const DEFAULT_ROLE_PERMISSIONS = {

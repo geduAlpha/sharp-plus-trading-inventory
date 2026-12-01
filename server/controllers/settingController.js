@@ -123,6 +123,14 @@ const getSettings = asyncHandler(async (req, res) => {
     }
     if (modified) await settings.save();
   }
+
+  // Only System Developer and System Admin can view Third-Party API credentials
+  const isDevOrAdmin = req.user?.role === 'developer' || req.user?.role === 'admin';
+  if (!isDevOrAdmin) {
+    const safeObj = settings.toObject();
+    delete safeObj.externalApiConfig;
+    return res.json(safeObj);
+  }
   res.json(settings);
 });
 
@@ -368,6 +376,10 @@ const updateSettings = asyncHandler(async (req, res) => {
   }
 
   if (req.body.externalApiConfig !== undefined && typeof req.body.externalApiConfig === 'object') {
+    if (req.user?.role !== 'developer' && req.user?.role !== 'admin') {
+      res.status(403);
+      throw new Error('Access denied: Only System Developer and System Admin can configure Third-Party API integration.');
+    }
     settings.externalApiConfig = {
       ...(settings.externalApiConfig || {}),
       ...req.body.externalApiConfig,
@@ -396,6 +408,16 @@ const updateSettings = asyncHandler(async (req, res) => {
     clearModulesCache();
   } catch { }
 
+  let directCommunication = null;
+  if (req.body.externalApiConfig !== undefined) {
+    try {
+      const { syncRemoteFromSettingsConfig } = require('../utils/erpAutoSyncScheduler');
+      directCommunication = await syncRemoteFromSettingsConfig(updated.externalApiConfig, req.user);
+    } catch (syncErr) {
+      directCommunication = { attempted: true, connected: false, message: syncErr.message };
+    }
+  }
+
   try {
     if (tg && typeof tg.notifySettingsChanged === 'function') {
       tg.notifySettingsChanged(req.body, req.user);
@@ -404,7 +426,11 @@ const updateSettings = asyncHandler(async (req, res) => {
     console.warn('[Telegram] Could not notify settings changed:', tgErr.message);
   }
 
-  res.json(updated);
+  const out = updated.toObject();
+  if (directCommunication) {
+    out.directCommunication = directCommunication;
+  }
+  res.json(out);
 });
 
 // @desc   Apply bulk % increase to ALL product selling prices
