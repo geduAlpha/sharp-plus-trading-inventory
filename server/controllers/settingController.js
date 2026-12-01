@@ -94,6 +94,33 @@ const getSettings = asyncHandler(async (req, res) => {
       settings.markModified('auditLogs');
       modified = true;
     }
+    if (!settings.externalApiConfig || typeof settings.externalApiConfig !== 'object') {
+      settings.externalApiConfig = {
+        enabled: true,
+        apiBasePath: '/api/external/v1',
+        authHeaderName: 'X-API-Key',
+        defaultFormat: 'json',
+        rateLimitPerMinute: 120,
+        allowedIps: '',
+        exposeStockBalance: true,
+        exposeTransactions: true,
+        exposeSalesAudit: true,
+        exposeReports: true,
+        thirdPartyName: '',
+        thirdPartyPlatform: 'generic_rest',
+        thirdPartyBaseUrl: '',
+        thirdPartyAuthType: 'api_key',
+        thirdPartyAuthHeader: 'X-API-Key',
+        thirdPartyApiKey: '',
+        thirdPartySecretKey: '',
+        webhookCallbackUrl: '',
+        webhookSigningSecret: '',
+        autoSyncEnabled: false,
+        syncIntervalMinutes: 15,
+      };
+      settings.markModified('externalApiConfig');
+      modified = true;
+    }
     if (modified) await settings.save();
   }
   res.json(settings);
@@ -338,6 +365,22 @@ const updateSettings = asyncHandler(async (req, res) => {
 
   if (req.body.digitalMenuEnabled !== undefined) {
     settings.digitalMenuEnabled = Boolean(req.body.digitalMenuEnabled);
+  }
+
+  if (req.body.externalApiConfig !== undefined && typeof req.body.externalApiConfig === 'object') {
+    settings.externalApiConfig = {
+      ...(settings.externalApiConfig || {}),
+      ...req.body.externalApiConfig,
+    };
+    settings.markModified('externalApiConfig');
+    settings.auditLogs.unshift({
+      action: 'THIRD_PARTY_API_CONFIG_UPDATED',
+      details: `Third-Party API & ERP integration configuration updated by ${req.user?.name || 'Admin'}`,
+      actorId: req.user?._id,
+      actorName: req.user?.name || 'Admin',
+      actorRole: req.user?.role || 'admin',
+      timestamp: new Date(),
+    });
   }
 
   // Cap auditLogs to last 150 items

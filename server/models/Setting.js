@@ -188,6 +188,34 @@ const settingSchema = new mongoose.Schema(
     serviceChargePercent: { type: Number, default: 0, min: 0, max: 100 },
     digitalMenuEnabled: { type: Boolean, default: true },
 
+    // ── Third-Party System & Remote ERP API Integration Config ────
+    externalApiConfig: {
+      type: Object,
+      default: () => ({
+        enabled: true,
+        apiBasePath: '/api/external/v1',
+        authHeaderName: 'X-API-Key',
+        defaultFormat: 'json',
+        rateLimitPerMinute: 120,
+        allowedIps: '',
+        exposeStockBalance: true,
+        exposeTransactions: true,
+        exposeSalesAudit: true,
+        exposeReports: true,
+        thirdPartyName: '',
+        thirdPartyPlatform: 'generic_rest',
+        thirdPartyBaseUrl: '',
+        thirdPartyAuthType: 'api_key',
+        thirdPartyAuthHeader: 'X-API-Key',
+        thirdPartyApiKey: '',
+        thirdPartySecretKey: '',
+        webhookCallbackUrl: '',
+        webhookSigningSecret: '',
+        autoSyncEnabled: false,
+        syncIntervalMinutes: 15,
+      }),
+    },
+
     // ── System Owner & Developer Audit Trail ───────────────────────
     auditLogs: {
       type: Array,

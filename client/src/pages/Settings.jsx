@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, Link } from 'react-router-dom';
 import {
   User,
   Shield,
@@ -52,6 +52,12 @@ import {
   Pencil,
   MoreVertical,
   Loader2,
+  Eye,
+  EyeOff,
+  RefreshCw,
+  Webhook,
+  Server,
+  Database,
 } from 'lucide-react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
@@ -376,6 +382,7 @@ const SETTINGS_TABS = [
   { id: 'permissions', label: 'Role Privileges', icon: Layers, adminOnly: true },
   { id: 'telegram', label: 'Telegram Subscribers', icon: Send, adminOnly: true },
   { id: 'printers', label: 'Order Printers', icon: Printer, adminOnly: true },
+  { id: 'api', label: 'Third-Party API', icon: Globe, adminOnly: true, badge: 'API' },
   { id: 'dev', label: 'Developer Controls', icon: Lock, devOnly: true, badge: 'OWNER' },
 ];
 
@@ -399,7 +406,7 @@ export default function Settings() {
     if (currentTab === 'permissions' && !hasRole('admin') && user?.role !== 'developer') {
       setTab('profile');
     }
-    if (['system', 'telegram', 'printers'].includes(currentTab) && !hasRole('admin') && user?.role !== 'developer') {
+    if (['system', 'telegram', 'printers', 'api'].includes(currentTab) && !hasRole('admin') && user?.role !== 'developer') {
       setTab('profile');
     }
     if (currentTab === 'serviceCharge' || currentTab === 'digitalMenu') {
@@ -471,6 +478,29 @@ export default function Settings() {
     printers: DEFAULT_PRINTERS,
     serviceChargePercent: 0,
     digitalMenuEnabled: true,
+    externalApiConfig: {
+      enabled: true,
+      apiBasePath: '/api/external/v1',
+      authHeaderName: 'X-API-Key',
+      defaultFormat: 'json',
+      rateLimitPerMinute: 120,
+      allowedIps: '',
+      exposeStockBalance: true,
+      exposeTransactions: true,
+      exposeSalesAudit: true,
+      exposeReports: true,
+      thirdPartyName: '',
+      thirdPartyPlatform: 'generic_rest',
+      thirdPartyBaseUrl: '',
+      thirdPartyAuthType: 'api_key',
+      thirdPartyAuthHeader: 'X-API-Key',
+      thirdPartyApiKey: '',
+      thirdPartySecretKey: '',
+      webhookCallbackUrl: '',
+      webhookSigningSecret: '',
+      autoSyncEnabled: false,
+      syncIntervalMinutes: 15,
+    },
     allowAdminThemeCustomization: true,
     allowAdminManagePermissions: false,
     allowAdminVoidDelete: false,
@@ -589,6 +619,101 @@ export default function Settings() {
   useEffect(() => {
     if (currentTab === 'telegram' && hasRole('admin')) loadTgSubscribers();
   }, [currentTab]);
+
+  // Third-Party API Integration quick state (Settings -> Third-Party API tab)
+  const [settingsApiKeys, setSettingsApiKeys] = useState([]);
+  const [settingsApiKeysLoading, setSettingsApiKeysLoading] = useState(false);
+  const [quickKeyName, setQuickKeyName] = useState('');
+  const [quickKeyGenerating, setQuickKeyGenerating] = useState(false);
+  const [generatedKeyPlain, setGeneratedKeyPlain] = useState('');
+  const [showThirdPartySecrets, setShowThirdPartySecrets] = useState(false);
+  const [apiTabCopyId, setApiTabCopyId] = useState('');
+
+  const loadSettingsApiKeys = useCallback(async () => {
+    if (!hasRole('admin') && user?.role !== 'developer') return;
+    setSettingsApiKeysLoading(true);
+    try {
+      const res = await api.get('/integrations/api-keys');
+      setSettingsApiKeys(Array.isArray(res.data) ? res.data : []);
+    } catch {
+      // ignore if unavailable
+    } finally {
+      setSettingsApiKeysLoading(false);
+    }
+  }, [user?.role]);
+
+  useEffect(() => {
+    if (currentTab === 'api') loadSettingsApiKeys();
+  }, [currentTab, loadSettingsApiKeys]);
+
+  const updateApiCfg = (patch) => {
+    setHasUnsavedPerms(true);
+    setSystemForm((prev) => ({
+      ...prev,
+      externalApiConfig: {
+        ...(prev.externalApiConfig || {}),
+        ...patch,
+      },
+    }));
+  };
+
+  const handleGenerateQuickApiKey = async () => {
+    const label = quickKeyName.trim() || `${systemForm.externalApiConfig?.thirdPartyName || 'Third-Party System'} Key`;
+    setQuickKeyGenerating(true);
+    try {
+      const res = await api.post('/integrations/api-keys', {
+        name: label,
+        rateLimitPerMinute: Number(systemForm.externalApiConfig?.rateLimitPerMinute) || 120,
+        allowedIps: systemForm.externalApiConfig?.allowedIps || '',
+      });
+      setGeneratedKeyPlain(res.data?.plainTextKey || '');
+      setQuickKeyName('');
+      loadSettingsApiKeys();
+    } catch (err) {
+      setSystemError(err.response?.data?.message || 'Failed to generate API key.');
+      setTimeout(() => setSystemError(''), 5000);
+    } finally {
+      setQuickKeyGenerating(false);
+    }
+  };
+
+  const handleSyncThirdPartyConnector = async () => {
+    const cfg = systemForm.externalApiConfig || {};
+    if (!cfg.thirdPartyBaseUrl?.trim()) {
+      setSystemError('Enter the Third-Party API Base URL before registering the remote connector.');
+      setTimeout(() => setSystemError(''), 5000);
+      return;
+    }
+    setSystemSaving(true);
+    setSystemError('');
+    setSystemSuccess('');
+    try {
+      await api.put('/settings', systemForm);
+      await api.post('/integrations/remote-erp', {
+        name: cfg.thirdPartyName?.trim() || 'Third-Party Remote ERP',
+        erpType: cfg.thirdPartyPlatform || 'generic_rest',
+        baseUrl: cfg.thirdPartyBaseUrl.trim(),
+        authType: cfg.thirdPartyAuthType || 'api_key',
+        authHeaderName: cfg.thirdPartyAuthHeader || 'X-API-Key',
+        authCredentials: cfg.thirdPartyApiKey || cfg.thirdPartySecretKey || '',
+      });
+      if (cfg.webhookCallbackUrl?.trim()) {
+        await api.post('/integrations/webhooks', {
+          name: `${cfg.thirdPartyName?.trim() || 'Third-Party'} Webhook`,
+          url: cfg.webhookCallbackUrl.trim(),
+          secret: cfg.webhookSigningSecret?.trim() || undefined,
+        });
+      }
+      setHasUnsavedPerms(false);
+      setSystemSuccess('✓ Third-Party API settings saved and registered with Remote ERP Sync & Webhooks!');
+      setTimeout(() => setSystemSuccess(''), 6000);
+    } catch (err) {
+      setSystemError(err.response?.data?.message || 'Failed to sync third-party connector.');
+      setTimeout(() => setSystemError(''), 6000);
+    } finally {
+      setSystemSaving(false);
+    }
+  };
 
   // Handle Telegram subscriber removal
   const handleRemoveTgSubscriber = async (chatId, name) => {
@@ -4991,6 +5116,458 @@ export default function Settings() {
                 Simulate 80mm Slip
               </button>
             </div>
+          </Card>
+        </div>
+      )}
+
+      {/* ── Tab: Third-Party System API Integration Fields ── */}
+      {currentTab === 'api' && (hasRole('admin') || user?.role === 'developer') && (
+        <div className="space-y-6 w-full max-w-6xl">
+          {systemSuccess && (
+            <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">
+              <CheckCircle2 size={16} />
+              <span>{systemSuccess}</span>
+            </div>
+          )}
+          {systemError && (
+            <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-800">
+              <AlertCircle size={16} />
+              <span>{systemError}</span>
+            </div>
+          )}
+
+          {/* Card 1: Inbound API Gateway Fields for External/Third-Party Access */}
+          <Card className="p-6 border border-ink-100 shadow-sm rounded-2xl bg-white space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-ink-100 gap-3">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600">
+                  <Globe size={20} />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-ink-900">Third-Party System API Integration Fields</h3>
+                  <p className="text-xs text-ink-400 mt-0.5">
+                    Configure API gateway credentials, access headers, scopes, and remote third-party ERP connection fields
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <Link
+                  to="/erp-integrations"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-1.5 text-xs font-bold transition"
+                >
+                  <ExternalLink size={13} />
+                  <span>Open Full API Explorer &amp; Audit</span>
+                </Link>
+                <label className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={systemForm.externalApiConfig?.enabled !== false}
+                    onChange={(e) => updateApiCfg({ enabled: e.target.checked })}
+                    className="rounded border-slate-300 text-indigo-600"
+                  />
+                  <span>API Gateway Enabled</span>
+                </label>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {/* Public External Endpoint URL */}
+              <div className="lg:col-span-2">
+                <label className="block text-xs font-bold text-ink-700 mb-1">
+                  System External API Endpoint URL (Share with Third-Party ERP)
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={`${typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5000'}${systemForm.externalApiConfig?.apiBasePath || '/api/external/v1'}`}
+                    className="flex-1 rounded-xl border border-ink-200 bg-slate-50 px-3 py-2 text-xs font-mono text-indigo-700 outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const u = `${typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5000'}${systemForm.externalApiConfig?.apiBasePath || '/api/external/v1'}`;
+                      navigator.clipboard.writeText(u);
+                      setApiTabCopyId('apiUrl');
+                      setTimeout(() => setApiTabCopyId(''), 2000);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-xl border border-ink-200 bg-white hover:bg-slate-50 px-3 py-2 text-xs font-bold text-ink-700"
+                  >
+                    {apiTabCopyId === 'apiUrl' ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
+                    <span>{apiTabCopyId === 'apiUrl' ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Auth Header Field */}
+              <div>
+                <label className="block text-xs font-bold text-ink-700 mb-1">API Auth Header Name</label>
+                <input
+                  type="text"
+                  value={systemForm.externalApiConfig?.authHeaderName || 'X-API-Key'}
+                  onChange={(e) => updateApiCfg({ authHeaderName: e.target.value })}
+                  placeholder="X-API-Key"
+                  className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-mono outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              {/* Default Response Format */}
+              <div>
+                <label className="block text-xs font-bold text-ink-700 mb-1">Default Response Format</label>
+                <select
+                  value={systemForm.externalApiConfig?.defaultFormat || 'json'}
+                  onChange={(e) => updateApiCfg({ defaultFormat: e.target.value })}
+                  className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs bg-white outline-none focus:border-indigo-500"
+                >
+                  <option value="json">JSON (REST Standard)</option>
+                  <option value="csv">CSV (Spreadsheet / ERP Import)</option>
+                </select>
+              </div>
+
+              {/* Rate Limit */}
+              <div>
+                <label className="block text-xs font-bold text-ink-700 mb-1">Rate Limit (Requests / Min)</label>
+                <input
+                  type="number"
+                  min={10}
+                  max={5000}
+                  value={systemForm.externalApiConfig?.rateLimitPerMinute ?? 120}
+                  onChange={(e) => updateApiCfg({ rateLimitPerMinute: Number(e.target.value) || 120 })}
+                  className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-mono outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              {/* Allowed IPs */}
+              <div>
+                <label className="block text-xs font-bold text-ink-700 mb-1">Allowed Third-Party IPs (optional)</label>
+                <input
+                  type="text"
+                  value={systemForm.externalApiConfig?.allowedIps || ''}
+                  onChange={(e) => updateApiCfg({ allowedIps: e.target.value })}
+                  placeholder="e.g. 196.188.1.10, localhost (blank = all)"
+                  className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-mono outline-none focus:border-indigo-500"
+                />
+              </div>
+            </div>
+
+            {/* Exposed Data Scopes */}
+            <div className="pt-2">
+              <label className="block text-xs font-bold text-ink-700 mb-2">
+                Exposed Endpoints for Third-Party Access
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                {[
+                  { key: 'exposeStockBalance', label: 'Stock Balance API', path: '/stock-balance' },
+                  { key: 'exposeTransactions', label: 'Transactions API', path: '/transactions' },
+                  { key: 'exposeSalesAudit', label: 'Sales Audit API', path: '/sales-audit' },
+                  { key: 'exposeReports', label: 'Reports & Ledger API', path: '/reports/*' },
+                ].map((sc) => (
+                  <label
+                    key={sc.key}
+                    className={`flex items-start gap-2.5 rounded-xl border p-3 cursor-pointer transition ${
+                      systemForm.externalApiConfig?.[sc.key] !== false
+                        ? 'border-indigo-200 bg-indigo-50/50'
+                        : 'border-slate-200 bg-slate-50/50'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={systemForm.externalApiConfig?.[sc.key] !== false}
+                      onChange={(e) => updateApiCfg({ [sc.key]: e.target.checked })}
+                      className="mt-0.5 rounded border-slate-300 text-indigo-600"
+                    />
+                    <div className="text-xs">
+                      <div className="font-bold text-ink-800">{sc.label}</div>
+                      <div className="font-mono text-[10px] text-indigo-600">{sc.path}</div>
+                    </div>
+                  </label>
+                ))}
+              </div>
+            </div>
+          </Card>
+
+          {/* Card 2: Outbound Third-Party Remote ERP & Webhook Fields */}
+          <Card className="p-6 border border-ink-100 shadow-sm rounded-2xl bg-white space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-ink-100 gap-3">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600">
+                  <Server size={20} />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-ink-900">Third-Party Remote ERP Connection Fields</h3>
+                  <p className="text-xs text-ink-400 mt-0.5">
+                    Store the remote system&apos;s API Base URL, authentication key/token, secret, and webhook callback URL
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowThirdPartySecrets((v) => !v)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700"
+              >
+                {showThirdPartySecrets ? <EyeOff size={13} /> : <Eye size={13} />}
+                <span>{showThirdPartySecrets ? 'Hide Secrets' : 'Show Secrets'}</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-ink-700 mb-1">Third-Party System Name</label>
+                <input
+                  type="text"
+                  value={systemForm.externalApiConfig?.thirdPartyName || ''}
+                  onChange={(e) => updateApiCfg({ thirdPartyName: e.target.value })}
+                  placeholder="e.g. Head Office Odoo / SAP / Peachtree"
+                  className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-ink-700 mb-1">Third-Party Platform</label>
+                <select
+                  value={systemForm.externalApiConfig?.thirdPartyPlatform || 'generic_rest'}
+                  onChange={(e) => updateApiCfg({ thirdPartyPlatform: e.target.value })}
+                  className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs bg-white outline-none focus:border-emerald-500"
+                >
+                  <option value="generic_rest">Generic REST ERP</option>
+                  <option value="odoo">Odoo ERP</option>
+                  <option value="sap">SAP Business One / S/4HANA</option>
+                  <option value="erpnext">ERPNext / Frappe</option>
+                  <option value="dynamics365">Microsoft Dynamics 365</option>
+                  <option value="sage">Sage / Peachtree</option>
+                  <option value="custom">Custom Middleware</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-ink-700 mb-1">Third-Party API Base URL</label>
+                <input
+                  type="url"
+                  value={systemForm.externalApiConfig?.thirdPartyBaseUrl || ''}
+                  onChange={(e) => updateApiCfg({ thirdPartyBaseUrl: e.target.value })}
+                  placeholder="https://remote-erp.example.com/api/v1"
+                  className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-mono outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-ink-700 mb-1">Remote Authentication Type</label>
+                <select
+                  value={systemForm.externalApiConfig?.thirdPartyAuthType || 'api_key'}
+                  onChange={(e) => updateApiCfg({ thirdPartyAuthType: e.target.value })}
+                  className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs bg-white outline-none focus:border-emerald-500"
+                >
+                  <option value="api_key">API Key Header</option>
+                  <option value="bearer">Bearer Token</option>
+                  <option value="basic">Basic Auth (user:pass)</option>
+                  <option value="custom_header">Custom Header</option>
+                  <option value="none">No Authentication</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-ink-700 mb-1">Remote Auth Header Name</label>
+                <input
+                  type="text"
+                  value={systemForm.externalApiConfig?.thirdPartyAuthHeader || 'X-API-Key'}
+                  onChange={(e) => updateApiCfg({ thirdPartyAuthHeader: e.target.value })}
+                  placeholder="X-API-Key"
+                  className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-mono outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-ink-700 mb-1">Third-Party API Key / Access Token</label>
+                <input
+                  type={showThirdPartySecrets ? 'text' : 'password'}
+                  value={systemForm.externalApiConfig?.thirdPartyApiKey || ''}
+                  onChange={(e) => updateApiCfg({ thirdPartyApiKey: e.target.value })}
+                  placeholder="Enter remote ERP API key or bearer token"
+                  className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-mono outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-ink-700 mb-1">Client Secret / Secondary Token</label>
+                <input
+                  type={showThirdPartySecrets ? 'text' : 'password'}
+                  value={systemForm.externalApiConfig?.thirdPartySecretKey || ''}
+                  onChange={(e) => updateApiCfg({ thirdPartySecretKey: e.target.value })}
+                  placeholder="Optional client secret / HMAC key"
+                  className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-mono outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-ink-700 mb-1">Webhook Callback URL</label>
+                <input
+                  type="url"
+                  value={systemForm.externalApiConfig?.webhookCallbackUrl || ''}
+                  onChange={(e) => updateApiCfg({ webhookCallbackUrl: e.target.value })}
+                  placeholder="https://remote-erp.example.com/webhooks/sharpplus"
+                  className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-mono outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-ink-700 mb-1">Webhook Signing Secret</label>
+                <input
+                  type={showThirdPartySecrets ? 'text' : 'password'}
+                  value={systemForm.externalApiConfig?.webhookSigningSecret || ''}
+                  onChange={(e) => updateApiCfg({ webhookSigningSecret: e.target.value })}
+                  placeholder="whsec_..."
+                  className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-mono outline-none focus:border-emerald-500"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-ink-100">
+              <div className="flex items-center gap-4 flex-wrap text-xs">
+                <label className="inline-flex items-center gap-2 font-semibold text-ink-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(systemForm.externalApiConfig?.autoSyncEnabled)}
+                    onChange={(e) => updateApiCfg({ autoSyncEnabled: e.target.checked })}
+                    className="rounded border-slate-300 text-emerald-600"
+                  />
+                  <span>Enable Auto-Sync Schedule</span>
+                </label>
+                <div className="flex items-center gap-2">
+                  <span className="text-ink-500">Interval (min):</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={1440}
+                    value={systemForm.externalApiConfig?.syncIntervalMinutes ?? 15}
+                    onChange={(e) => updateApiCfg({ syncIntervalMinutes: Number(e.target.value) || 15 })}
+                    className="w-20 rounded-lg border border-ink-200 px-2 py-1 text-xs font-mono outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={handleSyncThirdPartyConnector}
+                  disabled={systemSaving}
+                  className="border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs"
+                >
+                  <Webhook size={14} />
+                  <span>Save &amp; Register Remote Connector</span>
+                </Button>
+                <Button
+                  type="button"
+                  onClick={handleSystemSubmit}
+                  disabled={systemSaving}
+                  className="bg-blue-600 hover:bg-blue-700 text-white text-xs"
+                >
+                  <Save size={14} />
+                  <span>{systemSaving ? 'Saving…' : 'Save API Settings'}</span>
+                </Button>
+              </div>
+            </div>
+          </Card>
+
+          {/* Card 3: Quick Issued API Keys for Third-Party Clients */}
+          <Card className="p-6 border border-ink-100 shadow-sm rounded-2xl bg-white space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-ink-100">
+              <div className="flex items-center gap-2.5">
+                <KeyRound size={18} className="text-indigo-600" />
+                <div>
+                  <h3 className="text-sm font-bold text-ink-900">Issued Third-Party API Keys</h3>
+                  <p className="text-xs text-ink-400">Quickly generate an access key for your external system</p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={quickKeyName}
+                  onChange={(e) => setQuickKeyName(e.target.value)}
+                  placeholder="Key label (e.g. Odoo Production)"
+                  className="rounded-xl border border-ink-200 px-3 py-1.5 text-xs outline-none focus:border-indigo-500"
+                />
+                <Button
+                  type="button"
+                  onClick={handleGenerateQuickApiKey}
+                  disabled={quickKeyGenerating}
+                  className="text-xs py-1.5 px-3"
+                >
+                  {quickKeyGenerating ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
+                  <span>Generate Key</span>
+                </Button>
+              </div>
+            </div>
+
+            {generatedKeyPlain && (
+              <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-xs space-y-1.5">
+                <div className="font-bold text-emerald-900">New API Key Generated (copy now — shown once):</div>
+                <div className="flex items-center gap-2">
+                  <code className="flex-1 rounded-lg bg-white border border-emerald-200 px-2.5 py-1.5 font-mono text-slate-900 break-all">
+                    {generatedKeyPlain}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(generatedKeyPlain);
+                      setApiTabCopyId('plainKey');
+                      setTimeout(() => setApiTabCopyId(''), 2000);
+                    }}
+                    className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 font-bold shrink-0"
+                  >
+                    {apiTabCopyId === 'plainKey' ? 'Copied!' : 'Copy'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {settingsApiKeysLoading ? (
+              <div className="py-6 text-center text-xs text-ink-400">Loading issued keys…</div>
+            ) : settingsApiKeys.length === 0 ? (
+              <div className="py-6 text-center text-xs text-ink-400">
+                No API keys issued yet. Click &ldquo;Generate Key&rdquo; above to create one for your third-party system.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {settingsApiKeys.map((k) => (
+                  <div
+                    key={k._id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs"
+                  >
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                      <span className="font-bold text-ink-900">{k.name}</span>
+                      <code className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-700">
+                        {k.keyPrefix}
+                      </code>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          k.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {k.isActive ? 'Active' : 'Disabled'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3 text-[11px] text-ink-500">
+                      <span>Calls: <b>{k.requestCount || 0}</b></span>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!window.confirm(`Revoke API key "${k.name}"?`)) return;
+                          await api.delete(`/integrations/api-keys/${k._id}`);
+                          loadSettingsApiKeys();
+                        }}
+                        className="text-rose-600 hover:underline font-semibold"
+                      >
+                        Revoke
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </Card>
         </div>
       )}

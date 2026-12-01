@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const { ApiKey, IntegrationLog } = require('../models/ErpIntegration');
+const Setting = require('../models/Setting');
 
 // In-memory sliding-window rate limiter keyed by apiKey._id
 const rateBuckets = new Map();
@@ -7,7 +8,13 @@ const rateBuckets = new Map();
 const hashApiKey = (rawKey) =>
   crypto.createHash('sha256').update(String(rawKey || '')).digest('hex');
 
-const extractRawApiKey = (req) => {
+const extractRawApiKey = (req, customHeaderName = '') => {
+  if (customHeaderName) {
+    const customVal = req.headers[String(customHeaderName).toLowerCase()];
+    if (customVal && String(customVal).trim()) {
+      return String(customVal).trim();
+    }
+  }
   const headerKey = req.headers['x-api-key'];
   if (headerKey && String(headerKey).trim()) {
     return String(headerKey).trim();
@@ -73,7 +80,38 @@ const authenticateExternalApi = (requiredScope = null) => async (req, res, next)
   };
 
   try {
-    const rawKey = extractRawApiKey(req);
+    const sysSetting = await Setting.findOne().select('externalApiConfig').lean();
+    const apiCfg = sysSetting?.externalApiConfig;
+    if (apiCfg && apiCfg.enabled === false) {
+      logAttempt(403, false, 'Third-Party API Gateway is disabled in Settings');
+      return res.status(403).json({
+        success: false,
+        error: 'EXTERNAL_API_DISABLED',
+        message: 'Third-Party API integration is currently disabled in System Settings.',
+      });
+    }
+
+    // Enforce global scope visibility configured in Settings
+    if (apiCfg) {
+      if (requiredScope === 'read:stock_balance' && apiCfg.exposeStockBalance === false) {
+        logAttempt(403, false, 'Stock Balance API scope disabled in Settings');
+        return res.status(403).json({ success: false, error: 'SCOPE_DISABLED', message: 'Stock Balance endpoint is disabled in Settings.' });
+      }
+      if (requiredScope === 'read:transactions' && apiCfg.exposeTransactions === false) {
+        logAttempt(403, false, 'Transactions API scope disabled in Settings');
+        return res.status(403).json({ success: false, error: 'SCOPE_DISABLED', message: 'Transactions endpoint is disabled in Settings.' });
+      }
+      if (requiredScope === 'read:sales_audit' && apiCfg.exposeSalesAudit === false) {
+        logAttempt(403, false, 'Sales Audit API scope disabled in Settings');
+        return res.status(403).json({ success: false, error: 'SCOPE_DISABLED', message: 'Sales Audit endpoint is disabled in Settings.' });
+      }
+      if (requiredScope === 'read:reports' && apiCfg.exposeReports === false) {
+        logAttempt(403, false, 'Reports API scope disabled in Settings');
+        return res.status(403).json({ success: false, error: 'SCOPE_DISABLED', message: 'Reports endpoint is disabled in Settings.' });
+      }
+    }
+
+    const rawKey = extractRawApiKey(req, apiCfg?.authHeaderName);
     if (!rawKey) {
       logAttempt(401, false, 'Missing API key (provide X-API-Key header, Bearer sk_erp_... token, or ?api_key=)');
       return res.status(401).json({
