@@ -2,6 +2,7 @@ const asyncHandler = require('express-async-handler');
 const SalesClosing = require('../models/SalesClosing');
 const StockTransaction = require('../models/StockTransaction');
 const AuditLog = require('../models/AuditLog');
+const { dispatchWebhookEvent } = require('../utils/webhookDispatcher');
 const {
   buildRangeFilter,
   formatLocalDate,
@@ -240,6 +241,20 @@ const createSalesClosing = asyncHandler(async (req, res) => {
     },
     ip: req.ip || '',
   }).catch((err) => console.warn('Failed to write sales closing audit log:', err.message));
+
+  dispatchWebhookEvent('sales.closing', {
+    closingCode,
+    storeLocation,
+    deviceName,
+    cashSalesCount,
+    cashSalesTotal,
+    creditSalesCount,
+    creditSalesTotal,
+    expectedCash,
+    actualCashCounted: counted,
+    cashVariance,
+    vouchersCount: unclosedVouchers.length,
+  });
 
   res.status(201).json(closingDoc);
 });

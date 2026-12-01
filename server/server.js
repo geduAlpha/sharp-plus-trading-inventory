@@ -138,6 +138,8 @@ app.use('/api/sales-routes', require('./routes/salesRouteRoutes'));
 app.use('/api/sales-security', require('./routes/salesSecurityRoutes'));
 app.use('/api/ai', require('./routes/aiRoutes'));
 app.use('/api/backup', require('./routes/backupRoutes'));
+app.use('/api/integrations', require('./routes/integrationRoutes'));
+app.use('/api/external/v1', require('./routes/externalErpRoutes'));
 
 // Serve Frontend in production (for Aletcloud, Render, etc.)
 if (process.env.NODE_ENV === 'production') {

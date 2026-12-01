@@ -9,6 +9,7 @@ const { invalidateDashboardCache } = require('./dashboardController');
 const { hasPermission } = require('../middleware/authMiddleware');
 const tg = require('../utils/telegramNotifier');
 const notify = require('../utils/notificationHelper');
+const { dispatchWebhookEvent } = require('../utils/webhookDispatcher');
 const {
   normalizeStore,
   getStoreStock,
@@ -795,6 +796,38 @@ const createTransaction = asyncHandler(async (req, res) => {
     severity: 'info',
     userId: req.user._id
   });
+  dispatchWebhookEvent('transaction.created', {
+    id: populated._id,
+    voucherNo: populated.voucherNo,
+    voucherType: populated.voucherType,
+    status: populated.status,
+    storeLocation: populated.storeLocation,
+    totalAmount: populated.totalAmount,
+    totalRevenue: populated.totalRevenue,
+    itemsCount: populated.items?.length || 0,
+  });
+  if (populated.stockApplied) {
+    dispatchWebhookEvent('stock.updated', {
+      voucherNo: populated.voucherNo,
+      voucherType: populated.voucherType,
+      storeLocation: populated.storeLocation,
+      items: (populated.items || []).map((i) => ({
+        articleCode: i.articleCode || i.materialCode || i.material?.code || '',
+        quantity: i.quantity,
+        stockBalance: i.stockBalance ?? i.remainingStock ?? null,
+      })),
+    });
+  }
+  if (isSale) {
+    dispatchWebhookEvent('sales.recorded', {
+      voucherNo: populated.voucherNo,
+      voucherType: populated.voucherType,
+      paymentType: populated.paymentType,
+      totalRevenue: populated.totalRevenue || populated.totalAmount,
+      customerName: populated.customerName,
+      fsNo: populated.fsNo,
+    });
+  }
   res.status(201).json(populated);
 });
 // ── PUT /api/transactions/:id ─────────────────────────────────────────
@@ -1161,6 +1194,18 @@ const deleteTransaction = asyncHandler(async (req, res) => {
   tg.notifyTransactionDeleted(transaction, req.user);
   notify.push({ type: 'transaction', title: 'Transaction Deleted', message: `${req.user.name} deleted voucher ${transaction.voucherNo || transaction._id?.toString().slice(-6)}`, icon: '🗑️', link: '/transactions', severity: 'warning', userId: req.user._id });
   invalidateDashboardCache();
+  dispatchWebhookEvent('transaction.voided', {
+    id: transaction._id,
+    voucherNo: transaction.voucherNo,
+    voucherType: transaction.voucherType,
+    deletedBy: req.user?.name || 'System',
+  });
+  dispatchWebhookEvent('stock.updated', {
+    voucherNo: transaction.voucherNo,
+    voucherType: transaction.voucherType,
+    reversed: true,
+    storeLocation: transaction.storeLocation,
+  });
   res.json({ message: 'Transaction moved to recycle bin and stock reversed.' });
 });
 
@@ -1471,6 +1516,24 @@ const advanceTransaction = asyncHandler(async (req, res) => {
         link: voucherTargetLink,
         severity: action === 'void' ? 'error' : 'success',
         userId: creatorId,
+      });
+    }
+  }
+  if (action === 'approve' || action === 'post' || action === 'void') {
+    dispatchWebhookEvent(action === 'void' ? 'transaction.voided' : 'transaction.approved', {
+      id: populated._id,
+      voucherNo: populated.voucherNo,
+      voucherType: populated.voucherType,
+      previousStatus: prev,
+      newStatus: rule.to,
+      actor: actor?.name || '',
+    });
+    if (populated.stockApplied) {
+      dispatchWebhookEvent('stock.updated', {
+        voucherNo: populated.voucherNo,
+        voucherType: populated.voucherType,
+        status: rule.to,
+        storeLocation: populated.storeLocation,
       });
     }
   }
@@ -2120,6 +2183,28 @@ const importSales = asyncHandler(async (req, res) => {
   }
 
   invalidateDashboardCache();
+
+  dispatchWebhookEvent('sales.recorded', {
+    source: 'sales_import',
+    voucherNo: transaction?.voucherNo,
+    voucherType: transaction?.voucherType,
+    totalRevenue: salesRecord.totalRevenue,
+    storeLocation: targetStore,
+    deductedItemsCount: resolvedItems.length,
+  });
+  if (resolvedItems.length > 0) {
+    dispatchWebhookEvent('stock.updated', {
+      voucherNo: transaction?.voucherNo,
+      voucherType: transaction?.voucherType,
+      storeLocation: targetStore,
+      items: resolvedItems.map((r) => ({
+        materialCode: r.materialCode || '',
+        materialName: r.materialName || '',
+        quantity: r.quantity,
+        remainingStock: r.remainingStock,
+      })),
+    });
+  }
 
   res.status(201).json({
     message: resolvedItems.length > 0

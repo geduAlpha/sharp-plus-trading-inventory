@@ -4,6 +4,7 @@ const StockTransaction = require('../models/StockTransaction');
 const Customer = require('../models/Customer');
 const RawMaterial = require('../models/RawMaterial');
 const { updateStockBalance } = require('../utils/stockBalanceHelper');
+const { dispatchWebhookEvent } = require('../utils/webhookDispatcher');
 const {
   buildRangeFilter,
   formatLocalDate,
@@ -158,6 +159,20 @@ const createZeroingVoucher = asyncHandler(async (req, res) => {
     },
     ip: req.ip || '',
   }).catch(() => {});
+
+  dispatchWebhookEvent('audit.zeroing', {
+    zeroingVoucherNo,
+    originalVoucherNo: originalTxn.voucherNo,
+    reversedAmount: originalTxn.totalRevenue || originalTxn.totalAmount,
+    reason,
+    performedBy: req.user?.name || 'System',
+  });
+  dispatchWebhookEvent('stock.updated', {
+    voucherNo: zeroingVoucherNo,
+    voucherType: 'zeroing',
+    reversed: true,
+    storeLocation: originalTxn.storeLocation || 'Main Store',
+  });
 
   res.status(201).json({
     message: `Voucher ${originalTxn.voucherNo} successfully zeroed. Zeroing Voucher: ${zeroingVoucherNo}`,

@@ -347,6 +347,17 @@ const DEFAULT_SIDEBAR_CONFIG = [
     visible: true,
   },
   {
+    id: 'erpIntegrations',
+    label: 'ERP Integrations',
+    to: '/erp-integrations',
+    icon: 'SwapHorizRounded',
+    iconType: 'mui',
+    section: 'admin',
+    navKey: 'settings',
+    order: 8.5,
+    visible: true,
+  },
+  {
     id: 'recycleBin',
     label: 'Recycle Bin',
     to: '/recycle-bin',

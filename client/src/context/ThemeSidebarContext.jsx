@@ -453,6 +453,17 @@ export const DEFAULT_SIDEBAR_CONFIG = [
     visible: true,
   },
   {
+    id: 'erpIntegrations',
+    label: 'ERP Integrations',
+    to: '/erp-integrations',
+    icon: 'SwapHorizRounded',
+    iconType: 'mui',
+    section: 'admin',
+    navKey: 'settings',
+    order: 8.5,
+    visible: true,
+  },
+  {
     id: 'recycleBin',
     label: 'Recycle Bin',
     to: '/recycle-bin',
@@ -493,6 +504,28 @@ export const sanitizeSidebarConfig = (config) => {
       ...(children ? { children } : {}),
     };
   });
+
+  // Ensure "ERP Integrations" is present under admin for existing saved configs
+  const hasErpIntegrations = sanitized.some((i) => i.id === 'erpIntegrations' || i.to === '/erp-integrations');
+  if (!hasErpIntegrations) {
+    const integrationsEntry = {
+      id: 'erpIntegrations',
+      label: 'ERP Integrations',
+      to: '/erp-integrations',
+      icon: 'SwapHorizRounded',
+      iconType: 'mui',
+      section: 'admin',
+      navKey: 'settings',
+      order: 8.5,
+      visible: true,
+    };
+    const settingsIdx = sanitized.findIndex((i) => i.id === 'settings' || i.to === '/settings');
+    if (settingsIdx !== -1) {
+      sanitized.splice(settingsIdx + 1, 0, integrationsEntry);
+    } else {
+      sanitized.push(integrationsEntry);
+    }
+  }
 
   // Ensure "Sub System" -> "Stock Management System" and "Sales and Marketing MS" are present
   const subSystemExists = sanitized.some((i) => i.id === 'subSystem' || i.label === 'Sub System');

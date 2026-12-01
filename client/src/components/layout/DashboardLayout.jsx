@@ -36,6 +36,8 @@ const titles = {
   '/employees': 'Employee Management',
   '/consumption': 'Consumption Management',
   '/settings': 'System Settings',
+  '/erp-integrations': 'Remote ERP Integrations & API',
+  '/integrations': 'Remote ERP Integrations & API',
   '/profile': 'User Profile',
   '/recycle-bin': 'Recycle Bin',
   '/stock-requests': 'Stock Issue & Request',

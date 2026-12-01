@@ -29,6 +29,7 @@ import ModuleGuard from './components/ModuleGuard';
 import SalesMarketingVoucherReport from './pages/SalesMarketingVoucherReport';
 import StockManagementVoucherReport from './pages/StockManagementVoucherReport';
 import SalesMarketingSubsystem from './pages/SalesMarketingSubsystem';
+import ErpIntegrations from './pages/ErpIntegrations';
 
 function App() {
   return (
@@ -143,6 +144,15 @@ function App() {
             />
             <Route path="/settings" element={<Settings />} />
             <Route path="/profile" element={<Settings />} />
+            <Route
+              path="/erp-integrations"
+              element={
+                <ProtectedRoute roles={['admin', 'manager', 'developer']}>
+                  <ErpIntegrations />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="/integrations" element={<Navigate to="/erp-integrations" replace />} />
             <Route
               path="/consumption"
               element={
