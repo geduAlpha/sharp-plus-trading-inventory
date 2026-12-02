@@ -53,7 +53,14 @@ export default function ThermalBillModal({ open, onClose, sale }) {
   const [config, setConfig] = useState(() => ({
     tinNumber: companyInfo?.tinNumber || '0089234125',
     companyLines: companyInfo?.companyName
-      ? [companyInfo.companyName, companyInfo.tradeName || ''].filter(Boolean)
+      ? Array.from(
+          new Map(
+            [companyInfo.companyName, companyInfo.tradeName]
+              .map((s) => (s || '').trim())
+              .filter(Boolean)
+              .map((s) => [s.toLowerCase(), s])
+          ).values()
+        )
       : ['SHARP PLUS', 'TRADING PLC'],
     addressLine1: companyInfo?.address || 'ADDIS ABABA, BOLE MEDHANIALEM',
     addressLine2: companyInfo?.city ? `${companyInfo.city}, ${companyInfo.country || 'Ethiopia'}` : 'COMMERCIAL CENTER 4TH FLOOR',
@@ -786,10 +793,10 @@ export default function ThermalBillModal({ open, onClose, sale }) {
                   <div className="flex flex-col sm:flex-row items-start justify-between gap-6 pb-2">
                     {/* Top Left: Company Name & Line */}
                     <div className="flex-1 min-w-0 pr-4">
-                      <div className="text-2xl font-black text-slate-950 tracking-wide uppercase">
+                      <div className="text-lg sm:text-xl font-black text-slate-950 tracking-wide uppercase leading-tight">
                         {(config.companyLines || []).join(' ') || companyInfo?.companyName || 'Sharp Plus Trading PLC'}
                       </div>
-                      <div className="w-full max-w-sm mt-3 border-b-2 border-slate-900" />
+                      <div className="w-full max-w-xs mt-2 border-b-2 border-slate-900" />
                     </div>
 
                     {/* Top Right: Company Credentials Box */}
@@ -924,34 +931,44 @@ export default function ThermalBillModal({ open, onClose, sale }) {
                     </table>
                   </div>
 
-                  {/* Totals Summary */}
-                  <div className="flex justify-end my-2">
-                    <div className="w-72 border border-slate-800 rounded p-2 text-xs space-y-1 bg-white">
-                      <div className="flex justify-between text-slate-700">
-                        <span>Taxable Amount (TXBL1):</span>
-                        <span className="font-mono font-medium">ETB {formatNumber(taxable, 2)}</span>
-                      </div>
-                      <div className="flex justify-between text-slate-700">
-                        <span>VAT (TAX1 {effectiveTaxRate}%):</span>
-                        <span className="font-mono font-medium">ETB {formatNumber(taxAmount, 2)}</span>
-                      </div>
+                  {/* Totals Summary & Left-Aligned Withholding */}
+                  <div className="flex flex-col sm:flex-row items-start justify-between gap-4 my-2">
+                    {/* Left Panel: Withholding Tax Box (when applied) */}
+                    <div className="w-full sm:w-auto sm:max-w-xs">
                       {withholdingAmt > 0 && (
-                        <div className="flex justify-between text-rose-700">
-                          <span>Withholding ({sale?.withholdingRate || 2}%):</span>
-                          <span className="font-mono font-medium">-ETB {formatNumber(withholdingAmt, 2)}</span>
+                        <div className="border border-slate-800 rounded px-2.5 py-1.5 text-[11px] bg-white space-y-0.5">
+                          <div className="flex items-center justify-between gap-4 text-rose-700 font-bold whitespace-nowrap">
+                            <span>Withholding ({sale?.withholdingRate || 2}%):</span>
+                            <span className="font-mono">-ETB {formatNumber(withholdingAmt, 2)}</span>
+                          </div>
+                          <div className="text-[10px] text-slate-600 whitespace-nowrap">
+                            Deducted from Gross: <span className="font-mono font-semibold text-slate-800">ETB {formatNumber(taxable + taxAmount, 2)}</span>
+                          </div>
                         </div>
                       )}
-                      <div className="flex justify-between font-black text-slate-950 text-sm pt-1 border-t border-slate-300">
+                    </div>
+
+                    {/* Right Panel: Compact Totals Summary */}
+                    <div className="w-full sm:w-auto sm:min-w-[260px] border border-slate-800 rounded px-2.5 py-2 text-[11px] space-y-1 bg-white">
+                      <div className="flex justify-between gap-4 text-slate-700 whitespace-nowrap">
+                        <span>Taxable (TXBL1):</span>
+                        <span className="font-mono font-medium">ETB {formatNumber(taxable, 2)}</span>
+                      </div>
+                      <div className="flex justify-between gap-4 text-slate-700 whitespace-nowrap">
+                        <span>VAT ({effectiveTaxRate}%):</span>
+                        <span className="font-mono font-medium">ETB {formatNumber(taxAmount, 2)}</span>
+                      </div>
+                      <div className="flex justify-between gap-4 font-black text-slate-950 text-xs pt-1 border-t border-slate-300 whitespace-nowrap">
                         <span>Total (ETB):</span>
                         <span className="font-mono">ETB {formatNumber(totalRevenue, 2)}</span>
                       </div>
                       {isCredit && (
                         <div className="pt-1 border-t border-slate-200 space-y-0.5 text-[11px]">
-                          <div className="flex justify-between text-emerald-800 font-semibold">
+                          <div className="flex justify-between gap-4 text-emerald-800 font-semibold whitespace-nowrap">
                             <span>Amount Paid:</span>
                             <span className="font-mono">ETB {formatNumber(sale?.amountPaid || 0, 2)}</span>
                           </div>
-                          <div className="flex justify-between text-rose-800 font-bold">
+                          <div className="flex justify-between gap-4 text-rose-800 font-bold whitespace-nowrap">
                             <span>Balance Due:</span>
                             <span className="font-mono">ETB {formatNumber(Math.max(0, totalRevenue - (Number(sale?.amountPaid) || 0)), 2)}</span>
                           </div>

@@ -1118,17 +1118,18 @@ export const openA4PrintWindow = (sale, config = {}) => {
             margin-bottom: 12px;
           }
           .company-title {
-            font-size: 22px;
+            font-size: 19px;
             font-weight: 900;
             color: #020617;
             text-transform: uppercase;
             letter-spacing: 0.02em;
+            line-height: 1.2;
           }
           .company-underline {
             width: 100%;
-            max-width: 320px;
+            max-width: 280px;
             border-bottom: 2px solid #020617;
-            margin-top: 8px;
+            margin-top: 6px;
           }
           .company-box {
             width: 270px;
@@ -1192,28 +1193,47 @@ export const openA4PrintWindow = (sale, config = {}) => {
           .text-right { text-align: right; }
           .text-center { text-align: center; }
           .font-mono { font-family: monospace; }
+          .totals-layout {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 16px;
+            margin-top: 10px;
+          }
+          .withholding-box {
+            border: 1px solid #1e293b;
+            border-radius: 4px;
+            padding: 6px 10px;
+            font-size: 11px;
+            line-height: 1.4;
+            background: #ffffff;
+            min-width: 220px;
+          }
           .summary-box {
-            width: 270px;
+            min-width: 255px;
             margin-left: auto;
             border: 1px solid #1e293b;
             border-radius: 4px;
-            padding: 8px 10px;
-            margin-top: 10px;
-            font-size: 11.5px;
+            padding: 6px 10px;
+            font-size: 11px;
             line-height: 1.45;
           }
           .summary-row {
             display: flex;
             justify-content: space-between;
+            gap: 16px;
+            white-space: nowrap;
           }
           .summary-total {
             display: flex;
             justify-content: space-between;
+            gap: 16px;
             font-weight: 800;
-            font-size: 13px;
+            font-size: 12px;
             border-top: 1px solid #1e293b;
             padding-top: 4px;
             margin-top: 4px;
+            white-space: nowrap;
           }
           .operators-section {
             margin-top: 14px;
@@ -1391,37 +1411,47 @@ export const openA4PrintWindow = (sale, config = {}) => {
             </tbody>
           </table>
 
-          <!-- Totals -->
-          <div class="summary-box">
-            <div class="summary-row">
-              <span style="color: #475569;">Taxable Amount (TXBL1):</span>
-              <span class="font-mono">ETB ${formatNumber(taxable, 2)}</span>
-            </div>
-            <div class="summary-row">
-              <span style="color: #475569;">VAT (${taxRate}%):</span>
-              <span class="font-mono">ETB ${formatNumber(taxAmount, 2)}</span>
-            </div>
-            ${withholdingAmt > 0 ? `
-            <div class="summary-row" style="color: #be123c;">
-              <span>Withholding (${sale?.withholdingRate || 2}%):</span>
-              <span class="font-mono">-ETB ${formatNumber(withholdingAmt, 2)}</span>
-            </div>` : ''}
-            <div class="summary-total">
-              <span>Total (ETB):</span>
-              <span class="font-mono">ETB ${formatNumber(subtotal, 2)}</span>
-            </div>
-            ${isCredit ? `
-              <div style="border-top: 1px dashed #cbd5e1; margin-top: 4px; padding-top: 4px; font-size: 11px;">
-                <div class="summary-row" style="color: #047857;">
-                  <span>Amount Paid:</span>
-                  <span class="font-mono">ETB ${formatNumber(sale?.amountPaid || 0, 2)}</span>
+          <!-- Totals & Left-Aligned Withholding -->
+          <div class="totals-layout">
+            <div>
+              ${withholdingAmt > 0 ? `
+              <div class="withholding-box">
+                <div class="summary-row" style="color: #be123c; font-weight: 700;">
+                  <span>Withholding (${sale?.withholdingRate || 2}%):</span>
+                  <span class="font-mono">-ETB ${formatNumber(withholdingAmt, 2)}</span>
                 </div>
-                <div class="summary-row" style="color: #b91c1c; font-weight: 700;">
-                  <span>Balance Due:</span>
-                  <span class="font-mono">ETB ${formatNumber(Math.max(0, subtotal - (Number(sale?.amountPaid) || 0)), 2)}</span>
+                <div style="font-size: 10px; color: #475569; margin-top: 2px; white-space: nowrap;">
+                  Deducted from Gross: <b class="font-mono" style="color: #0f172a;">ETB ${formatNumber(taxable + taxAmount, 2)}</b>
                 </div>
+              </div>` : ''}
+            </div>
+
+            <div class="summary-box">
+              <div class="summary-row">
+                <span style="color: #475569;">Taxable (TXBL1):</span>
+                <span class="font-mono">ETB ${formatNumber(taxable, 2)}</span>
               </div>
-            ` : ''}
+              <div class="summary-row">
+                <span style="color: #475569;">VAT (${taxRate}%):</span>
+                <span class="font-mono">ETB ${formatNumber(taxAmount, 2)}</span>
+              </div>
+              <div class="summary-total">
+                <span>Total (ETB):</span>
+                <span class="font-mono">ETB ${formatNumber(subtotal, 2)}</span>
+              </div>
+              ${isCredit ? `
+                <div style="border-top: 1px dashed #cbd5e1; margin-top: 4px; padding-top: 4px; font-size: 11px;">
+                  <div class="summary-row" style="color: #047857;">
+                    <span>Amount Paid:</span>
+                    <span class="font-mono">ETB ${formatNumber(sale?.amountPaid || 0, 2)}</span>
+                  </div>
+                  <div class="summary-row" style="color: #b91c1c; font-weight: 700;">
+                    <span>Balance Due:</span>
+                    <span class="font-mono">ETB ${formatNumber(Math.max(0, subtotal - (Number(sale?.amountPaid) || 0)), 2)}</span>
+                  </div>
+                </div>
+              ` : ''}
+            </div>
           </div>
 
           <!-- Voucher Operators (Workflow) - Compact & Space-Optimized -->
