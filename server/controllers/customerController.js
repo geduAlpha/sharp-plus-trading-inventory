@@ -84,7 +84,51 @@ const getCustomers = asyncHandler(async (req, res) => {
   // Sort: Registered first, then alphabetical
   results.sort((a, b) => a.name.localeCompare(b.name));
 
-  res.json(results);
+  // Attach live Credit Exposure & Overdue Balance from unpaid Credit Sales Vouchers
+  const unpaidCredits = await StockTransaction.find({
+    deletedAt: null,
+    status: { $ne: 'voided' },
+    isZeroed: { $ne: true },
+    $or: [
+      { voucherType: { $in: ['credit_sale', 'credit_sales'] } },
+      { paymentType: 'credit' },
+    ],
+  })
+    .select('customerName totalRevenue totalAmount amountPaid dueDate')
+    .lean();
+
+  const now = new Date();
+  const creditMap = new Map();
+  for (const cr of unpaidCredits) {
+    const key = String(cr.customerName || '').trim().toLowerCase();
+    if (!key) continue;
+    const total = Number(cr.totalRevenue || cr.totalAmount || 0);
+    const paid = Number(cr.amountPaid || 0);
+    const balance = Math.max(0, total - paid);
+    if (balance <= 0.01) continue;
+
+    if (!creditMap.has(key)) {
+      creditMap.set(key, { currentBalance: 0, overdueBalance: 0, overdueCount: 0 });
+    }
+    const entry = creditMap.get(key);
+    entry.currentBalance += balance;
+    if (cr.dueDate && new Date(cr.dueDate) < now) {
+      entry.overdueBalance += balance;
+      entry.overdueCount += 1;
+    }
+  }
+
+  const enriched = results.map((c) => {
+    const stats = creditMap.get(String(c.name || '').trim().toLowerCase());
+    return {
+      ...c,
+      currentBalance: stats ? Number(stats.currentBalance.toFixed(2)) : 0,
+      overdueBalance: stats ? Number(stats.overdueBalance.toFixed(2)) : 0,
+      overdueCount: stats ? stats.overdueCount : 0,
+    };
+  });
+
+  res.json(enriched);
 });
 
 // @desc    Create a new customer

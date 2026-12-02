@@ -426,17 +426,23 @@ const createTransaction = asyncHandler(async (req, res) => {
     const rawCost = unitCost * Number(item.quantity);
     const lineTotal = Math.max(0, rawCost - discount + additionalCharge);
     const totalCost = lineTotal;
-    const totalRevenue = sellingPrice * Number(item.quantity);
+    const rawLineSalesGross = Math.max(0, sellingPrice * Number(item.quantity) - discount);
+    const totalRevenue = item.totalRevenue !== undefined && item.totalRevenue !== null && !Number.isNaN(Number(item.totalRevenue))
+      ? Number(item.totalRevenue)
+      : (!isTaxInclusive && assignedTaxRate > 0
+          ? Number((rawLineSalesGross * (1 + assignedTaxRate / 100)).toFixed(2))
+          : Number(rawLineSalesGross.toFixed(2)));
 
     const itemTaxRate = item.taxRate !== undefined ? Number(item.taxRate) : assignedTaxRate;
     let itemSubTotal = item.subTotal !== undefined ? Number(item.subTotal) : lineTotal;
     let itemTaxAmount = item.taxAmount !== undefined ? Number(item.taxAmount) : 0;
     if (itemTaxRate > 0 && !itemTaxAmount) {
+      const basis = isSalesVoucher ? totalRevenue : lineTotal;
       if (isTaxInclusive) {
-        itemSubTotal = Number((lineTotal / (1 + itemTaxRate / 100)).toFixed(2));
-        itemTaxAmount = Number((lineTotal - itemSubTotal).toFixed(2));
+        itemSubTotal = Number((basis / (1 + itemTaxRate / 100)).toFixed(2));
+        itemTaxAmount = Number((basis - itemSubTotal).toFixed(2));
       } else {
-        itemSubTotal = lineTotal;
+        itemSubTotal = isSalesVoucher ? rawLineSalesGross : lineTotal;
         itemTaxAmount = Number((itemSubTotal * (itemTaxRate / 100)).toFixed(2));
       }
     }
@@ -479,6 +485,8 @@ const createTransaction = asyncHandler(async (req, res) => {
       physicalCount,
       projectedBalance,
       reconciliationNote,
+      hasNote: Boolean(item.hasNote && (item.lineNote || '').trim()),
+      lineNote: (item.lineNote || '').trim(),
       taxRate: itemTaxRate,
       taxAmount: itemTaxAmount,
       subTotal: itemSubTotal,
@@ -504,13 +512,9 @@ const createTransaction = asyncHandler(async (req, res) => {
   }
 
   const rawTotalAmount = resolvedItems.reduce((s, i) => s + i.totalCost, 0);
-  const totalRevenue = resolvedItems.reduce((s, i) => s + (i.totalRevenue || 0), 0);
-  const grossProfit = totalRevenue - rawTotalAmount;
-  const assignedPaymentType = paymentType || (isCredit ? 'credit' : 'cash');
-  const initialAmountPaid = isSale ? (isCredit ? Number(amountPaid) || 0 : totalRevenue) : 0;
-  const assignedPaymentStatus = paymentStatus || (isCredit
-    ? (initialAmountPaid >= totalRevenue && totalRevenue > 0 ? 'paid' : (initialAmountPaid > 0 ? 'partial' : 'unpaid'))
-    : 'paid');
+  const grossSalesTotal = resolvedItems.reduce((s, i) => s + (i.totalRevenue || 0), 0);
+  const withholdingEnabled = Boolean(req.body.withholdingEnabled);
+  const withholdingRate = withholdingEnabled ? Math.max(0, Number(req.body.withholdingRate) || 0) : 0;
 
   // VAT & Fiscal Tax Calculation
   let computedSubTotal = req.body.subTotal !== undefined ? Number(req.body.subTotal) : 0;
@@ -518,16 +522,35 @@ const createTransaction = asyncHandler(async (req, res) => {
   let computedGrandTotal = rawTotalAmount;
 
   if (isSale) {
-    if (!computedSubTotal || !computedVat) {
+    if (!computedSubTotal || (assignedTaxRate > 0 && !computedVat)) {
       if (isTaxInclusive) {
-        computedSubTotal = assignedTaxRate > 0 ? Number((totalRevenue / (1 + assignedTaxRate / 100)).toFixed(2)) : totalRevenue;
-        computedVat = Number((totalRevenue - computedSubTotal).toFixed(2));
+        computedSubTotal = assignedTaxRate > 0 ? Number((grossSalesTotal / (1 + assignedTaxRate / 100)).toFixed(2)) : grossSalesTotal;
+        computedVat = Number((grossSalesTotal - computedSubTotal).toFixed(2));
       } else {
-        computedSubTotal = totalRevenue;
+        computedSubTotal = grossSalesTotal;
         computedVat = assignedTaxRate > 0 ? Number((computedSubTotal * (assignedTaxRate / 100)).toFixed(2)) : 0;
       }
     }
-  } else if (isGRV) {
+    const whAmt = withholdingEnabled
+      ? (req.body.withholdingAmount !== undefined ? Number(req.body.withholdingAmount) : Number(((computedSubTotal * withholdingRate) / 100).toFixed(2)))
+      : 0;
+    computedGrandTotal = req.body.grandTotal !== undefined
+      ? Number(req.body.grandTotal)
+      : Number(Math.max(0, grossSalesTotal - whAmt).toFixed(2));
+  }
+
+  const totalRevenue = isSale ? computedGrandTotal : grossSalesTotal;
+  const computedWithholdingAmount = isSale && withholdingEnabled
+    ? (req.body.withholdingAmount !== undefined ? Number(req.body.withholdingAmount) : Number(((computedSubTotal * withholdingRate) / 100).toFixed(2)))
+    : 0;
+  const grossProfit = totalRevenue - rawTotalAmount;
+  const assignedPaymentType = paymentType || (isCredit ? 'credit' : 'cash');
+  const initialAmountPaid = isSale ? (isCredit ? Number(amountPaid) || 0 : totalRevenue) : 0;
+  const assignedPaymentStatus = paymentStatus || (isCredit
+    ? (initialAmountPaid >= totalRevenue && totalRevenue > 0 ? 'paid' : (initialAmountPaid > 0 ? 'partial' : 'unpaid'))
+    : 'paid');
+
+  if (isGRV) {
     if (req.body.subTotal !== undefined && req.body.vatAmount !== undefined) {
       computedSubTotal = Number(req.body.subTotal);
       computedVat = Number(req.body.vatAmount);
@@ -541,7 +564,7 @@ const createTransaction = asyncHandler(async (req, res) => {
       computedVat = assignedTaxRate > 0 ? Number((computedSubTotal * (assignedTaxRate / 100)).toFixed(2)) : 0;
       computedGrandTotal = Number((computedSubTotal + computedVat).toFixed(2));
     }
-  } else {
+  } else if (!isSale) {
     computedSubTotal = rawTotalAmount;
   }
 
@@ -565,8 +588,8 @@ const createTransaction = asyncHandler(async (req, res) => {
 
   let assignedVoucherNo = (voucherNo || '').trim();
   if (isSale) {
-    // Sales voucher numbers are strictly system auto-generated (e.g. CSALE-00013 / CRSALE-00006)
-    const isValidSalesFormat = /^(CSALE|CRSALE)-\d{5,}$/i.test(assignedVoucherNo);
+    // Preserve valid system sales voucher numbers (CSV-00001 / CrSV-00001 / CSALE-00001 / CRSALE-00001)
+    const isValidSalesFormat = /^(CSV|CrSV|CRSV|CSALE|CRSALE)-\d{4,}$/i.test(assignedVoucherNo);
     if (!isValidSalesFormat) {
       assignedVoucherNo = await generateVoucherNo(canonicalVoucherType);
     }
@@ -620,6 +643,8 @@ const createTransaction = asyncHandler(async (req, res) => {
       physicalCount: it.physicalCount,
       projectedBalance: it.projectedBalance,
       reconciliationNote: it.reconciliationNote,
+      hasNote: Boolean(it.hasNote),
+      lineNote: it.lineNote || '',
       taxRate: it.taxRate,
       taxAmount: it.taxAmount,
       subTotal: it.subTotal,
@@ -631,8 +656,13 @@ const createTransaction = asyncHandler(async (req, res) => {
     reference: reference || '',
     notes: notes || '',
     remark: req.body.remark || '',
+    purpose: req.body.purpose || 'Standard Sale',
     activity: req.body.activity || '',
     creditTerms: req.body.creditTerms || '',
+    withholdingEnabled,
+    withholdingRate,
+    withholdingAmount: computedWithholdingAmount,
+    grandTotal: computedGrandTotal,
     discount: req.body.discount !== undefined ? Number(req.body.discount) : resolvedItems.reduce((s, i) => s + (i.discount || 0), 0),
     additionalCharge: req.body.additionalCharge !== undefined ? Number(req.body.additionalCharge) : resolvedItems.reduce((s, i) => s + (i.additionalCharge || 0), 0),
     date: resolveTransactionDate(date, req),
@@ -895,17 +925,23 @@ const updateTransaction = asyncHandler(async (req, res) => {
     const rawCost = unitCost * Number(item.quantity);
     const lineTotal = Math.max(0, rawCost - discount + additionalCharge);
     const totalCost = lineTotal;
-    const totalRevenue = sellingPrice * Number(item.quantity);
+    const rawLineSalesGross = Math.max(0, sellingPrice * Number(item.quantity) - discount);
+    const totalRevenue = item.totalRevenue !== undefined && item.totalRevenue !== null && !Number.isNaN(Number(item.totalRevenue))
+      ? Number(item.totalRevenue)
+      : (!isTaxInclusive && assignedTaxRate > 0
+          ? Number((rawLineSalesGross * (1 + assignedTaxRate / 100)).toFixed(2))
+          : Number(rawLineSalesGross.toFixed(2)));
 
     const itemTaxRate = item.taxRate !== undefined ? Number(item.taxRate) : assignedTaxRate;
     let itemSubTotal = item.subTotal !== undefined ? Number(item.subTotal) : lineTotal;
     let itemTaxAmount = item.taxAmount !== undefined ? Number(item.taxAmount) : 0;
     if (itemTaxRate > 0 && !itemTaxAmount) {
+      const basis = isSalesVoucher ? totalRevenue : lineTotal;
       if (isTaxInclusive) {
-        itemSubTotal = Number((lineTotal / (1 + itemTaxRate / 100)).toFixed(2));
-        itemTaxAmount = Number((lineTotal - itemSubTotal).toFixed(2));
+        itemSubTotal = Number((basis / (1 + itemTaxRate / 100)).toFixed(2));
+        itemTaxAmount = Number((basis - itemSubTotal).toFixed(2));
       } else {
-        itemSubTotal = lineTotal;
+        itemSubTotal = isSalesVoucher ? rawLineSalesGross : lineTotal;
         itemTaxAmount = Number((itemSubTotal * (itemTaxRate / 100)).toFixed(2));
       }
     }
@@ -948,6 +984,8 @@ const updateTransaction = asyncHandler(async (req, res) => {
       physicalCount,
       projectedBalance,
       reconciliationNote,
+      hasNote: Boolean(item.hasNote && (item.lineNote || '').trim()),
+      lineNote: (item.lineNote || '').trim(),
       taxRate: itemTaxRate,
       taxAmount: itemTaxAmount,
       subTotal: itemSubTotal,
@@ -1033,8 +1071,16 @@ const updateTransaction = asyncHandler(async (req, res) => {
     if (req.body.storeLocation) transaction.storeLocation = req.body.storeLocation;
     if (req.body.deviceName) transaction.deviceName = req.body.deviceName;
     if (req.body.remark !== undefined) transaction.remark = req.body.remark;
+    if (req.body.purpose !== undefined) transaction.purpose = req.body.purpose;
     if (req.body.activity !== undefined) transaction.activity = req.body.activity;
     if (req.body.creditTerms !== undefined) transaction.creditTerms = req.body.creditTerms;
+    if (req.body.withholdingEnabled !== undefined) transaction.withholdingEnabled = Boolean(req.body.withholdingEnabled);
+    if (req.body.withholdingRate !== undefined) transaction.withholdingRate = Number(req.body.withholdingRate) || 0;
+    if (req.body.withholdingAmount !== undefined) transaction.withholdingAmount = Number(req.body.withholdingAmount) || 0;
+    if (req.body.grandTotal !== undefined) transaction.grandTotal = Number(req.body.grandTotal) || 0;
+    if (req.body.totalRevenue !== undefined) transaction.totalRevenue = Number(req.body.totalRevenue) || 0;
+    if (req.body.paymentType !== undefined) transaction.paymentType = req.body.paymentType;
+    if (req.body.isVatInclusive !== undefined) transaction.isVatInclusive = Boolean(req.body.isVatInclusive);
     if (req.body.discount !== undefined) transaction.discount = Number(req.body.discount);
     if (req.body.additionalCharge !== undefined) transaction.additionalCharge = Number(req.body.additionalCharge);
     if (req.body.subTotal !== undefined) transaction.subTotal = Number(req.body.subTotal);
@@ -1070,10 +1116,14 @@ const updateTransaction = asyncHandler(async (req, res) => {
       physicalCount: it.physicalCount,
       projectedBalance: it.projectedBalance || 0,
       reconciliationNote: it.reconciliationNote || '',
+      hasNote: Boolean(it.hasNote),
+      lineNote: it.lineNote || '',
       taxRate: it.taxRate || 15,
       taxAmount: it.taxAmount || 0,
       subTotal: it.subTotal || it.totalCost,
+      sellingPrice: it.sellingPrice || 0,
       totalCost: it.totalCost,
+      totalRevenue: it.totalRevenue || 0,
     }));
     transaction.reason = reason || '';
     transaction.reference = reference || '';

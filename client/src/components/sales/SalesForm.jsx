@@ -1,58 +1,50 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
-import Button from '../ui/Button';
 import Badge from '../ui/Badge';
 import Modal from '../ui/Modal';
 import WorkflowBadge from '../ui/WorkflowBadge';
 import ApproveModal from '../ui/ApproveModal';
+import AttachmentUploader from '../ui/AttachmentUploader';
 import ThermalBillModal from './ThermalBillModal';
 import {
   exportBillByFormat,
   EXPORT_FORMATS,
   openThermalPrintWindow,
-  openA4PrintWindow,
 } from '../../utils/thermalBillUtils';
 import { getLocalDateString } from '../../utils/dateUtils';
 import {
+  FilePlus2,
+  Save,
+  Paperclip,
+  FileSearch,
+  RefreshCw,
+  XCircle,
   ShoppingBag,
   CreditCard,
   Plus,
   Trash2,
   Search,
-  User,
   UserPlus,
-  Calendar,
-  DollarSign,
   FileText,
   CheckCircle,
   AlertTriangle,
   Printer,
   ChevronDown,
-  Building,
-  Phone,
-  MapPin,
-  RefreshCw,
   Clock,
-  Layers,
-  ArrowRight,
-  Barcode,
-  Save,
-  RotateCcw,
-  Check,
-  Percent,
-  Calculator,
   ShieldCheck,
   AlertCircle,
-  Hash,
   X,
-  Sliders,
-  ChevronRight,
-  TrendingUp,
   Ban,
   Pencil,
   Eye,
   Download,
+  ChevronsLeft,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsRight,
+  MoreHorizontal,
 } from 'lucide-react';
 
 const formatETB = (n) =>
@@ -61,19 +53,29 @@ const formatETB = (n) =>
     maximumFractionDigits: 2,
   })}`;
 
-const STORES = [
-  { id: 'main', name: 'Main Central Warehouse (A-1)' },
-  { id: 'showroom', name: 'Retail Showroom Store' },
-  { id: 'branch_b', name: 'Bole Branch Store' },
+const formatNum = (n, decimals = 2) =>
+  Number(n || 0).toLocaleString('en-US', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
+
+const DEFAULT_LOCATIONS = [
+  'Main Store',
+  'Main Central Warehouse (A-1)',
+  'Retail Showroom Store',
+  'Bole Branch Store',
 ];
 
-const PAYMENT_METHODS = [
-  { id: 'Cash', label: 'Cash Counter', icon: '💵' },
-  { id: 'Telebirr', label: 'Telebirr Transfer', icon: '📱' },
-  { id: 'CBE Birr', label: 'CBE Birr', icon: '🏦' },
-  { id: 'Bank Transfer', label: 'Bank Wire Transfer', icon: '🏛️' },
-  { id: 'POS Card', label: 'POS Terminal Card', icon: '💳' },
+const PURPOSE_OPTIONS = [
+  { id: 'Standard Sale', label: 'Standard Sale (VAT Taxable)', taxOverride: null },
+  { id: 'Retail / Counter', label: 'Retail / Counter Sale', taxOverride: null },
+  { id: 'Wholesale', label: 'Wholesale / Trade Supply', taxOverride: null },
+  { id: 'Export / Exempt', label: 'Export / Tax-Exempt (0% VAT)', taxOverride: 0 },
+  { id: 'Sample / Promo', label: 'Sample / Promotional Issue', taxOverride: 0 },
+  { id: 'Project / Contract', label: 'Project / Contract Supply', taxOverride: null },
 ];
+
+const PAYMENT_METHODS = ['Cash', 'Telebirr', 'CBE Birr', 'Bank Transfer', 'POS Card'];
 
 const CREDIT_TERMS_OPTIONS = [
   { days: 15, label: 'Net 15 Days' },
@@ -82,16 +84,871 @@ const CREDIT_TERMS_OPTIONS = [
   { days: 90, label: 'Net 90 Days' },
 ];
 
-export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale' }) {
-  const { user, isDeveloper, isAdmin, can, canApprove } = useAuth();
+const UOM_OPTIONS = ['pcs', 'kg', 'g', 'ltr', 'ml', 'box', 'pack', 'carton', 'set', 'meter', 'dozen'];
 
-  // Workflow Approval Modal State for Authorized Reviewers
+export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale', onSuccess, onClose }) {
+  const navigate = useNavigate();
+  const { isDeveloper, isAdmin, can } = useAuth();
+
+  // ── Sales Type / Payment Mode (Cash vs Credit) ───────────────────────────
+  const [salesMode, setSalesMode] = useState(initialVoucherType || 'cash_sale');
+  const isCredit = salesMode === 'credit_sale';
+
+  // ── System Settings & Master Data ────────────────────────────────────────
+  const [systemSettings, setSystemSettings] = useState({ allowNegativeStock: false, taxRate: 15 });
+  const [customers, setCustomers] = useState([]);
+  const [materials, setMaterials] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [loadingMaster, setLoadingMaster] = useState(false);
+
+  // ── Voucher Header State ─────────────────────────────────────────────────
+  const [voucherNo, setVoucherNo] = useState('');
+  const [fetchingVoucherNo, setFetchingVoucherNo] = useState(false);
+  const [saleDate, setSaleDate] = useState(getLocalDateString(new Date()));
+  const [selectedCustomer, setSelectedCustomer] = useState(null);
+  const [remark, setRemark] = useState('');
+  const [purpose, setPurpose] = useState('Standard Sale');
+  const [selectedStore, setSelectedStore] = useState('Main Store');
+
+  // Cash vs Credit Payment Metadata
+  const [paymentMethod, setPaymentMethod] = useState('Cash');
+  const [creditTermsDays, setCreditTermsDays] = useState(30);
+  const [dueDate, setDueDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 30);
+    return getLocalDateString(d);
+  });
+  const [amountPaid, setAmountPaid] = useState(0);
+
+  // Tax & Withholding
+  const [taxRate, setTaxRate] = useState(15);
+  const [isVatInclusive, setIsVatInclusive] = useState(true);
+  const [withholdingEnabled, setWithholdingEnabled] = useState(false);
+  const [withholdingRate, setWithholdingRate] = useState(2);
+
+  // ── Direct Tab Line-Item Entry State (Draft Next Line OR Selected Row) ──
+  const [draftArticleId, setDraftArticleId] = useState('');
+  const [draftUom, setDraftUom] = useState('pcs');
+  const [draftDescription, setDraftDescription] = useState('');
+  const [draftCategory, setDraftCategory] = useState('');
+  const [draftLocation, setDraftLocation] = useState('Main Store');
+  const [draftQty, setDraftQty] = useState('1.0000');
+  const [draftValue, setDraftValue] = useState('');
+  const [draftDiscount, setDraftDiscount] = useState(0);
+  const [draftHasNote, setDraftHasNote] = useState(false);
+  const [draftLineNote, setDraftLineNote] = useState('');
+
+  // ── Grid Line Rows & Selection ───────────────────────────────────────────
+  const [gridRows, setGridRows] = useState([]);
+  const [selectedRowIdx, setSelectedRowIdx] = useState(-1); // -1 = adding new line
+
+  // ── Attachments ──────────────────────────────────────────────────────────
+  const [attachments, setAttachments] = useState([]);
+  const [attachModalOpen, setAttachModalOpen] = useState(false);
+
+  // ── Customer Lookup & New Customer Modals ────────────────────────────────
+  const [customerLookupOpen, setCustomerLookupOpen] = useState(false);
+  const [customerSearch, setCustomerSearch] = useState('');
+  const [newCustomerModalOpen, setNewCustomerModalOpen] = useState(false);
+  const [newCustomerForm, setNewCustomerForm] = useState({
+    name: '',
+    phone: '',
+    address: '',
+    email: '',
+    tinNumber: '',
+    creditLimit: 50000,
+    customerType: isCredit ? 'credit' : 'regular',
+    notes: '',
+  });
+  const [savingCustomer, setSavingCustomer] = useState(false);
+
+  // ── Submission, Preview & Recent Ledger State ────────────────────────────
+  const [autoPrintOnSave, setAutoPrintOnSave] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [successVoucher, setSuccessVoucher] = useState(null);
+  const [thermalBillOpen, setThermalBillOpen] = useState(false);
+  const [currentBillSale, setCurrentBillSale] = useState(null);
+  const [editingSale, setEditingSale] = useState(null);
+
+  const [recentSales, setRecentSales] = useState([]);
+  const [loadingRecent, setLoadingRecent] = useState(false);
+  const [showRecentTable, setShowRecentTable] = useState(true);
+  const [selectedSales, setSelectedSales] = useState(new Set());
+  const [workflowSuccessMsg, setWorkflowSuccessMsg] = useState('');
   const [approveOpen, setApproveOpen] = useState(false);
   const [approveTxn, setApproveTxn] = useState(null);
   const [approveAction, setApproveAction] = useState('approve');
   const [approveLoading, setApproveLoading] = useState(false);
   const [approveError, setApproveError] = useState(null);
-  const [workflowSuccessMsg, setWorkflowSuccessMsg] = useState('');
+
+  const [successExportDropdownOpen, setSuccessExportDropdownOpen] = useState(false);
+  const successExportDropdownRef = useRef(null);
+
+  // ── Master Loaders ───────────────────────────────────────────────────────
+  const loadSettings = useCallback(async () => {
+    try {
+      const res = await api.get('/settings');
+      if (res.data) {
+        const defaultTax = res.data.taxRate !== undefined ? Number(res.data.taxRate) : 15;
+        setSystemSettings({
+          allowNegativeStock: Boolean(res.data.allowNegativeStock),
+          taxRate: defaultTax,
+        });
+        setTaxRate(defaultTax);
+      }
+    } catch {}
+  }, []);
+
+  const loadCustomers = useCallback(async () => {
+    try {
+      const res = await api.get('/customers');
+      setCustomers(Array.isArray(res.data) ? res.data : []);
+    } catch {}
+  }, []);
+
+  const loadMaterials = useCallback(async () => {
+    setLoadingMaster(true);
+    try {
+      const [matRes, catRes] = await Promise.all([
+        api.get('/materials?isActive=true&limit=1000'),
+        api.get('/categories').catch(() => ({ data: [] })),
+      ]);
+      const data = Array.isArray(matRes.data?.data)
+        ? matRes.data.data
+        : Array.isArray(matRes.data?.materials)
+        ? matRes.data.materials
+        : Array.isArray(matRes.data)
+        ? matRes.data
+        : [];
+      setMaterials(data);
+      const cats = Array.isArray(catRes.data) ? catRes.data.map((c) => c.name || c) : [];
+      const fromMats = Array.from(new Set(data.map((m) => m.category).filter(Boolean)));
+      setCategories(Array.from(new Set([...cats, ...fromMats])));
+    } catch {
+      setMaterials([]);
+    } finally {
+      setLoadingMaster(false);
+    }
+  }, []);
+
+  const loadRecentSales = useCallback(async () => {
+    setLoadingRecent(true);
+    try {
+      const res = await api.get('/transactions', {
+        params: { voucherType: isCredit ? 'credit_sale' : 'cash_sale' },
+      });
+      const rawSales = Array.isArray(res.data) ? res.data : [];
+      const cleanSales = rawSales.filter(
+        (t) => !t.deletedAt && !t.isVoided && (t.status || '').toLowerCase() !== 'voided'
+      );
+      setRecentSales(cleanSales.slice(0, 12));
+    } catch {} finally {
+      setLoadingRecent(false);
+    }
+  }, [isCredit]);
+
+  const fetchNextVoucherNo = useCallback(async (mode) => {
+    setFetchingVoucherNo(true);
+    try {
+      const targetMode = mode || salesMode;
+      const res = await api.get('/transactions/next-voucher-no', {
+        params: { voucherType: targetMode },
+      });
+      if (res.data?.voucherNo) {
+        setVoucherNo(String(res.data.voucherNo).replace(/-+$/, ''));
+      }
+    } catch {} finally {
+      setFetchingVoucherNo(false);
+    }
+  }, [salesMode]);
+
+  useEffect(() => {
+    loadSettings();
+    loadCustomers();
+    loadMaterials();
+  }, [loadSettings, loadCustomers, loadMaterials]);
+
+  useEffect(() => {
+    loadRecentSales();
+    if (!editingSale) {
+      fetchNextVoucherNo(salesMode);
+    }
+  }, [salesMode, loadRecentSales, fetchNextVoucherNo, editingSale]);
+
+  useEffect(() => {
+    if (initialVoucherType && initialVoucherType !== salesMode) {
+      setSalesMode(initialVoucherType);
+    }
+  }, [initialVoucherType]);
+
+  // Close success export dropdown on outside click
+  useEffect(() => {
+    const handleOutside = (e) => {
+      if (successExportDropdownRef.current && !successExportDropdownRef.current.contains(e.target)) {
+        setSuccessExportDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
+  // Helper: resolve live stock for a specific warehouse/store location
+  const getLocationStock = useCallback((mat, storeName) => {
+    if (!mat) return 0;
+    const targetStore = String(storeName || '').trim().toLowerCase();
+    if (targetStore && mat.storeBalances) {
+      if (Array.isArray(mat.storeBalances)) {
+        const match = mat.storeBalances.find(
+          (sb) => String(sb.store || sb.location || sb.storeLocation || '').trim().toLowerCase() === targetStore
+        );
+        if (match && match.quantity !== undefined) return Number(match.quantity || 0);
+        if (match && match.balance !== undefined) return Number(match.balance || 0);
+      } else if (typeof mat.storeBalances === 'object') {
+        const entry = Object.entries(mat.storeBalances).find(
+          ([k]) => String(k).trim().toLowerCase() === targetStore
+        );
+        if (entry) return Number(entry[1] || 0);
+      }
+    }
+    return Number(mat.currentStock || 0);
+  }, []);
+
+  // Available Locations list derived from materials + defaults
+  const locationOptions = useMemo(() => {
+    const fromMats = materials.flatMap((m) => {
+      const locs = m.storeLocation ? [m.storeLocation] : [];
+      if (Array.isArray(m.storeBalances)) {
+        m.storeBalances.forEach((sb) => {
+          const s = sb.store || sb.location || sb.storeLocation;
+          if (s) locs.push(s);
+        });
+      } else if (m.storeBalances && typeof m.storeBalances === 'object') {
+        locs.push(...Object.keys(m.storeBalances));
+      }
+      return locs;
+    }).filter(Boolean);
+    return Array.from(new Set([...DEFAULT_LOCATIONS, ...fromMats]));
+  }, [materials]);
+
+  // ── Direct Article Selection Auto-Fill ───────────────────────────────────
+  const handleSelectArticle = (articleId) => {
+    setDraftArticleId(articleId);
+    const mat = materials.find((m) => String(m._id) === String(articleId));
+    if (!mat) {
+      setDraftUom('pcs');
+      setDraftDescription('');
+      setDraftCategory('');
+      setDraftValue('');
+      return;
+    }
+    const defaultPrice =
+      Number(mat.sellingPrice) ||
+      Number(mat.unitPrice) ||
+      (mat.unitCost ? Number((mat.unitCost * 1.25).toFixed(2)) : 0);
+
+    setDraftUom(mat.unit || 'pcs');
+    setDraftDescription(mat.description || mat.name || '');
+    setDraftCategory(mat.category || 'General');
+    setDraftLocation(mat.storeLocation || selectedStore || 'Main Store');
+    setDraftValue(defaultPrice > 0 ? defaultPrice.toFixed(2) : '');
+    if (!draftQty || Number(draftQty) <= 0) {
+      setDraftQty('1.0000');
+    }
+  };
+
+  // Selecting an existing grid row loads it into the editor
+  const handleSelectGridRow = (idx) => {
+    setSelectedRowIdx(idx);
+    const row = gridRows[idx];
+    if (!row) return;
+    setDraftArticleId(row.material || '');
+    setDraftUom(row.uom || 'pcs');
+    setDraftDescription(row.description || row.articleName || '');
+    setDraftCategory(row.category || '');
+    setDraftLocation(row.storeLocation || 'Main Store');
+    setDraftQty(Number(row.quantity || 1).toFixed(4));
+    setDraftValue(Number(row.sellingPrice || 0).toFixed(2));
+    setDraftDiscount(Number(row.discount || 0));
+    setDraftHasNote(Boolean(row.hasNote));
+    setDraftLineNote(row.lineNote || '');
+  };
+
+  const clearLineEditor = () => {
+    setSelectedRowIdx(-1);
+    setDraftArticleId('');
+    setDraftUom('pcs');
+    setDraftDescription('');
+    setDraftCategory('');
+    setDraftLocation(selectedStore || 'Main Store');
+    setDraftQty('1.0000');
+    setDraftValue('');
+    setDraftDiscount(0);
+    setDraftHasNote(false);
+    setDraftLineNote('');
+  };
+
+  // Compute tax & line total helper
+  const computeLineAmounts = (qtyVal, priceVal, discVal = 0, rateVal = taxRate, inclusive = isVatInclusive) => {
+    const qty = Math.max(0, Number(qtyVal) || 0);
+    const price = Math.max(0, Number(priceVal) || 0);
+    const disc = Math.max(0, Number(discVal) || 0);
+    const gross = Math.max(0, qty * price - disc);
+    const r = Math.max(0, Number(rateVal) || 0);
+
+    if (r <= 0) {
+      return { totalAmount: Number(gross.toFixed(2)), taxAmount: 0, netAmount: Number(gross.toFixed(2)) };
+    }
+    if (inclusive) {
+      const net = gross / (1 + r / 100);
+      const tax = gross - net;
+      return {
+        totalAmount: Number(gross.toFixed(2)),
+        taxAmount: Number(tax.toFixed(2)),
+        netAmount: Number(net.toFixed(2)),
+      };
+    }
+    const tax = gross * (r / 100);
+    return {
+      totalAmount: Number((gross + tax).toFixed(2)),
+      taxAmount: Number(tax.toFixed(2)),
+      netAmount: Number(gross.toFixed(2)),
+    };
+  };
+
+  // Recompute tax amounts when taxRate or Purpose changes
+  useEffect(() => {
+    setGridRows((prev) =>
+      prev.map((row) => {
+        const calc = computeLineAmounts(row.quantity, row.sellingPrice, row.discount, taxRate, isVatInclusive);
+        return {
+          ...row,
+          totalAmount: calc.totalAmount,
+          taxAmount: calc.taxAmount,
+          netAmount: calc.netAmount,
+        };
+      })
+    );
+  }, [taxRate, isVatInclusive]);
+
+  // Handle Purpose change (automatically adjusts tax convention for Export/Sample)
+  const handlePurposeChange = (nextPurpose) => {
+    setPurpose(nextPurpose);
+    const opt = PURPOSE_OPTIONS.find((p) => p.id === nextPurpose);
+    if (opt && opt.taxOverride !== null && opt.taxOverride !== undefined) {
+      setTaxRate(opt.taxOverride);
+    } else if (systemSettings.taxRate !== undefined) {
+      setTaxRate(systemSettings.taxRate);
+    }
+  };
+
+  // ── Add / Update Line Item into Grid ─────────────────────────────────────
+  const handleAddOrUpdateLine = () => {
+    setError('');
+    if (!draftArticleId) {
+      setError('Please select an Article under the Direct tab before clicking Add.');
+      return;
+    }
+    const mat = materials.find((m) => String(m._id) === String(draftArticleId));
+    if (!mat) {
+      setError('Selected article could not be resolved from inventory.');
+      return;
+    }
+    const qty = Number(draftQty);
+    if (!qty || qty <= 0) {
+      setError('Quantity must be greater than zero.');
+      return;
+    }
+    const price = Number(draftValue);
+    if (Number.isNaN(price) || price < 0) {
+      setError('Value / Unit Price must be 0 or greater.');
+      return;
+    }
+
+    const available = getLocationStock(mat, draftLocation);
+    if (qty > available && !systemSettings.allowNegativeStock) {
+      setError(
+        `Insufficient Stock for "${mat.name}" in "${draftLocation}": Available ${available} ${mat.unit || ''}, Requested ${qty}.`
+      );
+      return;
+    }
+
+    const calc = computeLineAmounts(qty, price, draftDiscount, taxRate, isVatInclusive);
+
+    const newRow = {
+      material: mat._id,
+      articleCode: mat.code || `ART-${String(mat._id).slice(-5).toUpperCase()}`,
+      articleName: mat.name,
+      description: draftDescription.trim() || mat.name,
+      uom: draftUom || mat.unit || 'pcs',
+      category: draftCategory || mat.category || 'General',
+      storeLocation: draftLocation || selectedStore || 'Main Store',
+      currentStock: available,
+      unitCost: Number(mat.unitCost || 0),
+      sellingPrice: price,
+      quantity: qty,
+      discount: Number(draftDiscount || 0),
+      hasNote: Boolean(draftHasNote && draftLineNote.trim()),
+      lineNote: draftHasNote ? draftLineNote.trim() : '',
+      totalAmount: calc.totalAmount,
+      taxAmount: calc.taxAmount,
+      netAmount: calc.netAmount,
+    };
+
+    if (selectedRowIdx >= 0 && selectedRowIdx < gridRows.length) {
+      setGridRows((prev) => prev.map((r, idx) => (idx === selectedRowIdx ? newRow : r)));
+    } else {
+      setGridRows((prev) => [...prev, newRow]);
+    }
+    clearLineEditor();
+  };
+
+  const handleRemoveSelectedLine = () => {
+    if (gridRows.length === 0) return;
+    const targetIdx = selectedRowIdx >= 0 ? selectedRowIdx : gridRows.length - 1;
+    setGridRows((prev) => prev.filter((_, idx) => idx !== targetIdx));
+    clearLineEditor();
+  };
+
+  // ── Totals & Withholding Summary Calculations ────────────────────────────
+  const { subTotalNet, totalTaxAmount, totalDiscountAmount, grossTotal, withholdingAmount, grandTotal } =
+    useMemo(() => {
+      let netSum = 0;
+      let taxSum = 0;
+      let grossSum = 0;
+      let discSum = 0;
+
+      for (const r of gridRows) {
+        netSum += Number(r.netAmount || 0);
+        taxSum += Number(r.taxAmount || 0);
+        grossSum += Number(r.totalAmount || 0);
+        discSum += Number(r.discount || 0);
+      }
+
+      const whRate = withholdingEnabled ? Math.max(0, Number(withholdingRate) || 0) : 0;
+      // Statutory withholding is computed on the pre-tax Sub Total (netSum)
+      const whAmt = withholdingEnabled ? Number(((netSum * whRate) / 100).toFixed(2)) : 0;
+      const finalGrand = Number(Math.max(0, grossSum - whAmt).toFixed(2));
+
+      return {
+        subTotalNet: Number(netSum.toFixed(2)),
+        totalTaxAmount: Number(taxSum.toFixed(2)),
+        totalDiscountAmount: Number(discSum.toFixed(2)),
+        grossTotal: Number(grossSum.toFixed(2)),
+        withholdingAmount: whAmt,
+        grandTotal: finalGrand,
+      };
+    }, [gridRows, withholdingEnabled, withholdingRate]);
+
+  useEffect(() => {
+    if (!isCredit) {
+      setAmountPaid(grandTotal);
+    }
+  }, [isCredit, grandTotal]);
+
+  const creditBalance = useMemo(() => {
+    if (!isCredit) return 0;
+    return Math.max(0, Number((grandTotal - (Number(amountPaid) || 0)).toFixed(2)));
+  }, [isCredit, grandTotal, amountPaid]);
+
+  // ── Initialize New (F4) ──────────────────────────────────────────────────
+  const handleNewVoucher = useCallback(() => {
+    setEditingSale(null);
+    setGridRows([]);
+    clearLineEditor();
+    setSelectedCustomer(null);
+    setRemark('');
+    setPurpose('Standard Sale');
+    setWithholdingEnabled(false);
+    setAmountPaid(0);
+    setAttachments([]);
+    setError('');
+    setSaleDate(getLocalDateString(new Date()));
+    if (systemSettings.taxRate !== undefined) {
+      setTaxRate(systemSettings.taxRate);
+    }
+    fetchNextVoucherNo(salesMode);
+  }, [fetchNextVoucherNo, salesMode, systemSettings.taxRate]);
+
+  // ── Refresh (F6) ─────────────────────────────────────────────────────────
+  const handleRefreshAll = useCallback(() => {
+    loadSettings();
+    loadCustomers();
+    loadMaterials();
+    loadRecentSales();
+    if (!editingSale) fetchNextVoucherNo(salesMode);
+  }, [loadSettings, loadCustomers, loadMaterials, loadRecentSales, fetchNextVoucherNo, salesMode, editingSale]);
+
+  // ── Build Draft Sale for Preview (F3) & Thermal Print ────────────────────
+  const buildDraftSaleForPreview = useCallback(() => {
+    return {
+      _id: editingSale?._id || 'draft-sale',
+      voucherType: salesMode,
+      voucherNo: voucherNo || (isCredit ? 'CrSV-DRAFT' : 'CSV-DRAFT'),
+      date: saleDate,
+      customerName: selectedCustomer ? selectedCustomer.name : isCredit ? 'Credit Customer' : 'Walk-in Customer',
+      customerPhone: selectedCustomer?.phone || '',
+      customerAddress: selectedCustomer?.address || '',
+      tin: selectedCustomer?.tinNumber || '',
+      paymentType: isCredit ? 'credit' : 'cash',
+      paymentStatus: isCredit
+        ? Number(amountPaid) >= grandTotal
+          ? 'paid'
+          : Number(amountPaid) > 0
+          ? 'partial'
+          : 'unpaid'
+        : 'paid',
+      amountPaid: isCredit ? Number(amountPaid) || 0 : grandTotal,
+      dueDate: isCredit ? dueDate : null,
+      remark,
+      purpose,
+      notes: remark,
+      taxRate: Number(taxRate) || 0,
+      taxableAmount: subTotalNet,
+      vatAmount: totalTaxAmount,
+      taxAmount: totalTaxAmount,
+      withholdingEnabled,
+      withholdingAmount,
+      totalRevenue: grandTotal,
+      grandTotal,
+      storeLocation: selectedStore,
+      status: editingSale?.status || 'draft_preview',
+      isPreviewDraft: !editingSale,
+      items:
+        gridRows.length > 0
+          ? gridRows.map((r) => ({
+              material: r.material,
+              code: r.articleCode,
+              description: r.description || r.articleName,
+              quantity: r.quantity,
+              sellingPrice: r.sellingPrice,
+              totalRevenue: r.totalAmount,
+              taxAmount: r.taxAmount,
+              uom: r.uom,
+              lineNote: r.lineNote,
+            }))
+          : [{ description: 'No line items yet', quantity: 1, sellingPrice: 0, totalRevenue: 0 }],
+    };
+  }, [
+    editingSale,
+    salesMode,
+    voucherNo,
+    isCredit,
+    saleDate,
+    selectedCustomer,
+    amountPaid,
+    grandTotal,
+    dueDate,
+    remark,
+    purpose,
+    taxRate,
+    subTotalNet,
+    totalTaxAmount,
+    withholdingEnabled,
+    withholdingAmount,
+    selectedStore,
+    gridRows,
+  ]);
+
+  const handleShowPreview = useCallback(() => {
+    if (gridRows.length === 0) {
+      setError('Add at least one line item to the grid before opening Show Preview (F3).');
+      return;
+    }
+    setError('');
+    setCurrentBillSale(buildDraftSaleForPreview());
+    setThermalBillOpen(true);
+  }, [gridRows.length, buildDraftSaleForPreview]);
+
+  // ── Save / Submit Voucher (F5) ───────────────────────────────────────────
+  const handleSaveVoucher = useCallback(
+    async (e) => {
+      if (e?.preventDefault) e.preventDefault();
+      setError('');
+
+      // 1. Cash vs Credit customer rule validation
+      if (isCredit && (!selectedCustomer || selectedCustomer.customerType === 'walk_in')) {
+        setError('Credit Sales (CrSV) require selecting a registered credit-enabled customer.');
+        return;
+      }
+
+      if (gridRows.length === 0) {
+        setError('Please add at least one valid line item using the Direct tab and Add button.');
+        return;
+      }
+
+      // 2. Stock validation (live location balance when available)
+      for (const r of gridRows) {
+        const liveMat = materials.find((m) => String(m._id) === String(r.material));
+        const available = liveMat ? getLocationStock(liveMat, r.storeLocation) : Number(r.currentStock || 0);
+        if (r.quantity > available && !systemSettings.allowNegativeStock) {
+          setError(
+            `Insufficient stock for "${r.articleName}" (${r.articleCode}) in "${r.storeLocation || selectedStore}": Available ${available} ${r.uom}, requested ${r.quantity}.`
+          );
+          return;
+        }
+      }
+
+      // 3. Credit Terms, Due Date, Overdue Balance & Credit Limit check for Credit Sales
+      if (isCredit) {
+        if (dueDate && saleDate && dueDate < saleDate) {
+          setError('Credit Due Date cannot be earlier than the Issue Date.');
+          return;
+        }
+        if (selectedCustomer && Number(selectedCustomer.overdueBalance) > 0) {
+          const proceedOverdue = window.confirm(
+            `Overdue Balance Warning: Customer "${selectedCustomer.name}" has ${
+              selectedCustomer.overdueCount || 1
+            } overdue invoice(s) totaling ${formatETB(selectedCustomer.overdueBalance)}. Proceed with Credit Sales?`
+          );
+          if (!proceedOverdue) return;
+        }
+        if (selectedCustomer && Number(selectedCustomer.creditLimit) > 0) {
+          const projected = Number(selectedCustomer.currentBalance || 0) + creditBalance;
+          if (projected > Number(selectedCustomer.creditLimit)) {
+            const proceed = window.confirm(
+              `Credit Limit Warning: Customer "${selectedCustomer.name}" has limit ${formatETB(
+                selectedCustomer.creditLimit
+              )}. Current AR: ${formatETB(selectedCustomer.currentBalance || 0)}. This voucher brings exposure to ${formatETB(projected)}. Proceed?`
+            );
+            if (!proceed) return;
+          }
+        }
+      }
+
+      setSubmitting(true);
+      const payload = {
+        voucherType: salesMode,
+        voucherNo: voucherNo.trim() || undefined,
+        date: saleDate,
+        customerName: selectedCustomer ? selectedCustomer.name : 'Walk-in / Cash Customer',
+        customerPhone: selectedCustomer?.phone || '',
+        customerAddress: selectedCustomer?.address || '',
+        tin: selectedCustomer?.tinNumber || '',
+        paymentType: isCredit ? 'credit' : 'cash',
+        paymentStatus: isCredit
+          ? Number(amountPaid) >= grandTotal
+            ? 'paid'
+            : Number(amountPaid) > 0
+            ? 'partial'
+            : 'unpaid'
+          : 'paid',
+        amountPaid: isCredit ? Number(amountPaid) || 0 : grandTotal,
+        creditTerms: isCredit ? `Net ${creditTermsDays} Days` : '',
+        dueDate: isCredit ? dueDate : null,
+        remark: remark.trim(),
+        notes: remark.trim(),
+        purpose,
+        reference: isCredit ? `Net ${creditTermsDays} Days` : paymentMethod,
+        taxRate: Number(taxRate) || 0,
+        taxableAmount: subTotalNet,
+        subTotal: subTotalNet,
+        vatAmount: totalTaxAmount,
+        taxAmount: totalTaxAmount,
+        isVatInclusive,
+        withholdingEnabled,
+        withholdingRate: withholdingEnabled ? Number(withholdingRate) || 0 : 0,
+        withholdingAmount,
+        totalRevenue: grandTotal,
+        grandTotal,
+        store: selectedStore,
+        storeLocation: selectedStore,
+        attachments,
+        items: gridRows.map((r) => ({
+          material: r.material,
+          articleCode: r.articleCode,
+          articleName: r.articleName,
+          description: r.description,
+          uom: r.uom,
+          category: r.category,
+          storeLocation: r.storeLocation,
+          quantity: Number(r.quantity),
+          sellingPrice: Number(r.sellingPrice),
+          unitCost: Number(r.unitCost || 0),
+          discount: Number(r.discount || 0),
+          taxRate: Number(taxRate) || 0,
+          taxAmount: Number(r.taxAmount || 0),
+          subTotal: Number(r.netAmount || 0),
+          totalRevenue: Number(r.totalAmount || 0),
+          hasNote: Boolean(r.hasNote),
+          lineNote: r.lineNote || '',
+        })),
+      };
+
+      try {
+        let savedSale = null;
+        if (editingSale) {
+          const res = await api.put(`/transactions/${editingSale._id}`, payload);
+          savedSale = res.data;
+          setEditingSale(null);
+          setWorkflowSuccessMsg(`Voucher ${savedSale.voucherNo || ''} updated successfully.`);
+          setTimeout(() => setWorkflowSuccessMsg(''), 5000);
+        } else {
+          const res = await api.post('/transactions', payload);
+          savedSale = res.data;
+        }
+
+        setSuccessVoucher(savedSale);
+        setCurrentBillSale(savedSale);
+        if (autoPrintOnSave) {
+          setThermalBillOpen(true);
+        }
+        handleNewVoucher();
+        loadMaterials();
+        loadRecentSales();
+        onSuccess?.(savedSale);
+      } catch (err) {
+        setError(err.response?.data?.message || 'Failed to save sales voucher.');
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [
+      isCredit,
+      selectedCustomer,
+      gridRows,
+      materials,
+      getLocationStock,
+      autoPrintOnSave,
+      systemSettings.allowNegativeStock,
+      creditBalance,
+      salesMode,
+      voucherNo,
+      saleDate,
+      amountPaid,
+      grandTotal,
+      creditTermsDays,
+      dueDate,
+      remark,
+      purpose,
+      paymentMethod,
+      taxRate,
+      subTotalNet,
+      totalTaxAmount,
+      isVatInclusive,
+      withholdingEnabled,
+      withholdingRate,
+      withholdingAmount,
+      selectedStore,
+      attachments,
+      editingSale,
+      handleNewVoucher,
+      loadMaterials,
+      loadRecentSales,
+      onSuccess,
+    ]
+  );
+
+  // ── Keyboard Shortcuts (F4 New, F5 Save, F3 Preview, F6 Refresh) ─────────
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'F4') {
+        e.preventDefault();
+        handleNewVoucher();
+      } else if (e.key === 'F5') {
+        e.preventDefault();
+        handleSaveVoucher();
+      } else if (e.key === 'F3') {
+        e.preventDefault();
+        handleShowPreview();
+      } else if (e.key === 'F6') {
+        e.preventDefault();
+        handleRefreshAll();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleNewVoucher, handleSaveVoucher, handleShowPreview, handleRefreshAll]);
+
+  // ── Edit / Approval / Customer Creation Helpers ──────────────────────────
+  const handleStartEditSale = (sale) => {
+    setEditingSale(sale);
+    const mode = sale.voucherType === 'credit_sale' || sale.voucherType === 'credit_sales' ? 'credit_sale' : 'cash_sale';
+    setSalesMode(mode);
+    setVoucherNo(sale.voucherNo || '');
+    setRemark(sale.remark || sale.notes || '');
+    setPurpose(sale.purpose || 'Standard Sale');
+    setSelectedStore(sale.storeLocation || 'Main Store');
+    setWithholdingEnabled(Boolean(sale.withholdingEnabled));
+    if (sale.withholdingRate !== undefined) setWithholdingRate(sale.withholdingRate);
+    if (sale.taxRate !== undefined) setTaxRate(sale.taxRate);
+    if (sale.amountPaid !== undefined) setAmountPaid(sale.amountPaid);
+    if (Array.isArray(sale.attachments)) setAttachments(sale.attachments);
+
+    if (sale.customerName) {
+      const matchedCust = customers.find((c) => c.name === sale.customerName);
+      setSelectedCustomer(
+        matchedCust || {
+          name: sale.customerName,
+          phone: sale.customerPhone || '',
+          address: sale.customerAddress || '',
+          tinNumber: sale.tin || '',
+        }
+      );
+    }
+
+    if (Array.isArray(sale.items)) {
+      const mapped = sale.items.map((it) => {
+        const matId = typeof it.material === 'object' ? it.material?._id : it.material;
+        const liveMat = materials.find((m) => String(m._id) === String(matId));
+        const qty = Number(it.quantity || 1);
+        const price = Number(it.sellingPrice ?? it.unitCost ?? 0);
+        const calc = computeLineAmounts(qty, price, it.discount || 0, sale.taxRate ?? taxRate, sale.isVatInclusive ?? isVatInclusive);
+        return {
+          material: matId || '',
+          articleCode: it.articleCode || liveMat?.code || '',
+          articleName: it.articleName || liveMat?.name || it.description || 'Item',
+          description: it.description || liveMat?.name || 'Item',
+          uom: it.uom || liveMat?.unit || 'pcs',
+          category: it.category || liveMat?.category || 'General',
+          storeLocation: it.storeLocation || sale.storeLocation || 'Main Store',
+          currentStock: liveMat ? getLocationStock(liveMat, it.storeLocation || sale.storeLocation) : 0,
+          unitCost: Number(it.unitCost || liveMat?.unitCost || 0),
+          sellingPrice: price,
+          quantity: qty,
+          discount: Number(it.discount || 0),
+          hasNote: Boolean(it.hasNote && it.lineNote),
+          lineNote: it.lineNote || '',
+          totalAmount: Number(it.totalRevenue || calc.totalAmount),
+          taxAmount: Number(it.taxAmount || calc.taxAmount),
+          netAmount: Number(it.subTotal || calc.netAmount),
+        };
+      });
+      setGridRows(mapped);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleCreateNewCustomer = async (e) => {
+    e.preventDefault();
+    if (!newCustomerForm.name.trim()) return;
+    setSavingCustomer(true);
+    try {
+      const res = await api.post('/customers', {
+        ...newCustomerForm,
+        customerType: isCredit ? 'credit' : newCustomerForm.customerType,
+      });
+      const created = res.data;
+      setCustomers((prev) => [created, ...prev]);
+      setSelectedCustomer(created);
+      setNewCustomerModalOpen(false);
+      setCustomerLookupOpen(false);
+      setNewCustomerForm({
+        name: '',
+        phone: '',
+        address: '',
+        email: '',
+        tinNumber: '',
+        creditLimit: 50000,
+        customerType: isCredit ? 'credit' : 'regular',
+        notes: '',
+      });
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to save customer.');
+    } finally {
+      setSavingCustomer(false);
+    }
+  };
 
   const openApproveModal = (sale, action) => {
     setApproveTxn(sale);
@@ -112,7 +969,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
       });
       setApproveOpen(false);
       setWorkflowSuccessMsg(
-        `Voucher ${res.data?.transaction?.voucherNo || approveTxn.voucherNo} successfully advanced to "${res.data?.transaction?.status || approveAction}"!`
+        `Voucher ${res.data?.transaction?.voucherNo || approveTxn.voucherNo} moved to "${res.data?.transaction?.status || approveAction}".`
       );
       setTimeout(() => setWorkflowSuccessMsg(''), 5000);
       loadRecentSales();
@@ -122,176 +979,6 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
     } finally {
       setApproveLoading(false);
     }
-  };
-
-  // Active sales mode: 'cash_sale' or 'credit_sale'
-  const [salesMode, setSalesMode] = useState(initialVoucherType);
-  const isCredit = salesMode === 'credit_sale';
-
-  // System settings (e.g. allowNegativeStock)
-  const [systemSettings, setSystemSettings] = useState({ allowNegativeStock: false });
-
-  // ── Invoice Information ──────────────────────────────────────────────────
-  const [selectedStore, setSelectedStore] = useState('main');
-  const [voucherNo, setVoucherNo] = useState('');
-  const [saleDate, setSaleDate] = useState(getLocalDateString(new Date()));
-  const [creditTermsDays, setCreditTermsDays] = useState(30);
-  const [dueDate, setDueDate] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 30);
-    return getLocalDateString(d);
-  });
-  const [reference, setReference] = useState('');
-  const [notes, setNotes] = useState('');
-
-  // ── Customer & Store Selection ───────────────────────────────────────────
-  const [customers, setCustomers] = useState([]);
-  const [selectedCustomer, setSelectedCustomer] = useState(null);
-  const [customerSearch, setCustomerSearch] = useState('');
-  const [customerDropdownOpen, setCustomerDropdownOpen] = useState(false);
-  const customerDropdownRef = useRef(null);
-
-  // New Customer Modal State
-  const [newCustomerModalOpen, setNewCustomerModalOpen] = useState(false);
-  const [newCustomerForm, setNewCustomerForm] = useState({
-    name: '',
-    phone: '',
-    address: '',
-    email: '',
-    tinNumber: '',
-    creditLimit: 50000,
-    customerType: isCredit ? 'credit' : 'regular',
-    notes: '',
-  });
-  const [savingCustomer, setSavingCustomer] = useState(false);
-
-  // ── Inventory / Products ─────────────────────────────────────────────────
-  const [materials, setMaterials] = useState([]);
-  const [loadingMaterials, setLoadingMaterials] = useState(true);
-
-  // Quick Barcode / SKU search bar input
-  const [barcodeInput, setBarcodeInput] = useState('');
-  const [barcodeFeedback, setBarcodeFeedback] = useState('');
-
-  // ── Line Items ───────────────────────────────────────────────────────────
-  const [items, setItems] = useState([
-    {
-      material: '',
-      description: '',
-      category: '',
-      uom: '',
-      currentStock: 0,
-      quantity: 1,
-      sellingPrice: 0,
-      discount: 0, // line discount percentage or fixed
-      discountType: 'percent', // 'percent' | 'fixed'
-      total: 0,
-    },
-  ]);
-
-  // ── Payment Mode & Details ───────────────────────────────────────────────
-  const [paymentMethod, setPaymentMethod] = useState('Cash');
-  const [cashReceived, setCashReceived] = useState(''); // for cash sales change calculation
-  const [amountPaid, setAmountPaid] = useState(0); // for credit advance or cash total
-
-  // ── Tax / VAT Settings ───────────────────────────────────────────────────
-  const [taxRate, setTaxRate] = useState(15);
-  const [isVatInclusive, setIsVatInclusive] = useState(true);
-
-  // ── Status, Draft, and Modals ────────────────────────────────────────────
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
-  const [successVoucher, setSuccessVoucher] = useState(null);
-  const [savedDraftTime, setSavedDraftTime] = useState(null);
-  const [hasDraftNotice, setHasDraftNotice] = useState(false);
-
-  // Fiscal Bill Modal
-  const [thermalBillOpen, setThermalBillOpen] = useState(false);
-  const [currentBillSale, setCurrentBillSale] = useState(null);
-
-  // Direct Export States during sales
-  const [salesExportDropdownOpen, setSalesExportDropdownOpen] = useState(false);
-  const [salesExportToast, setSalesExportToast] = useState('');
-  const salesExportDropdownRef = useRef(null);
-
-  // Success modal export dropdown
-  const [successExportDropdownOpen, setSuccessExportDropdownOpen] = useState(false);
-  const successExportDropdownRef = useRef(null);
-
-  // Recent Sales Table & Bulk Selection
-  const [recentSales, setRecentSales] = useState([]);
-  const [loadingRecent, setLoadingRecent] = useState(false);
-  const [showRecentTable, setShowRecentTable] = useState(true);
-  const [selectedSales, setSelectedSales] = useState(new Set());
-  const [editingSale, setEditingSale] = useState(null);
-  const [fetchingVoucherNo, setFetchingVoucherNo] = useState(false);
-
-  // Handle start editing an existing sale voucher (Unrestricted for Developer & Admin)
-  const handleStartEditSale = (sale) => {
-    setEditingSale(sale);
-    const mode = sale.voucherType === 'credit_sale' ? 'credit_sale' : 'cash_sale';
-    setSalesMode(mode);
-    setVoucherNo(sale.voucherNo || '');
-    setReference(sale.reference || '');
-    setNotes(sale.notes || '');
-    setSelectedStore(sale.storeLocation || sale.store || 'Main Store');
-    if (sale.taxRate !== undefined) setTaxRate(sale.taxRate);
-    if (sale.isVatInclusive !== undefined) setIsVatInclusive(sale.isVatInclusive);
-    if (sale.amountPaid !== undefined) {
-      setAmountPaid(sale.amountPaid);
-      setCashReceived(sale.amountPaid ? String(sale.amountPaid) : '');
-    }
-    if (sale.customer) {
-      setSelectedCustomer(typeof sale.customer === 'object' ? sale.customer : { _id: sale.customer, name: sale.customerName });
-    } else if (sale.customerName) {
-      setSelectedCustomer({ name: sale.customerName });
-    }
-    if (Array.isArray(sale.items) && sale.items.length > 0) {
-      const mappedItems = sale.items.map((it) => {
-        const mat = it.material || {};
-        const matId = typeof mat === 'object' ? mat._id : mat;
-        const liveMat = materials.find((m) => String(m._id) === String(matId));
-        return {
-          material: matId || '',
-          code: liveMat?.code || mat.code || it.code || '',
-          description: liveMat?.name || mat.name || it.description || 'Item',
-          category: liveMat?.category || mat.category || '',
-          uom: liveMat?.unit || mat.unit || it.uom || 'Pcs',
-          currentStock: liveMat?.currentStock ?? 0,
-          quantity: Number(it.quantity) || 1,
-          sellingPrice: Number(it.sellingPrice ?? it.unitCost ?? 0),
-          discount: Number(it.discount) || 0,
-          discountType: it.discountType || 'percent',
-          total: Number(it.totalCost ?? (Number(it.quantity) * Number(it.sellingPrice || 0))),
-        };
-      });
-      setItems(mappedItems);
-    }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleCancelEditSale = () => {
-    setEditingSale(null);
-    fetchNextVoucherNo(salesMode);
-    setReference('');
-    setNotes('');
-    setCashReceived('');
-    setSelectedCustomer(null);
-    setItems([
-      {
-        material: '',
-        code: '',
-        description: '',
-        category: '',
-        uom: '',
-        currentStock: 0,
-        quantity: 1,
-        sellingPrice: 0,
-        discount: 0,
-        discountType: 'percent',
-        total: 0,
-      },
-    ]);
   };
 
   const handleBulkDeleteSales = async () => {
@@ -309,1852 +996,876 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
     }
   };
 
-  // ── Load System Settings, Customers, Materials, and Recent Sales ─────────
-  const loadSettings = async () => {
-    try {
-      const res = await api.get('/settings');
-      if (res.data) {
-        setSystemSettings({
-          allowNegativeStock: Boolean(res.data.allowNegativeStock),
-          taxRate: res.data.taxRate !== undefined ? res.data.taxRate : 15,
-        });
-        if (res.data.taxRate !== undefined) setTaxRate(res.data.taxRate);
-      }
-    } catch (e) {
-      console.warn('Could not load settings:', e);
-    }
-  };
-
-  const loadCustomers = async () => {
-    try {
-      const res = await api.get('/customers');
-      setCustomers(Array.isArray(res.data) ? res.data : []);
-    } catch (err) {
-      console.warn('Failed to load customers:', err);
-    }
-  };
-
-  const loadMaterials = async () => {
-    setLoadingMaterials(true);
-    try {
-      const res = await api.get('/materials?isActive=true&limit=1000');
-      const data = Array.isArray(res.data?.data)
-        ? res.data.data
-        : Array.isArray(res.data?.materials)
-        ? res.data.materials
-        : Array.isArray(res.data)
-        ? res.data
-        : [];
-      setMaterials(data);
-    } catch (err) {
-      console.warn('Failed to load materials:', err);
-      setMaterials([]);
-    } finally {
-      setLoadingMaterials(false);
-    }
-  };
-
-  const loadRecentSales = async () => {
-    setLoadingRecent(true);
-    try {
-      const res = await api.get('/transactions', {
-        params: { voucherType: isCredit ? 'credit_sale' : 'cash_sale' },
-      });
-      const rawSales = Array.isArray(res.data) ? res.data : [];
-      const cleanSales = rawSales.filter(t => !t.deletedAt && !t.isVoided && (t.status || '').toLowerCase() !== 'voided');
-      setRecentSales(cleanSales.slice(0, 10));
-    } catch (err) {
-      console.warn('Failed to load recent sales:', err);
-    } finally {
-      setLoadingRecent(false);
-    }
-  };
-
-  // Fetch Next Auto-Generated Voucher Code from API
-  const fetchNextVoucherNo = async (mode) => {
-    setFetchingVoucherNo(true);
-    try {
-      const targetMode = mode || salesMode;
-      const res = await api.get('/transactions/next-voucher-no', {
-        params: { voucherType: targetMode },
-      });
-      if (res.data?.voucherNo) {
-        setVoucherNo(String(res.data.voucherNo).replace(/-+$/, ''));
-      }
-    } catch (err) {
-      console.warn('Failed to fetch next voucher number:', err);
-    } finally {
-      setFetchingVoucherNo(false);
-    }
-  };
-
-  useEffect(() => {
-    loadSettings();
-    loadCustomers();
-    loadMaterials();
-    loadRecentSales();
-    checkSavedDraft();
-    fetchNextVoucherNo(salesMode);
-  }, [salesMode]);
-
-  // Sync mode if parent changes voucherType prop
-  useEffect(() => {
-    if (initialVoucherType && initialVoucherType !== salesMode) {
-      setSalesMode(initialVoucherType);
-    }
-  }, [initialVoucherType]);
-
-  // Update due date when creditTermsDays changes
-  const handleCreditTermsChange = (days) => {
-    setCreditTermsDays(days);
-    const d = new Date(saleDate || new Date());
-    d.setDate(d.getDate() + Number(days));
-    setDueDate(getLocalDateString(d));
-  };
-
-  // Close dropdowns on outside click
-  useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (customerDropdownRef.current && !customerDropdownRef.current.contains(e.target)) {
-        setCustomerDropdownOpen(false);
-      }
-      if (salesExportDropdownRef.current && !salesExportDropdownRef.current.contains(e.target)) {
-        setSalesExportDropdownOpen(false);
-      }
-      if (successExportDropdownRef.current && !successExportDropdownRef.current.contains(e.target)) {
-        setSuccessExportDropdownOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  // ── Draft System (localStorage) ──────────────────────────────────────────
-  const draftKey = `sharp_plus_erp_sales_draft_${salesMode}`;
-
-  const checkSavedDraft = () => {
-    try {
-      const raw = localStorage.getItem(draftKey);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed.items && parsed.items.length > 0 && parsed.savedAt) {
-          setSavedDraftTime(parsed.savedAt);
-          setHasDraftNotice(true);
-        }
-      }
-    } catch {
-      // ignore
-    }
-  };
-
-  const handleSaveDraft = () => {
-    try {
-      const draft = {
-        savedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        items,
-        selectedCustomer,
-        paymentMethod,
-        saleDate,
-        dueDate,
-        reference,
-        notes,
-        selectedStore,
-      };
-      localStorage.setItem(draftKey, JSON.stringify(draft));
-      setSavedDraftTime(draft.savedAt);
-      setHasDraftNotice(false);
-      setError('');
-      alert(`Sales order draft saved at ${draft.savedAt}. You can safely reload or resume later.`);
-    } catch (err) {
-      console.error('Failed to save draft:', err);
-    }
-  };
-
-  const handleRestoreDraft = () => {
-    try {
-      const raw = localStorage.getItem(draftKey);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed.items)) setItems(parsed.items);
-        if (parsed.selectedCustomer) setSelectedCustomer(parsed.selectedCustomer);
-        if (parsed.paymentMethod) setPaymentMethod(parsed.paymentMethod);
-        if (parsed.saleDate) setSaleDate(parsed.saleDate);
-        if (parsed.dueDate) setDueDate(parsed.dueDate);
-        if (parsed.reference) setReference(parsed.reference);
-        if (parsed.notes) setNotes(parsed.notes);
-        if (parsed.selectedStore) setSelectedStore(parsed.selectedStore);
-        setHasDraftNotice(false);
-      }
-    } catch (e) {
-      console.error('Failed to restore draft:', e);
-    }
-  };
-
-  const handleDiscardDraft = () => {
-    localStorage.removeItem(draftKey);
-    setHasDraftNotice(false);
-    setSavedDraftTime(null);
-  };
-
-  // ── Customer Handlers ────────────────────────────────────────────────────
   const filteredCustomers = useMemo(() => {
-    if (!customerSearch.trim()) return customers;
-    const q = customerSearch.toLowerCase();
-    return customers.filter(
-      (c) =>
-        c.name.toLowerCase().includes(q) ||
-        (c.phone && c.phone.includes(q)) ||
-        (c.tinNumber && c.tinNumber.includes(q)) ||
-        (c.address && c.address.toLowerCase().includes(q))
-    );
-  }, [customers, customerSearch]);
-
-  const handleSelectCustomer = (customer) => {
-    setSelectedCustomer(customer);
-    setCustomerDropdownOpen(false);
-    setCustomerSearch('');
-  };
-
-  const handleSelectWalkIn = () => {
-    setSelectedCustomer({
-      name: 'Walk-in Customer',
-      phone: '',
-      address: '',
-      tinNumber: '',
-      customerType: 'walk_in',
-      source: 'default',
+    const q = customerSearch.trim().toLowerCase();
+    return customers.filter((c) => {
+      if (isCredit && c.customerType === 'walk_in') return false;
+      if (!q) return true;
+      return (
+        c.name?.toLowerCase().includes(q) ||
+        c.phone?.includes(q) ||
+        c.tinNumber?.includes(q) ||
+        c.address?.toLowerCase().includes(q)
+      );
     });
-    setCustomerDropdownOpen(false);
-    setCustomerSearch('');
-  };
+  }, [customers, customerSearch, isCredit]);
 
-  const handleCreateNewCustomer = async (e) => {
-    e.preventDefault();
-    if (!newCustomerForm.name.trim()) return;
-    setSavingCustomer(true);
-    try {
-      const res = await api.post('/customers', newCustomerForm);
-      const created = res.data;
-      setCustomers((prev) => [created, ...prev]);
-      setSelectedCustomer(created);
-      setNewCustomerModalOpen(false);
-      setNewCustomerForm({
-        name: '',
-        phone: '',
-        address: '',
-        email: '',
-        tinNumber: '',
-        creditLimit: 50000,
-        customerType: isCredit ? 'credit' : 'regular',
-        notes: '',
-      });
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to save customer');
-    } finally {
-      setSavingCustomer(false);
-    }
-  };
+  const selectedArticleObj = useMemo(
+    () => materials.find((m) => String(m._id) === String(draftArticleId)),
+    [materials, draftArticleId]
+  );
 
-  // ── Item Selection & Auto-Fill ───────────────────────────────────────────
-  const populateItem = (mat, currentQty = 1) => {
-    const defaultPrice = Number(mat.sellingPrice) || Number(mat.unitPrice) || (mat.unitCost ? Number((mat.unitCost * 1.25).toFixed(2)) : 0);
-    return {
-      material: mat._id,
-      code: mat.code || '',
-      description: mat.code ? `${mat.code} - ${mat.name}` : mat.name,
-      category: mat.category || 'General',
-      uom: mat.unit || 'Pcs',
-      currentStock: mat.currentStock !== undefined ? mat.currentStock : 0,
-      quantity: currentQty,
-      sellingPrice: defaultPrice,
-      discount: 0,
-      discountType: 'percent',
-      total: Number((currentQty * defaultPrice).toFixed(2)),
-    };
-  };
-
-  const handleItemMaterialChange = (idx, materialId) => {
-    const mat = materials.find((m) => m._id === materialId);
-    setItems((prev) => {
-      const updated = [...prev];
-      if (!mat) {
-        updated[idx] = {
-          material: '',
-          code: '',
-          description: '',
-          category: '',
-          uom: '',
-          currentStock: 0,
-          quantity: 1,
-          sellingPrice: 0,
-          discount: 0,
-          discountType: 'percent',
-          total: 0,
-        };
-      } else {
-        const qty = Number(updated[idx].quantity) || 1;
-        updated[idx] = populateItem(mat, qty);
-      }
-      return updated;
-    });
-  };
-
-  const handleItemFieldChange = (idx, field, value) => {
-    setItems((prev) => {
-      const updated = [...prev];
-      const it = { ...updated[idx], [field]: value };
-
-      const qty = Number(field === 'quantity' ? value : it.quantity) || 0;
-      const price = Number(field === 'sellingPrice' ? value : it.sellingPrice) || 0;
-      const disc = Number(field === 'discount' ? value : it.discount) || 0;
-      const discType = field === 'discountType' ? value : it.discountType || 'percent';
-
-      let discountAmount = 0;
-      if (discType === 'percent') {
-        discountAmount = (qty * price * Math.min(100, Math.max(0, disc))) / 100;
-      } else {
-        discountAmount = Math.min(qty * price, Math.max(0, disc));
-      }
-
-      it.total = Number(Math.max(0, qty * price - discountAmount).toFixed(2));
-      updated[idx] = it;
-      return updated;
-    });
-  };
-
-  const addItemRow = () => {
-    setItems((prev) => [
-      ...prev,
-      {
-        material: '',
-        code: '',
-        description: '',
-        category: '',
-        uom: '',
-        currentStock: 0,
-        quantity: 1,
-        sellingPrice: 0,
-        discount: 0,
-        discountType: 'percent',
-        total: 0,
-      },
-    ]);
-  };
-
-  const removeItemRow = (idx) => {
-    if (items.length === 1) {
-      setItems([
-        {
-          material: '',
-          code: '',
-          description: '',
-          category: '',
-          uom: '',
-          currentStock: 0,
-          quantity: 1,
-          sellingPrice: 0,
-          discount: 0,
-          discountType: 'percent',
-          total: 0,
-        },
-      ]);
-      return;
-    }
-    setItems((prev) => prev.filter((_, i) => i !== idx));
-  };
-
-  const clearEmptyRows = () => {
-    const valid = items.filter((it) => it.material);
-    setItems(
-      valid.length > 0
-        ? valid
-        : [
-            {
-              material: '',
-              code: '',
-              description: '',
-              category: '',
-              uom: '',
-              currentStock: 0,
-              quantity: 1,
-              sellingPrice: 0,
-              discount: 0,
-              discountType: 'percent',
-              total: 0,
-            },
-          ]
-    );
-  };
-
-  // Quick Barcode / SKU Scanner Handler
-  const handleBarcodeSubmit = (e) => {
-    e.preventDefault();
-    const query = barcodeInput.trim().toLowerCase();
-    if (!query) return;
-
-    const matched = materials.find(
-      (m) =>
-        (m.code && m.code.toLowerCase() === query) ||
-        (m.name && m.name.toLowerCase() === query) ||
-        (m.barcode && m.barcode.toLowerCase() === query)
-    );
-
-    if (matched) {
-      // Check if already in items
-      const existingIdx = items.findIndex((it) => it.material === matched._id);
-      if (existingIdx !== -1) {
-        // Increment quantity
-        handleItemFieldChange(existingIdx, 'quantity', Number(items[existingIdx].quantity) + 1);
-        setBarcodeFeedback(`Incremented "${matched.name}" quantity.`);
-      } else {
-        // Check if first row is empty
-        if (items.length === 1 && !items[0].material) {
-          setItems([populateItem(matched, 1)]);
-        } else {
-          setItems((prev) => [...prev, populateItem(matched, 1)]);
-        }
-        setBarcodeFeedback(`Added "${matched.name}" to invoice.`);
-      }
-      setBarcodeInput('');
-      setTimeout(() => setBarcodeFeedback(''), 3000);
-    } else {
-      setBarcodeFeedback(`Item "${barcodeInput}" not found in inventory.`);
-      setTimeout(() => setBarcodeFeedback(''), 4000);
-    }
-  };
-
-  // ── Financial Calculations ───────────────────────────────────────────────
-  const grossSubtotal = useMemo(() => {
-    return items.reduce((sum, it) => {
-      const q = Number(it.quantity) || 0;
-      const p = Number(it.sellingPrice) || 0;
-      return sum + q * p;
-    }, 0);
-  }, [items]);
-
-  const totalDiscount = useMemo(() => {
-    return items.reduce((sum, it) => {
-      const q = Number(it.quantity) || 0;
-      const p = Number(it.sellingPrice) || 0;
-      const d = Number(it.discount) || 0;
-      if (it.discountType === 'percent') {
-        return sum + (q * p * Math.min(100, Math.max(0, d))) / 100;
-      }
-      return sum + Math.min(q * p, Math.max(0, d));
-    }, 0);
-  }, [items]);
-
-  const netSubtotal = useMemo(() => {
-    return items.reduce((sum, it) => sum + (Number(it.total) || 0), 0);
-  }, [items]);
-
-  const totalQuantity = useMemo(() => {
-    return items.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
-  }, [items]);
-
-  const { taxableAmount, vatAmount, totalRevenue } = useMemo(() => {
-    const rate = Number(taxRate) || 0;
-    if (rate <= 0) {
-      return {
-        taxableAmount: netSubtotal,
-        vatAmount: 0,
-        totalRevenue: netSubtotal,
-      };
-    }
-
-    if (isVatInclusive) {
-      const taxable = netSubtotal / (1 + rate / 100);
-      const vat = netSubtotal - taxable;
-      return {
-        taxableAmount: Number(taxable.toFixed(2)),
-        vatAmount: Number(vat.toFixed(2)),
-        totalRevenue: netSubtotal,
-      };
-    } else {
-      const taxable = netSubtotal;
-      const vat = taxable * (rate / 100);
-      return {
-        taxableAmount: taxable,
-        vatAmount: Number(vat.toFixed(2)),
-        totalRevenue: Number((taxable + vat).toFixed(2)),
-      };
-    }
-  }, [netSubtotal, taxRate, isVatInclusive]);
-
-  // Cash change due calculation
-  const changeDue = useMemo(() => {
-    if (isCredit) return 0;
-    const received = Number(cashReceived) || 0;
-    return Math.max(0, received - totalRevenue);
-  }, [isCredit, cashReceived, totalRevenue]);
-
-  // Outstanding credit balance calculation
-  const creditBalance = useMemo(() => {
-    if (!isCredit) return 0;
-    return Math.max(0, totalRevenue - (Number(amountPaid) || 0));
-  }, [isCredit, totalRevenue, amountPaid]);
-
-  // Automatically keep amountPaid synced for cash sales
-  useEffect(() => {
-    if (!isCredit) {
-      setAmountPaid(totalRevenue);
-    }
-  }, [isCredit, totalRevenue]);
-
-  // Quick cash buttons for cashier speed
-  const setExactCash = () => setCashReceived(totalRevenue.toFixed(2));
-  const addCash = (extra) =>
-    setCashReceived((Number(cashReceived || totalRevenue) + extra).toFixed(2));
-
-  // ── Validation & Posting ─────────────────────────────────────────────────
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError('');
-
-    if (isCredit && !selectedCustomer) {
-      setError('A registered or imported customer is mandatory for Credit Sales.');
-      return;
-    }
-
-    const validItems = items.filter((it) => it.material && Number(it.quantity) > 0);
-    if (!validItems.length) {
-      setError('Please add at least one line item with a quantity greater than zero.');
-      return;
-    }
-
-    // Validate available stock against system settings
-    for (const it of validItems) {
-      const needed = Number(it.quantity);
-      const available = Number(it.currentStock);
-      if (needed > available && !systemSettings.allowNegativeStock) {
-        setError(
-          `Stock Insufficient: "${it.description}" has only ${available} ${it.uom} available in store. Negative stock is restricted.`
-        );
-        return;
-      }
-    }
-
-    // Validate credit limits
-    if (isCredit && selectedCustomer && selectedCustomer.creditLimit > 0) {
-      const newTotalCredit = (selectedCustomer.currentBalance || 0) + creditBalance;
-      if (newTotalCredit > selectedCustomer.creditLimit) {
-        const proceed = window.confirm(
-          `Warning: Customer "${selectedCustomer.name}" has a credit limit of ${formatETB(
-            selectedCustomer.creditLimit
-          )}. This invoice will bring their balance to ${formatETB(
-            newTotalCredit
-          )}. Do you wish to authorize this credit sale?`
-        );
-        if (!proceed) return;
-      }
-    }
-
-    setSubmitting(true);
-    const payload = {
-      voucherType: salesMode,
-      voucherNo: voucherNo.trim() || undefined,
-      date: saleDate,
-      customerName: selectedCustomer ? selectedCustomer.name : 'Walk-in Customer',
-      customerPhone: selectedCustomer ? selectedCustomer.phone : '',
-      customerAddress: selectedCustomer ? selectedCustomer.address : '',
-      paymentType: isCredit ? 'credit' : 'cash',
-      paymentStatus: isCredit
-        ? Number(amountPaid) >= totalRevenue
-          ? 'paid'
-          : Number(amountPaid) > 0
-          ? 'partial'
-          : 'unpaid'
-        : 'paid',
-      amountPaid: isCredit ? Number(amountPaid) || 0 : totalRevenue,
-      dueDate: isCredit ? dueDate : null,
-      reference: reference.trim(),
-      notes: notes.trim(),
-      taxRate: Number(taxRate) || 0,
-      taxableAmount,
-      vatAmount,
-      taxAmount: vatAmount,
-      isVatInclusive,
-      totalRevenue,
-      store: selectedStore,
-      items: validItems.map((it) => ({
-        material: it.material,
-        quantity: Number(it.quantity),
-        sellingPrice: Number(it.sellingPrice),
-        unitCost: it.unitCost || 0,
-      })),
-    };
-
-    try {
-      let savedSale = null;
-      if (editingSale) {
-        const res = await api.put(`/transactions/${editingSale._id}`, payload);
-        savedSale = res.data;
-        setEditingSale(null);
-        setWorkflowSuccessMsg(`Sale Voucher ${savedSale.voucherNo || ''} updated successfully!`);
-        setTimeout(() => setWorkflowSuccessMsg(''), 5000);
-      } else {
-        const res = await api.post('/transactions', payload);
-        savedSale = res.data;
-      }
-      setSuccessVoucher(savedSale);
-      setCurrentBillSale(savedSale);
-
-      // Clear draft after successful posting
-      localStorage.removeItem(draftKey);
-      setSavedDraftTime(null);
-      setHasDraftNotice(false);
-
-      // Reset form
-      setItems([
-        {
-          material: '',
-          code: '',
-          description: '',
-          category: '',
-          uom: '',
-          currentStock: 0,
-          quantity: 1,
-          sellingPrice: 0,
-          discount: 0,
-          discountType: 'percent',
-          total: 0,
-        },
-      ]);
-      fetchNextVoucherNo(salesMode);
-      setReference('');
-      setNotes('');
-      setCashReceived('');
-      if (!isCredit) {
-        setSelectedCustomer(null);
-      }
-      loadMaterials(); // refresh live stock
-      loadRecentSales(); // refresh recent sales ledger
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to submit sales voucher.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  // Construct consolidated transaction object from current form state
-  const buildCurrentDraftSale = () => {
-    const validItems = items.filter((it) => it.material && Number(it.quantity) > 0);
-    return {
-      _id: editingSale?._id || 'draft-sale',
-      voucherType: salesMode,
-      voucherNo: voucherNo.trim() || (isCredit ? 'CRSALE-DRAFT' : 'CSALE-DRAFT'),
-      date: saleDate,
-      customerName: selectedCustomer ? selectedCustomer.name : (isCredit ? 'Credit Customer' : 'Walk-in Customer'),
-      customerPhone: selectedCustomer?.phone || '',
-      customerAddress: selectedCustomer?.address || '',
-      tin: selectedCustomer?.tinNumber || '',
-      paymentType: isCredit ? 'credit' : 'cash',
-      paymentStatus: isCredit
-        ? Number(amountPaid) >= totalRevenue
-          ? 'paid'
-          : Number(amountPaid) > 0
-          ? 'partial'
-          : 'unpaid'
-        : 'paid',
-      amountPaid: isCredit ? Number(amountPaid) || 0 : totalRevenue,
-      creditBalance: isCredit ? creditBalance : 0,
-      dueDate: isCredit ? dueDate : null,
-      reference: reference.trim(),
-      notes: notes.trim(),
-      taxRate: Number(taxRate) || 0,
-      taxableAmount,
-      vatAmount,
-      taxAmount: vatAmount,
-      isVatInclusive,
-      totalRevenue,
-      store: selectedStore,
-      status: editingSale?.status || 'draft_preview',
-      isPreviewDraft: !editingSale,
-      items: validItems.length > 0 ? validItems.map((it) => ({
-        material: it.material,
-        description: it.description || 'Sales Item',
-        code: it.code || '',
-        quantity: Number(it.quantity),
-        sellingPrice: Number(it.sellingPrice),
-        unitCost: it.unitCost || 0,
-        discount: Number(it.discount) || 0,
-        discountType: it.discountType || 'percent',
-        totalRevenue: Number(it.total),
-        uom: it.uom || 'Pcs',
-      })) : [{ description: 'Sales Item', quantity: 1, sellingPrice: totalRevenue, totalRevenue }],
-    };
-  };
-
-  // Direct Print during sales (Thermal POS or A4 Standard)
-  const handlePrintCurrentSale = (mode = '80mm') => {
-    const validItems = items.filter((it) => it.material && Number(it.quantity) > 0);
-    if (!validItems.length) {
-      setError('Please add at least one line item with a quantity greater than zero to print.');
-      return;
-    }
-    setError('');
-    const saleData = buildCurrentDraftSale();
-    if (mode === 'a4') {
-      openA4PrintWindow(saleData, { taxRate });
-    } else {
-      openThermalPrintWindow(saleData, { taxRate });
-    }
-  };
-
-  // Direct Export by file extension during sales
-  const handleExportCurrentSale = (formatId, ext) => {
-    const validItems = items.filter((it) => it.material && Number(it.quantity) > 0);
-    if (!validItems.length) {
-      setError('Please add at least one line item with a quantity greater than zero to export.');
-      return;
-    }
-    setError('');
-    const saleData = buildCurrentDraftSale();
-    setSalesExportDropdownOpen(false);
-    try {
-      exportBillByFormat(formatId, saleData, { taxRate });
-      setSalesExportToast(`Downloaded ${saleData.voucherNo}${ext}`);
-      setTimeout(() => setSalesExportToast(''), 4500);
-    } catch (err) {
-      console.error('Export failed:', err);
-      alert(`Could not export file as ${ext}`);
-    }
-  };
-
-  // Preview current sale order draft before submitting (avoids accidental or unwanted transactions)
-  const handlePreviewCurrentSale = () => {
-    const validItems = items.filter((it) => it.material && Number(it.quantity) > 0);
-    if (!validItems.length) {
-      setError('Please add at least one line item with a quantity greater than zero to preview the invoice.');
-      return;
-    }
-    setError('');
-    const previewSale = buildCurrentDraftSale();
-    setCurrentBillSale(previewSale);
-    setThermalBillOpen(true);
-  };
-
-  const handleResetForm = () => {
-    if (window.confirm('Are you sure you want to discard this order and reset the form?')) {
-      setItems([
-        {
-          material: '',
-          code: '',
-          description: '',
-          category: '',
-          uom: '',
-          currentStock: 0,
-          quantity: 1,
-          sellingPrice: 0,
-          discount: 0,
-          discountType: 'percent',
-          total: 0,
-        },
-      ]);
-      fetchNextVoucherNo(salesMode);
-      setReference('');
-      setNotes('');
-      setCashReceived('');
-      setSelectedCustomer(null);
-      setEditingSale(null);
-      setError('');
-      handleDiscardDraft();
-    }
-  };
-
+  // ═════════════════════════════════════════════════════════════════════════
+  // RENDER: 4-ZONE ERP SALES VOUCHER WORKSPACE
+  // ═════════════════════════════════════════════════════════════════════════
   return (
-    <div className="space-y-6 max-w-[1400px] mx-auto pb-12">
-      {/* ── Editing Sale Banner ── */}
-      {editingSale && (
-        <div className="p-4 rounded-2xl bg-amber-50 border-2 border-amber-300 text-amber-900 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-amber-100 rounded-xl text-amber-700">
-              <Pencil size={20} />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-black text-sm">Editing Voucher #{editingSale.voucherNo}</span>
-                <span className="text-[10px] font-bold uppercase tracking-wider bg-amber-200/80 text-amber-900 px-2 py-0.5 rounded-full">
-                  Status: {editingSale.status || 'pending'}
-                </span>
-              </div>
-              <p className="text-xs text-amber-700 mt-0.5">
-                Modify customer, line items, prices or payment terms and click &quot;Save Changes&quot; to apply updates.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={handleCancelEditSale}
-            className="self-start sm:self-center px-3.5 py-1.5 rounded-xl border border-amber-300 bg-white hover:bg-amber-100 text-amber-900 font-bold text-xs transition"
-          >
-            Cancel Edit
-          </button>
-        </div>
-      )}
-      {/* ── Top Header Banner with Mode Switcher & Quick Actions ── */}
-      <div className="rounded-2xl bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 p-5 sm:p-6 text-white shadow-xl border border-slate-800">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full bg-blue-500/20 border border-blue-400/30 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-blue-300">
-                <ShieldCheck size={12} className="text-blue-400" />
-                Sales &amp; Marketing MS
+    <div className="space-y-5 max-w-[1440px] mx-auto pb-12">
+      {/* Main ERP Voucher Container (Matching Reference Screen Hierarchy) */}
+      <div className="rounded-2xl border border-slate-300 bg-slate-100/90 shadow-md overflow-hidden">
+        {/* ══ ZONE 1: TOP ACTION TOOLBAR ══ */}
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-b from-slate-200/90 to-slate-100 border-b border-slate-300 px-3 py-2">
+          {/* Ribbon Action Buttons */}
+          <div className="flex flex-wrap items-center gap-1">
+            <button
+              type="button"
+              onClick={handleNewVoucher}
+              className="flex flex-col items-center justify-center min-w-[66px] px-2.5 py-1.5 rounded-lg hover:bg-white/90 border border-transparent hover:border-slate-300 transition text-slate-800 group"
+              title="Initialize new voucher (F4)"
+            >
+              <FilePlus2 size={20} className="text-slate-700 group-hover:text-blue-600 mb-0.5" />
+              <span className="text-[11px] font-semibold leading-tight text-center">New (F4)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSaveVoucher}
+              disabled={submitting}
+              className={`flex flex-col items-center justify-center min-w-[68px] px-2.5 py-1.5 rounded-lg border transition group ${
+                isCredit
+                  ? 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-950'
+                  : 'bg-blue-50 hover:bg-blue-100 border-blue-300 text-blue-950'
+              } disabled:opacity-50`}
+              title="Validate and Save / Post Sales Voucher (F5)"
+            >
+              {submitting ? (
+                <RefreshCw size={20} className="animate-spin text-blue-600 mb-0.5" />
+              ) : (
+                <Save size={20} className={isCredit ? 'text-amber-700 mb-0.5' : 'text-blue-700 mb-0.5'} />
+              )}
+              <span className="text-[11px] font-bold leading-tight text-center">
+                {editingSale ? 'Update (F5)' : autoPrintOnSave ? 'Save & Print (F5)' : 'Save (F5)'}
               </span>
-              <span className="text-xs text-slate-400">· Official ERP Billing</span>
-            </div>
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white flex items-center gap-2.5">
-              {isCredit ? <CreditCard className="text-amber-400" size={24} /> : <ShoppingBag className="text-emerald-400" size={24} />}
-              <span>{isCredit ? 'Credit Sales Order (Accounts Receivable)' : 'Counter Cash Sales Invoice'}</span>
-            </h1>
-            <p className="text-xs text-slate-300 max-w-xl">
-              {isCredit
-                ? 'Issue finished goods on credit with customer credit limit checking and aging due date tracking.'
-                : 'Direct retail & wholesale cash settlement with real-time stock deduction and thermal fiscal slip generation.'}
-            </p>
+            </button>
+
+            <label
+              className="hidden sm:flex flex-col items-center justify-center px-2 py-1 rounded-lg hover:bg-white/80 border border-transparent hover:border-slate-300 cursor-pointer text-[10px] font-semibold text-slate-600 select-none"
+              title="Automatically open Print Voucher view immediately after F5 Save"
+            >
+              <input
+                type="checkbox"
+                checked={autoPrintOnSave}
+                onChange={(e) => setAutoPrintOnSave(e.target.checked)}
+                className="rounded border-slate-300 text-blue-600 h-3.5 w-3.5 mb-0.5"
+              />
+              <span>Auto Print</span>
+            </label>
+
+            <button
+              type="button"
+              onClick={() => setAttachModalOpen(true)}
+              className="relative flex flex-col items-center justify-center min-w-[68px] px-2.5 py-1.5 rounded-lg hover:bg-white/90 border border-transparent hover:border-slate-300 transition text-slate-800 group"
+              title="Attach delivery notes, LPOs, or payment slips"
+            >
+              <Paperclip size={20} className="text-slate-600 group-hover:text-indigo-600 mb-0.5" />
+              <span className="text-[11px] font-semibold leading-tight text-center">Attach File</span>
+              {attachments.length > 0 && (
+                <span className="absolute top-1 right-2 rounded-full bg-indigo-600 text-white text-[9px] font-black px-1.5">
+                  {attachments.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleShowPreview}
+              className="flex flex-col items-center justify-center min-w-[82px] px-2.5 py-1.5 rounded-lg hover:bg-white/90 border border-transparent hover:border-slate-300 transition text-slate-800 group"
+              title="Preview fiscal voucher before posting (F3)"
+            >
+              <FileSearch size={20} className="text-slate-600 group-hover:text-blue-600 mb-0.5" />
+              <span className="text-[11px] font-semibold leading-tight text-center">Show Preview (F3)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleRefreshAll}
+              className="flex flex-col items-center justify-center min-w-[68px] px-2.5 py-1.5 rounded-lg hover:bg-white/90 border border-transparent hover:border-slate-300 transition text-slate-800 group"
+              title="Refresh stock balances, customers, and voucher sequence (F6)"
+            >
+              <RefreshCw
+                size={20}
+                className={`text-sky-600 mb-0.5 ${loadingMaster ? 'animate-spin' : ''}`}
+              />
+              <span className="text-[11px] font-semibold leading-tight text-center">Refresh (F6)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (onClose) onClose();
+                else navigate(-1);
+              }}
+              className="flex flex-col items-center justify-center min-w-[58px] px-2.5 py-1.5 rounded-lg hover:bg-rose-50 border border-transparent hover:border-rose-300 transition text-slate-800 group"
+              title="Exit Sales Voucher screen"
+            >
+              <XCircle size={20} className="text-rose-600 mb-0.5" />
+              <span className="text-[11px] font-semibold leading-tight text-center">Exit</span>
+            </button>
           </div>
 
-          {/* Mode Switcher Tabs */}
-          <div className="flex flex-wrap items-center gap-2 self-start lg:self-center">
-            <div className="bg-slate-800/90 p-1 rounded-xl border border-slate-700 flex items-center shadow-inner">
+          {/* Explicit Cash vs Credit Sales Type Switcher */}
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex items-center rounded-xl border border-slate-300 bg-white p-0.5 shadow-xs">
               <button
                 type="button"
-                onClick={() => setSalesMode('cash_sale')}
-                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                onClick={() => {
+                  setSalesMode('cash_sale');
+                  setEditingSale(null);
+                }}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
                   !isCredit
-                    ? 'bg-emerald-600 text-white shadow-md'
-                    : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-slate-100'
                 }`}
               >
-                <ShoppingBag size={14} />
-                <span>Cash Sales</span>
+                <ShoppingBag size={13} />
+                <span>Cash Sales (CSV)</span>
               </button>
               <button
                 type="button"
-                onClick={() => setSalesMode('credit_sale')}
-                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                onClick={() => {
+                  setSalesMode('credit_sale');
+                  setEditingSale(null);
+                  if (selectedCustomer?.customerType === 'walk_in') {
+                    setSelectedCustomer(null);
+                  }
+                }}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
                   isCredit
-                    ? 'bg-amber-500 text-slate-950 shadow-md'
-                    : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
+                    ? 'bg-amber-500 text-slate-950 shadow-xs'
+                    : 'text-slate-600 hover:bg-slate-100'
                 }`}
               >
-                <CreditCard size={14} />
-                <span>Credit Sales</span>
+                <CreditCard size={13} />
+                <span>Credit Sales (CrSV)</span>
               </button>
             </div>
-
-            <button
-              type="button"
-              onClick={handlePreviewCurrentSale}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-600/30 hover:bg-blue-600/50 text-xs font-semibold text-blue-200 border border-blue-500/40 transition shadow-xs"
-              title="Preview Bill / Invoice before completing transaction"
-            >
-              <Eye size={14} className="text-blue-300" />
-              <span>Preview Bill</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleSaveDraft}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 transition"
-              title="Save draft to local memory"
-            >
-              <Save size={14} className="text-blue-400" />
-              <span>Draft</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleResetForm}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-rose-900/40 text-xs font-semibold text-slate-300 border border-slate-700 hover:border-rose-500/40 transition"
-              title="Reset order form"
-            >
-              <RotateCcw size={14} className="text-slate-400" />
-              <span>Reset</span>
-            </button>
           </div>
         </div>
 
-        {/* Saved Draft Notification Banner */}
-        {hasDraftNotice && (
-          <div className="mt-4 pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-2 text-amber-300">
-              <AlertCircle size={15} />
-              <span>Saved draft found from {savedDraftTime}. Would you like to restore it?</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleRestoreDraft}
-                className="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-bold hover:bg-amber-300 transition text-[11px]"
-              >
-                Restore Draft
-              </button>
-              <button
-                type="button"
-                onClick={handleDiscardDraft}
-                className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-400 font-semibold hover:text-white transition text-[11px]"
-              >
-                Discard
-              </button>
-            </div>
+        {/* Validation / Status Alerts */}
+        {editingSale && (
+          <div className="bg-amber-100 border-b border-amber-300 px-4 py-2 text-xs text-amber-950 flex items-center justify-between">
+            <span className="font-bold">
+              Editing Voucher #{editingSale.voucherNo} — modify lines or metadata and click Update (F5).
+            </span>
+            <button
+              type="button"
+              onClick={handleNewVoucher}
+              className="underline font-bold text-amber-900 hover:text-amber-950"
+            >
+              Cancel Edit
+            </button>
           </div>
         )}
-      </div>
-
-      {/* ── Error Banner ── */}
-      {error && (
-        <div className="flex items-center gap-3 rounded-2xl bg-rose-50 p-4 border border-rose-200 text-rose-700 text-xs font-medium shadow-xs">
-          <AlertTriangle size={18} className="text-rose-600 shrink-0" />
-          <p className="flex-1">{error}</p>
-          <button
-            onClick={() => setError('')}
-            className="text-rose-500 hover:text-rose-700 font-bold text-xs"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {/* ── Main ERP Form ── */}
-      <form onSubmit={handleSubmit} className="space-y-6">
-        {/* ══ FRAME 1: INVOICE INFO & CUSTOMER SELECTION (2 Columns) ══ */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Card 1: Invoice Information (7 cols) */}
-          <div className="lg:col-span-7 rounded-2xl bg-white p-5 shadow-soft border border-slate-200/80 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-blue-600 font-bold text-xs">
-                  1
-                </span>
-                <h2 className="text-sm font-bold text-slate-900 tracking-tight">
-                  Invoice &amp; Store Setup
-                </h2>
-              </div>
-              <span className="text-[11px] font-mono text-slate-400">
-                Type: {isCredit ? 'CREDIT_INVOICE' : 'CASH_RECEIPT'}
-              </span>
+        {error && (
+          <div className="bg-rose-50 border-b border-rose-200 px-4 py-2.5 text-xs text-rose-700 font-semibold flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <AlertTriangle size={15} className="text-rose-600 shrink-0" />
+              <span>{error}</span>
             </div>
+            <button type="button" onClick={() => setError('')} className="text-rose-600 hover:underline font-bold">
+              Dismiss
+            </button>
+          </div>
+        )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              {/* Voucher / Invoice Number */}
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-bold text-slate-700">
-                    Voucher / Slip #
-                  </label>
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    <ShieldCheck size={11} className="text-emerald-600" />
-                    Auto-Generated
-                  </span>
-                </div>
-                <div className="relative flex items-center">
-                  <div className="absolute left-2.5 text-blue-500 pointer-events-none">
-                    <Hash size={14} />
-                  </div>
-                  <input
-                    type="text"
-                    readOnly
-                    value={voucherNo || (fetchingVoucherNo ? 'Generating Code...' : 'Auto-generating...')}
-                    title="Voucher / Slip code is auto-generated by the system."
-                    className="w-full rounded-xl border border-blue-200 bg-blue-50/40 pl-7 pr-8 py-2 text-xs text-blue-900 font-mono font-bold outline-none cursor-default shadow-xs select-all"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => fetchNextVoucherNo(salesMode)}
-                    disabled={fetchingVoucherNo}
-                    title="Refresh / Sync Next Sequence Number"
-                    className="absolute right-1.5 text-slate-400 hover:text-blue-600 p-1 rounded-lg hover:bg-blue-100/60 transition"
-                  >
-                    <RefreshCw size={13} className={fetchingVoucherNo ? 'animate-spin text-blue-600' : ''} />
-                  </button>
-                </div>
-                <p className="text-[10px] text-slate-400 mt-1">
-                  Auto-sequenced by system (not manual).
-                </p>
-              </div>
+        {/* ══ 2-COLUMN WORKSPACE: LEFT (Zones 2A + 3A + Grid) | RIGHT (Zones 2B + 3B + 4) ══ */}
+        <div className="grid grid-cols-1 lg:grid-cols-12">
+          {/* ─── LEFT WORKSPACE (8 Cols) ─────────────────────────────────── */}
+          <div className="lg:col-span-8 p-3 space-y-2.5 border-b lg:border-b-0 lg:border-r border-slate-300 bg-slate-100/70">
+            {/* ZONE 2A: Customer Selection Bar */}
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="text-xs font-bold text-slate-700 w-20 shrink-0">
+                Customer {isCredit && <span className="text-rose-600">*</span>}
+              </label>
 
-              {/* Store Location */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Store / Branch
-                </label>
-                <select
-                  value={selectedStore}
-                  onChange={(e) => setSelectedStore(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-800 font-medium outline-none focus:border-blue-500 focus:bg-white transition"
-                >
-                  {STORES.map((st) => (
-                    <option key={st.id} value={st.id}>
-                      {st.name}
+              {/* Select Customer Dropdown */}
+              <select
+                value={selectedCustomer?._id || (selectedCustomer?.customerType === 'walk_in' ? '__WALK_IN__' : '')}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === '__WALK_IN__') {
+                    setSelectedCustomer({ name: 'Walk-in / Cash Customer', customerType: 'walk_in' });
+                  } else if (!val) {
+                    setSelectedCustomer(null);
+                  } else {
+                    const c = customers.find((x) => String(x._id) === String(val));
+                    setSelectedCustomer(c || null);
+                  }
+                }}
+                className="w-48 sm:w-56 h-8 rounded border border-slate-300 bg-white px-2 text-xs text-slate-800 outline-none focus:border-blue-500"
+              >
+                <option value="">{isCredit ? '-- Select Credit Customer --' : '-- Select Customer --'}</option>
+                {!isCredit && <option value="__WALK_IN__">Walk-in / Cash Customer</option>}
+                {customers
+                  .filter((c) => !isCredit || c.customerType !== 'walk_in')
+                  .map((c) => (
+                    <option key={c._id} value={c._id}>
+                      {c.name} {c.tinNumber ? `(TIN: ${c.tinNumber})` : ''}
                     </option>
                   ))}
-                </select>
-              </div>
+              </select>
 
-              {/* Issue Date */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Issue Date *
-                </label>
-                <input
-                  type="date"
-                  required
-                  value={saleDate}
-                  onChange={(e) => setSaleDate(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-800 font-medium outline-none focus:border-blue-500 focus:bg-white transition"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-1">
-              {/* Conditional Credit Terms & Due Date */}
-              {isCredit ? (
-                <>
-                  <div>
-                    <label className="block text-xs font-bold text-amber-800 mb-1">
-                      Credit Terms
-                    </label>
-                    <select
-                      value={creditTermsDays}
-                      onChange={(e) => handleCreditTermsChange(e.target.value)}
-                      className="w-full rounded-xl border border-amber-300 bg-amber-50/40 px-3 py-2 text-xs text-slate-800 font-semibold outline-none focus:border-amber-500 bg-white"
-                    >
-                      {CREDIT_TERMS_OPTIONS.map((t) => (
-                        <option key={t.days} value={t.days}>
-                          {t.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-amber-800 mb-1">
-                      Payment Due Date *
-                    </label>
-                    <input
-                      type="date"
-                      required
-                      min={saleDate}
-                      value={dueDate}
-                      onChange={(e) => setDueDate(e.target.value)}
-                      className="w-full rounded-xl border border-amber-300 bg-amber-50/40 px-3 py-2 text-xs text-slate-800 font-medium outline-none focus:border-amber-500 bg-white"
-                    />
-                  </div>
-                </>
-              ) : (
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Customer PO / External Ref
-                  </label>
-                  <input
-                    type="text"
-                    value={reference}
-                    onChange={(e) => setReference(e.target.value)}
-                    placeholder="e.g. PO-2026-904"
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-800 outline-none focus:border-blue-500 focus:bg-white"
-                  />
-                </div>
-              )}
-
-              {/* Staff / Sales Representative */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Sales Agent
-                </label>
-                <div className="w-full rounded-xl border border-slate-200 bg-slate-100/70 px-3 py-2 text-xs text-slate-600 font-medium truncate flex items-center gap-1.5">
-                  <User size={13} className="text-slate-400" />
-                  <span>{user?.name || 'Authorized Staff'}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Card 2: Customer Selection & Credit Profile (5 cols) */}
-          <div className="lg:col-span-5 rounded-2xl bg-white p-5 shadow-soft border border-slate-200/80 space-y-4 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-3">
-                <div className="flex items-center gap-2">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 font-bold text-xs">
-                    2
+              {/* Sky-Blue Customer Info Bar + '...' Lookup Trigger (Matching Screenshot) */}
+              <div className="flex-1 min-w-[200px] flex items-center h-8 rounded border border-sky-400 bg-sky-200/80 px-2.5 text-xs text-slate-900 font-semibold justify-between">
+                <span className="truncate">
+                  {selectedCustomer
+                    ? `${selectedCustomer.name}${selectedCustomer.tinNumber ? ` · TIN: ${selectedCustomer.tinNumber}` : ''}${
+                        isCredit && selectedCustomer.creditLimit > 0
+                          ? ` · Limit: ${formatNum(selectedCustomer.creditLimit)}`
+                          : ''
+                      }${
+                        isCredit && Number(selectedCustomer.currentBalance) > 0
+                          ? ` · AR: ${formatNum(selectedCustomer.currentBalance)}`
+                          : ''
+                      }${
+                        isCredit && Number(selectedCustomer.overdueBalance) > 0
+                          ? ` · Overdue: ${formatNum(selectedCustomer.overdueBalance)}`
+                          : ''
+                      }`
+                    : isCredit
+                    ? 'Select registered credit customer (Credit Limit & Terms checked)'
+                    : 'Walk-in / Cash Customer (or pick registered customer)'}
+                </span>
+                <div className="flex items-center gap-1.5 ml-2 shrink-0">
+                  <span
+                    className={`hidden xl:inline-flex px-1.5 py-0.5 rounded text-[10px] font-black uppercase ${
+                      isCredit ? 'bg-amber-400/90 text-slate-950' : 'bg-emerald-600 text-white'
+                    }`}
+                  >
+                    {isCredit ? 'CREDIT' : 'CASH'}
                   </span>
-                  <h2 className="text-sm font-bold text-slate-900 tracking-tight">
-                    Customer &amp; Account
-                  </h2>
-                </div>
-                {!isCredit && (
                   <button
                     type="button"
-                    onClick={handleSelectWalkIn}
-                    className="text-[11px] text-blue-600 hover:text-blue-800 font-bold hover:underline"
+                    onClick={() => setCustomerLookupOpen(true)}
+                    className="px-1.5 py-0.5 rounded bg-sky-300/70 hover:bg-sky-400/70 text-slate-900 font-bold flex items-center"
+                    title="Open full Customer Lookup & Credit Profile"
                   >
-                    ⚡ Fast Walk-in
+                    <MoreHorizontal size={14} />
                   </button>
-                )}
-              </div>
-
-              {/* Customer Search Dropdown */}
-              <div className="relative" ref={customerDropdownRef}>
-                <div
-                  onClick={() => setCustomerDropdownOpen((v) => !v)}
-                  className={`w-full rounded-xl border px-3 py-2 text-xs flex items-center justify-between cursor-pointer transition ${
-                    customerDropdownOpen
-                      ? 'border-blue-500 ring-2 ring-blue-100 bg-white'
-                      : 'border-slate-200 bg-slate-50/70 hover:border-slate-300'
-                  }`}
-                >
-                  {selectedCustomer ? (
-                    <div className="flex items-center gap-2 truncate">
-                      <div className="w-6 h-6 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-[11px] shrink-0">
-                        {selectedCustomer.name?.charAt(0)?.toUpperCase() || 'C'}
-                      </div>
-                      <span className="font-bold text-slate-800 truncate">
-                        {selectedCustomer.name}
-                      </span>
-                      {selectedCustomer.tinNumber && (
-                        <span className="text-[10px] text-slate-400 font-mono">
-                          TIN: {selectedCustomer.tinNumber}
-                        </span>
-                      )}
-                    </div>
-                  ) : (
-                    <span className="text-slate-400 flex items-center gap-1.5">
-                      <Search size={13} />
-                      <span>{isCredit ? 'Select credit customer (required)...' : 'Choose customer or walk-in...'}</span>
-                    </span>
-                  )}
-                  <ChevronDown size={14} className="text-slate-400 shrink-0 ml-1" />
                 </div>
-
-                {/* Dropdown Menu */}
-                {customerDropdownOpen && (
-                  <div className="absolute z-30 mt-1.5 w-full rounded-xl border border-slate-200 bg-white shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-100">
-                    <div className="p-2 border-b border-slate-100 bg-slate-50 flex items-center gap-2">
-                      <Search size={14} className="text-slate-400 ml-1" />
-                      <input
-                        type="text"
-                        value={customerSearch}
-                        onChange={(e) => setCustomerSearch(e.target.value)}
-                        placeholder="Search name, phone, or TIN..."
-                        className="w-full bg-transparent text-xs py-1 outline-none text-slate-700"
-                        autoFocus
-                      />
-                    </div>
-
-                    <div className="max-h-48 overflow-y-auto divide-y divide-slate-50 p-1 text-xs">
-                      {!isCredit && (
-                        <div
-                          onClick={handleSelectWalkIn}
-                          className="p-2 rounded-lg hover:bg-slate-50 cursor-pointer flex items-center justify-between transition"
-                        >
-                          <span className="font-bold text-slate-700">Walk-in Customer</span>
-                          <span className="text-[10px] text-slate-400">Default POS</span>
-                        </div>
-                      )}
-
-                      {filteredCustomers.length > 0 ? (
-                        filteredCustomers.map((c) => (
-                          <div
-                            key={c._id}
-                            onClick={() => handleSelectCustomer(c)}
-                            className={`p-2 rounded-lg hover:bg-blue-50/60 cursor-pointer flex items-center justify-between transition ${
-                              selectedCustomer?._id === c._id ? 'bg-blue-50 font-bold' : ''
-                            }`}
-                          >
-                            <div className="truncate">
-                              <p className="font-semibold text-slate-800 truncate">{c.name}</p>
-                              <p className="text-[10px] text-slate-400 truncate">
-                                {c.phone || 'No phone'} {c.tinNumber ? `· TIN: ${c.tinNumber}` : ''}
-                              </p>
-                            </div>
-                            {c.creditLimit > 0 && (
-                              <span className="text-[10px] font-mono text-emerald-600 shrink-0">
-                                Limit: {formatETB(c.creditLimit)}
-                              </span>
-                            )}
-                          </div>
-                        ))
-                      ) : (
-                        <div className="p-3 text-center text-xs text-slate-400">
-                          No customer found matching "{customerSearch}"
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="p-2 border-t border-slate-100 bg-slate-50">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCustomerDropdownOpen(false);
-                          setNewCustomerModalOpen(true);
-                        }}
-                        className="w-full py-1.5 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition"
-                      >
-                        <UserPlus size={13} /> Add New Customer
-                      </button>
-                    </div>
-                  </div>
-                )}
               </div>
             </div>
 
-            {/* Selected Customer Status Card */}
-            {selectedCustomer ? (
-              <div className="p-3 rounded-xl bg-slate-50/80 border border-slate-200 text-xs space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-800">{selectedCustomer.name}</span>
-                  <span className="text-[10px] uppercase font-bold text-blue-700 bg-blue-100 px-2 py-0.5 rounded">
-                    {selectedCustomer.customerType || 'Regular'}
-                  </span>
-                </div>
-                <div className="text-[11px] text-slate-500 space-y-0.5">
-                  {selectedCustomer.phone && <p>📞 {selectedCustomer.phone}</p>}
-                  {selectedCustomer.address && <p>📍 {selectedCustomer.address}</p>}
-                </div>
-                {isCredit && (
-                  <div className="pt-2 border-t border-slate-200/80 flex items-center justify-between text-[11px]">
-                    <span className="text-slate-600 font-medium">Approved Credit Limit:</span>
-                    <span className="font-mono font-bold text-emerald-700">
-                      {formatETB(selectedCustomer.creditLimit || 50000)}
-                    </span>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="p-3 rounded-xl border border-dashed border-slate-200 text-center text-xs text-slate-400">
-                No customer selected. {isCredit ? 'Credit invoices require an account.' : 'Will bill as Walk-in Customer.'}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* ══ FRAME 2: PRODUCT ENTRY & BARCODE SCANNER TABLE ══ */}
-        <div className="rounded-2xl bg-white p-5 sm:p-6 shadow-soft border border-slate-200/80 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
-            <div className="flex items-center gap-2">
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-blue-600 font-bold text-xs">
-                3
-              </span>
-              <div>
-                <h2 className="text-sm font-bold text-slate-900 tracking-tight">
-                  Product Entry &amp; Inventory Deduction
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Scan barcode, search SKU, or pick items. Stock levels and prices auto-populate.
-                </p>
-              </div>
-            </div>
-
-            {/* Quick Barcode / SKU Scanning Bar */}
-            <div className="flex items-center gap-2">
-              <div className="relative w-full sm:w-72">
-                <Barcode size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  value={barcodeInput}
-                  onChange={(e) => setBarcodeInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleBarcodeSubmit(e);
-                  }}
-                  placeholder="Scan barcode / type SKU & Enter..."
-                  className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-mono outline-none focus:border-blue-500 focus:bg-white transition"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={handleBarcodeSubmit}
-                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition shrink-0"
-              >
-                Add
-              </button>
-            </div>
-          </div>
-
-          {barcodeFeedback && (
-            <div className="px-3 py-1.5 rounded-lg bg-blue-50 border border-blue-200 text-xs text-blue-700 font-semibold animate-fade-in">
-              {barcodeFeedback}
-            </div>
-          )}
-
-          {/* Product Table */}
-          <div className="overflow-x-auto rounded-xl border border-slate-200">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold text-[11px] uppercase tracking-wider">
-                <tr>
-                  <th className="py-2.5 px-3 w-[4%] text-center">#</th>
-                  <th className="py-2.5 px-3 w-[28%]">Item Code &amp; Description</th>
-                  <th className="py-2.5 px-3 w-[10%]">Category</th>
-                  <th className="py-2.5 px-3 w-[6%] text-center">UOM</th>
-                  <th className="py-2.5 px-3 w-[10%] text-right">Available Stock</th>
-                  <th className="py-2.5 px-3 w-[10%] text-center">Quantity</th>
-                  <th className="py-2.5 px-3 w-[11%] text-right">Unit Price (ETB)</th>
-                  <th className="py-2.5 px-3 w-[8%] text-right">Discount</th>
-                  <th className="py-2.5 px-3 w-[11%] text-right">Subtotal (ETB)</th>
-                  <th className="py-2.5 px-2 w-[4%] text-center"></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {items.map((it, idx) => {
-                  const isStockInsufficient = it.material && Number(it.quantity) > Number(it.currentStock);
-                  const isLowStock = it.material && Number(it.currentStock) > 0 && Number(it.currentStock) < 10;
-
-                  return (
-                    <tr key={idx} className="hover:bg-slate-50/50 transition">
-                      <td className="py-2.5 px-3 text-center text-slate-400 font-mono text-[11px]">
-                        {idx + 1}
-                      </td>
-
-                      {/* Select Item */}
-                      <td className="py-2.5 px-3">
-                        <select
-                          value={it.material}
-                          onChange={(e) => handleItemMaterialChange(idx, e.target.value)}
-                          className="w-full rounded-lg border border-slate-200 bg-white py-1.5 px-2.5 text-xs text-slate-800 font-medium outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-200"
-                          required
-                        >
-                          <option value="">-- Choose item / material --</option>
-                          {materials.map((m) => (
-                            <option key={m._id} value={m._id}>
-                              {m.code ? `[${m.code}] ` : ''}{m.name} ({m.unit || 'Pcs'}) — Stock: {m.currentStock !== undefined ? m.currentStock : 0}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-
-                      {/* Category */}
-                      <td className="py-2.5 px-3">
-                        <span className="inline-block px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] truncate max-w-[100px]">
-                          {it.category || '—'}
-                        </span>
-                      </td>
-
-                      {/* UOM */}
-                      <td className="py-2.5 px-3 text-center font-mono font-bold text-blue-700">
-                        {it.uom || '—'}
-                      </td>
-
-                      {/* Available Stock with Visual Badge */}
-                      <td className="py-2.5 px-3 text-right">
-                        {it.material ? (
-                          <span
-                            className={`inline-flex items-center gap-1 font-mono text-xs font-bold px-2 py-0.5 rounded-full ${
-                              isStockInsufficient
-                                ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                                : isLowStock
-                                ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                                : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            }`}
-                          >
-                            {it.currentStock} {it.uom}
-                          </span>
-                        ) : (
-                          <span className="text-slate-300 font-mono">—</span>
-                        )}
-                      </td>
-
-                      {/* Quantity */}
-                      <td className="py-2.5 px-3">
-                        <div className="flex items-center justify-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleItemFieldChange(idx, 'quantity', Math.max(1, Number(it.quantity) - 1))
-                            }
-                            className="w-5 h-6 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs"
-                          >
-                            -
-                          </button>
-                          <input
-                            type="number"
-                            min="0.01"
-                            step="any"
-                            value={it.quantity}
-                            onChange={(e) => handleItemFieldChange(idx, 'quantity', e.target.value)}
-                            className={`w-16 rounded-lg border py-1 px-1 text-center font-mono font-bold text-xs outline-none ${
-                              isStockInsufficient
-                                ? 'border-rose-400 bg-rose-50 text-rose-700'
-                                : 'border-slate-200 bg-white text-slate-800 focus:border-blue-500'
-                            }`}
-                            required
-                          />
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleItemFieldChange(idx, 'quantity', Number(it.quantity) + 1)
-                            }
-                            className="w-5 h-6 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs"
-                          >
-                            +
-                          </button>
-                        </div>
-                      </td>
-
-                      {/* Unit Price (ETB) */}
-                      <td className="py-2.5 px-3 text-right">
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={it.sellingPrice}
-                          onChange={(e) => handleItemFieldChange(idx, 'sellingPrice', e.target.value)}
-                          className="w-24 rounded-lg border border-slate-200 bg-white py-1 px-2 text-right font-mono font-medium text-xs outline-none focus:border-blue-500"
-                          required
-                        />
-                      </td>
-
-                      {/* Discount (% or fixed) */}
-                      <td className="py-2.5 px-3 text-right">
-                        <input
-                          type="number"
-                          min="0"
-                          max="100"
-                          value={it.discount}
-                          onChange={(e) => handleItemFieldChange(idx, 'discount', e.target.value)}
-                          placeholder="0%"
-                          className="w-16 rounded-lg border border-slate-200 bg-white py-1 px-1.5 text-right font-mono text-xs outline-none focus:border-blue-500"
-                        />
-                      </td>
-
-                      {/* Line Subtotal */}
-                      <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900">
-                        {formatETB(it.total)}
-                      </td>
-
-                      {/* Action */}
-                      <td className="py-2.5 px-2 text-center">
-                        <button
-                          type="button"
-                          onClick={() => removeItemRow(idx)}
-                          className="p-1 rounded-md text-slate-300 hover:text-rose-600 hover:bg-rose-50 transition"
-                          title="Remove row"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Table Controls Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={addItemRow}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs transition"
-              >
-                <Plus size={14} /> Add Line Item
-              </button>
-              <button
-                type="button"
-                onClick={clearEmptyRows}
-                className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 font-semibold text-xs transition"
-              >
-                Clean Empty Rows
-              </button>
-            </div>
-
-            <div className="flex items-center gap-4 text-xs font-medium text-slate-500">
-              <span>Lines: <strong className="text-slate-800">{items.length}</strong></span>
-              <span>Total Units: <strong className="text-slate-800">{totalQuantity.toFixed(2)}</strong></span>
-            </div>
-          </div>
-        </div>
-
-        {/* ══ FRAME 3: PAYMENT DETAILS & SALES FINANCIAL SUMMARY ══ */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Card: Payment Mode & Cashier Settlement (7 cols) */}
-          <div className="lg:col-span-7 rounded-2xl bg-white p-5 shadow-soft border border-slate-200/80 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 font-bold text-xs">
-                  4
-                </span>
-                <h2 className="text-sm font-bold text-slate-900 tracking-tight">
-                  Payment Mode &amp; Settlements
-                </h2>
-              </div>
-              <span className="text-[11px] font-bold text-slate-600 uppercase">
-                {isCredit ? 'Credit Settlement' : 'Counter Cash'}
-              </span>
-            </div>
-
-            {!isCredit ? (
-              /* Cash Sale Settlements */
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-2">
-                    Settlement Method
-                  </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                    {PAYMENT_METHODS.map((pm) => (
-                      <button
-                        key={pm.id}
-                        type="button"
-                        onClick={() => setPaymentMethod(pm.id)}
-                        className={`p-2.5 rounded-xl border text-center transition flex flex-col items-center gap-1 ${
-                          paymentMethod === pm.id
-                            ? 'bg-blue-50 border-blue-400 text-blue-900 font-bold shadow-2xs'
-                            : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                        }`}
-                      >
-                        <span className="text-lg">{pm.icon}</span>
-                        <span className="text-[11px] leading-tight">{pm.label}</span>
-                      </button>
+            {/* Credit Terms Strip (Shown ONLY when Credit Sales is selected) */}
+            {isCredit && (
+              <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-300 bg-amber-50/90 px-3 py-1.5 text-[11px]">
+                <span className="font-bold text-amber-900 uppercase tracking-wider">Credit Policy:</span>
+                <label className="flex items-center gap-1.5 text-amber-900 font-semibold">
+                  Terms:
+                  <select
+                    value={creditTermsDays}
+                    onChange={(e) => {
+                      const days = Number(e.target.value);
+                      setCreditTermsDays(days);
+                      const d = new Date(saleDate || new Date());
+                      d.setDate(d.getDate() + days);
+                      setDueDate(getLocalDateString(d));
+                    }}
+                    className="rounded border border-amber-300 bg-white px-2 py-0.5 text-[11px] font-bold"
+                  >
+                    {CREDIT_TERMS_OPTIONS.map((t) => (
+                      <option key={t.days} value={t.days}>{t.label}</option>
                     ))}
-                  </div>
-                </div>
-
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-800">
-                        Amount Received from Customer (ETB)
-                      </label>
-                      <span className="text-[11px] text-slate-400">Enter cash handed over</span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={setExactCash}
-                        className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
-                      >
-                        Exact
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => addCash(100)}
-                        className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
-                      >
-                        +100
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => addCash(500)}
-                        className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
-                      >
-                        +500
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => addCash(1000)}
-                        className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
-                      >
-                        +1000
-                      </button>
-                    </div>
-                  </div>
-
+                  </select>
+                </label>
+                <label className="flex items-center gap-1.5 text-amber-900 font-semibold">
+                  Due Date:
+                  <input
+                    type="date"
+                    value={dueDate}
+                    min={saleDate}
+                    onChange={(e) => setDueDate(e.target.value)}
+                    className="rounded border border-amber-300 bg-white px-2 py-0.5 text-[11px] font-mono"
+                  />
+                </label>
+                <label className="flex items-center gap-1.5 text-amber-900 font-semibold">
+                  Advance Paid:
                   <input
                     type="number"
                     min="0"
                     step="0.01"
-                    value={cashReceived}
-                    onChange={(e) => setCashReceived(e.target.value)}
-                    placeholder={totalRevenue.toFixed(2)}
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base font-mono font-bold text-slate-900 outline-none focus:border-blue-500"
+                    value={amountPaid}
+                    onChange={(e) => setAmountPaid(e.target.value)}
+                    className="w-24 rounded border border-amber-300 bg-white px-2 py-0.5 text-[11px] font-mono text-right"
                   />
-
-                  {/* Change Due Box */}
-                  <div className="flex items-center justify-between p-3 rounded-xl bg-emerald-100/70 border border-emerald-300 text-emerald-900">
-                    <span className="text-xs font-bold uppercase tracking-wider">
-                      Change Due to Customer:
-                    </span>
-                    <span className="text-base font-black font-mono">
-                      {formatETB(changeDue)}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              /* Credit Sale Settlements */
-              <div className="space-y-4">
-                <div className="p-4 rounded-xl bg-amber-50/60 border border-amber-200 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <span className="text-xs font-bold text-amber-900">
-                        Advance / Deposit Paid Now (ETB)
-                      </span>
-                      <p className="text-[10px] text-amber-700">Optional down-payment</p>
-                    </div>
-                    <input
-                      type="number"
-                      min="0"
-                      max={totalRevenue}
-                      step="0.01"
-                      value={amountPaid}
-                      onChange={(e) => setAmountPaid(Number(e.target.value) || 0)}
-                      className="w-32 rounded-xl border border-amber-300 bg-white px-3 py-1.5 text-right font-mono font-bold text-slate-800 text-xs outline-none focus:border-amber-500"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 pt-2 border-t border-amber-200/80 text-xs">
-                    <div>
-                      <span className="text-[11px] text-amber-800">Invoice Net Receivable:</span>
-                      <p className="text-sm font-black font-mono text-amber-950">
-                        {formatETB(creditBalance)}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-[11px] text-amber-800">Approved Credit Limit:</span>
-                      <p className="text-sm font-bold font-mono text-emerald-700">
-                        {formatETB(selectedCustomer?.creditLimit || 50000)}
-                      </p>
-                    </div>
-                  </div>
-                </div>
+                </label>
+                <span className="ml-auto font-mono font-bold text-rose-700">
+                  Net Receivable: {formatETB(creditBalance)}
+                </span>
               </div>
             )}
 
-            {/* Order Remarks */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Sales Remarks &amp; Terms
-              </label>
-              <textarea
-                rows={2}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Specific delivery notes, warranty details, or dispatch instructions..."
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 text-xs text-slate-800 outline-none focus:border-blue-500 focus:bg-white"
-              />
+            {/* ZONE 3A: Direct Line-Item Entry Tab Panel */}
+            <div className="rounded border border-slate-300 bg-white shadow-2xs">
+              {/* Direct Tab Header */}
+              <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-2 pt-1.5">
+                <div className="inline-flex items-center gap-2 rounded-t border border-b-0 border-slate-300 bg-white px-3.5 py-1 text-xs font-bold text-slate-800 -mb-px">
+                  <span>Direct</span>
+                </div>
+                <span className="text-[10px] font-medium text-slate-500 pb-1">
+                  {selectedArticleObj
+                    ? `Live Stock (${draftLocation}): ${getLocationStock(selectedArticleObj, draftLocation)} ${selectedArticleObj.unit || ''}`
+                    : 'Select an Article below, set Qty & Value on right panel, then click Add'}
+                </span>
+              </div>
+
+              {/* Direct Fields */}
+              <div className="p-3 space-y-2 text-xs bg-slate-50/40">
+                <div className="grid grid-cols-12 items-center gap-2">
+                  <label className="col-span-3 sm:col-span-2 font-semibold text-slate-700">Article</label>
+                  <select
+                    value={draftArticleId}
+                    onChange={(e) => handleSelectArticle(e.target.value)}
+                    className="col-span-9 sm:col-span-5 h-8 rounded border border-slate-300 bg-white px-2 text-xs text-slate-900 outline-none focus:border-blue-500"
+                  >
+                    <option value="">-- Select Article --</option>
+                    {materials.map((m) => (
+                      <option key={m._id} value={m._id}>
+                        {m.code ? `${m.code} — ` : ''}{m.name} (Stock: {m.currentStock ?? 0} {m.unit})
+                      </option>
+                    ))}
+                  </select>
+                  <div className="hidden sm:block sm:col-span-5 text-[11px] text-slate-500 font-mono truncate">
+                    {selectedArticleObj ? `Code: ${selectedArticleObj.code || '—'} · Cost: ${formatNum(selectedArticleObj.unitCost)}` : ''}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-12 items-center gap-2">
+                  <label className="col-span-3 sm:col-span-2 font-semibold text-slate-700">UOM</label>
+                  <select
+                    value={draftUom}
+                    onChange={(e) => setDraftUom(e.target.value)}
+                    className="col-span-9 sm:col-span-5 h-8 rounded border border-slate-300 bg-white px-2 text-xs text-slate-800 outline-none focus:border-blue-500"
+                  >
+                    {Array.from(new Set([draftUom, ...UOM_OPTIONS].filter(Boolean))).map((u) => (
+                      <option key={u} value={u}>{u}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-12 items-center gap-2">
+                  <label className="col-span-3 sm:col-span-2 font-semibold text-slate-700">Description</label>
+                  <input
+                    type="text"
+                    value={draftDescription}
+                    onChange={(e) => setDraftDescription(e.target.value)}
+                    placeholder="Item description..."
+                    className="col-span-9 sm:col-span-10 h-8 rounded border border-slate-300 bg-slate-100/70 focus:bg-white px-2.5 text-xs text-slate-800 outline-none focus:border-blue-500"
+                  />
+                </div>
+
+                <div className="grid grid-cols-12 items-center gap-2">
+                  <label className="col-span-3 sm:col-span-2 font-semibold text-slate-700">Category</label>
+                  <select
+                    value={draftCategory}
+                    onChange={(e) => setDraftCategory(e.target.value)}
+                    className="col-span-9 sm:col-span-4 h-8 rounded border border-slate-300 bg-white px-2 text-xs text-slate-800 outline-none focus:border-blue-500"
+                  >
+                    <option value="">-- Category --</option>
+                    {Array.from(new Set([draftCategory, ...categories].filter(Boolean))).map((cat) => (
+                      <option key={cat} value={cat}>{cat}</option>
+                    ))}
+                  </select>
+
+                  <label className="col-span-3 sm:col-span-2 font-semibold text-slate-700 sm:text-right">Location</label>
+                  <select
+                    value={draftLocation}
+                    onChange={(e) => setDraftLocation(e.target.value)}
+                    className="col-span-9 sm:col-span-4 h-8 rounded border border-slate-300 bg-white px-2 text-xs text-slate-800 outline-none focus:border-blue-500"
+                  >
+                    {locationOptions.map((loc) => (
+                      <option key={loc} value={loc}>{loc}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
             </div>
-          </div>
 
-          {/* Card: Sales Summary & Fiscal Tax Engine (5 cols) */}
-          <div className="lg:col-span-5 rounded-2xl bg-white p-5 shadow-soft border border-slate-200/80 space-y-4 flex flex-col justify-between">
-            <div className="space-y-3.5">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <div className="flex items-center gap-2">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-blue-600 font-bold text-xs">
-                    <Calculator size={15} />
-                  </span>
-                  <div>
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                      Fiscal Summary Engine
-                    </h3>
-                    <p className="text-[10px] text-slate-400">Calculated tax &amp; total breakdown</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200/80">
+            {/* Add / Remove Toolbar */}
+            <div className="flex items-center justify-between bg-white border border-slate-300 rounded px-2.5 py-1.5">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleAddOrUpdateLine}
+                  className="inline-flex items-center gap-1 rounded bg-blue-600 hover:bg-blue-700 text-white px-3 py-1 text-xs font-bold shadow-2xs transition"
+                >
+                  <Plus size={13} />
+                  <span>{selectedRowIdx >= 0 ? `Update Row #${selectedRowIdx + 1}` : 'Add'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRemoveSelectedLine}
+                  disabled={gridRows.length === 0}
+                  className="inline-flex items-center gap-1 rounded border border-slate-300 bg-slate-50 hover:bg-rose-50 hover:border-rose-300 hover:text-rose-700 text-slate-700 px-3 py-1 text-xs font-bold transition disabled:opacity-40"
+                >
+                  <Trash2 size={13} />
+                  <span>Remove</span>
+                </button>
+                {selectedRowIdx >= 0 && (
                   <button
                     type="button"
-                    onClick={() => setTaxRate(15)}
-                    className={`px-2.5 py-1 rounded text-[10px] font-bold transition ${
-                      taxRate === 15
-                        ? 'bg-blue-600 text-white shadow-2xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
+                    onClick={clearLineEditor}
+                    className="text-[11px] font-semibold text-blue-600 hover:underline ml-1"
                   >
-                    15% VAT
+                    + Switch to New Line
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setTaxRate(0)}
-                    className={`px-2.5 py-1 rounded text-[10px] font-bold transition ${
-                      taxRate === 0
-                        ? 'bg-slate-700 text-white shadow-2xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    Exempt
-                  </button>
-                </div>
-              </div>
-
-              {/* VAT Mode Toggle */}
-              {taxRate > 0 && (
-                <div className="flex items-center justify-between text-xs text-slate-600 bg-slate-50 border border-slate-200/70 px-3 py-2 rounded-xl">
-                  <span className="font-medium text-slate-600">Price Tax Mode:</span>
-                  <button
-                    type="button"
-                    onClick={() => setIsVatInclusive(!isVatInclusive)}
-                    className="font-bold text-blue-600 hover:text-blue-800 underline text-[11px]"
-                  >
-                    {isVatInclusive ? 'VAT Inclusive (Standard Retail)' : 'VAT Exclusive (+15% added)'}
-                  </button>
-                </div>
-              )}
-
-              {/* Financial Lines */}
-              <div className="space-y-2 rounded-xl bg-slate-50/70 border border-slate-200/60 p-3.5 text-xs">
-                <div className="flex justify-between items-center text-slate-600">
-                  <span className="font-medium">Gross Subtotal:</span>
-                  <span className="font-mono font-bold text-slate-800">{formatETB(grossSubtotal)}</span>
-                </div>
-                {totalDiscount > 0 && (
-                  <div className="flex justify-between items-center text-emerald-600">
-                    <span className="font-medium">Total Discount:</span>
-                    <span className="font-mono font-bold">-{formatETB(totalDiscount)}</span>
-                  </div>
                 )}
-                <div className="flex justify-between items-center text-slate-600">
-                  <span className="font-medium">Taxable Base (TXBL1):</span>
-                  <span className="font-mono font-bold text-slate-800">{formatETB(taxableAmount)}</span>
-                </div>
-                <div className="flex justify-between items-center text-slate-600">
-                  <span className="font-medium">Fiscal VAT ({taxRate}%):</span>
-                  <span className="font-mono font-bold text-emerald-600">+{formatETB(vatAmount)}</span>
-                </div>
               </div>
 
-              {/* Grand Total */}
-              <div className="p-3.5 rounded-xl bg-gradient-to-br from-emerald-50/80 via-emerald-50/40 to-slate-50 border border-emerald-200/80 flex items-center justify-between">
-                <div>
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                    Grand Total
+              <span className="text-[11px] text-slate-500 font-medium">
+                {gridRows.length} line item(s)
+              </span>
+            </div>
+
+            {/* LINE GRID TABLE (Exact Columns from Screenshot) */}
+            <div className="rounded border border-slate-300 bg-white overflow-hidden">
+              <div className="overflow-x-auto min-h-[260px] max-h-[340px]">
+                <table className="w-full text-xs text-left border-collapse">
+                  <thead className="bg-slate-100 text-slate-700 font-bold border-b border-slate-300 sticky top-0">
+                    <tr>
+                      <th className="py-2 px-3 border-r border-slate-200 w-28">Article Code</th>
+                      <th className="py-2 px-3 border-r border-slate-200">Article Name</th>
+                      <th className="py-2 px-3 border-r border-slate-200 text-right w-24">U.Price</th>
+                      <th className="py-2 px-3 border-r border-slate-200 text-right w-24">Qty</th>
+                      <th className="py-2 px-3 border-r border-slate-200 text-right w-28">Total Amount</th>
+                      <th className="py-2 px-3 text-right w-28">Tax Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {gridRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="py-16 text-center text-xs text-slate-400">
+                          No line items added yet. Select an Article in the Direct tab and click <b>Add</b>.
+                        </td>
+                      </tr>
+                    ) : (
+                      gridRows.map((row, idx) => {
+                        const isSelected = selectedRowIdx === idx;
+                        return (
+                          <tr
+                            key={`${row.material}-${idx}`}
+                            onClick={() => handleSelectGridRow(idx)}
+                            className={`cursor-pointer transition ${
+                              isSelected ? 'bg-blue-50 text-blue-950 font-semibold' : 'hover:bg-slate-50 text-slate-800'
+                            }`}
+                          >
+                            <td className="py-2 px-3 border-r border-slate-200 font-mono text-[11px]">
+                              {row.articleCode}
+                            </td>
+                            <td className="py-2 px-3 border-r border-slate-200">
+                              <div>{row.articleName}</div>
+                              <div className="text-[10px] text-slate-400 flex items-center gap-2">
+                                <span>{row.uom}</span>
+                                <span>· {row.storeLocation}</span>
+                                {row.lineNote && <span className="text-indigo-600">· Note: {row.lineNote}</span>}
+                              </div>
+                            </td>
+                            <td className="py-2 px-3 border-r border-slate-200 text-right font-mono">
+                              {formatNum(row.sellingPrice, 2)}
+                            </td>
+                            <td className="py-2 px-3 border-r border-slate-200 text-right font-mono font-bold">
+                              {formatNum(row.quantity, 4)}
+                            </td>
+                            <td className="py-2 px-3 border-r border-slate-200 text-right font-mono font-bold">
+                              {formatNum(row.totalAmount, 2)}
+                            </td>
+                            <td className="py-2 px-3 text-right font-mono text-slate-600">
+                              {formatNum(row.taxAmount, 2)}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Bottom Record Navigator Footer (Matching Screenshot "Record 0 of 0") */}
+              <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-3 py-1 text-[11px] text-amber-700 font-semibold">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={gridRows.length === 0}
+                    onClick={() => handleSelectGridRow(0)}
+                    className="p-0.5 rounded hover:bg-slate-200 disabled:opacity-40"
+                    title="First Row"
+                  >
+                    <ChevronsLeft size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={gridRows.length === 0 || selectedRowIdx <= 0}
+                    onClick={() => handleSelectGridRow(Math.max(0, selectedRowIdx - 1))}
+                    className="p-0.5 rounded hover:bg-slate-200 disabled:opacity-40"
+                    title="Previous Row"
+                  >
+                    <ChevronLeft size={13} />
+                  </button>
+                  <span className="px-1 font-mono">
+                    Record {gridRows.length === 0 ? 0 : (selectedRowIdx >= 0 ? selectedRowIdx + 1 : 1)} of {gridRows.length}
                   </span>
-                  <p className="text-[10px] text-slate-500">Includes all taxes &amp; discounts</p>
+                  <button
+                    type="button"
+                    disabled={gridRows.length === 0 || selectedRowIdx >= gridRows.length - 1}
+                    onClick={() => handleSelectGridRow(Math.min(gridRows.length - 1, selectedRowIdx + 1))}
+                    className="p-0.5 rounded hover:bg-slate-200 disabled:opacity-40"
+                    title="Next Row"
+                  >
+                    <ChevronRight size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={gridRows.length === 0}
+                    onClick={() => handleSelectGridRow(gridRows.length - 1)}
+                    className="p-0.5 rounded hover:bg-slate-200 disabled:opacity-40"
+                    title="Last Row"
+                  >
+                    <ChevronsRight size={13} />
+                  </button>
                 </div>
-                <span className="text-2xl font-black font-mono text-emerald-600 tracking-tight">
-                  {formatETB(totalRevenue)}
+
+                <span className="text-[10px] text-slate-500 font-normal">
+                  {isCredit
+                    ? 'Accounting: Dr Accounts Receivable · Cr Sales Revenue + Output VAT'
+                    : 'Accounting: Dr Cash / Bank · Cr Sales Revenue + Output VAT'}
                 </span>
               </div>
             </div>
+          </div>
 
-            {/* Primary Action Buttons & Export / Print Controls */}
-            <div className="space-y-2 pt-2 border-t border-slate-100">
-              {/* Sales Export Toast Feedback */}
-              {salesExportToast && (
-                <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-semibold flex items-center justify-between animate-in fade-in">
-                  <div className="flex items-center gap-1.5">
-                    <Check size={14} className="text-emerald-600 shrink-0" />
-                    <span>{salesExportToast}</span>
-                  </div>
-                  <button type="button" onClick={() => setSalesExportToast('')} className="text-slate-400 hover:text-slate-600">
-                    <X size={13} />
-                  </button>
-                </div>
-              )}
-
-              {/* Print & Export Actions Based on User Interest */}
-              <div className="grid grid-cols-2 gap-2">
-                {/* Print Bill Button */}
-                <button
-                  type="button"
-                  onClick={() => handlePrintCurrentSale('80mm')}
-                  className="py-2 px-3 rounded-xl border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-blue-700 font-bold text-xs flex items-center justify-center gap-1.5 transition active:scale-98 shadow-2xs"
-                  title="Direct Print 80mm POS Thermal Slip"
-                >
-                  <Printer size={14} />
-                  <span>Print Slip</span>
-                </button>
-
-                {/* Export Dropdown with Extension Selection */}
-                <div className="relative" ref={salesExportDropdownRef}>
+          {/* ─── RIGHT PANEL (4 Cols: Zones 2B + 3B + 4) ────────────────── */}
+          <div className="lg:col-span-4 p-3.5 bg-white flex flex-col justify-between space-y-4">
+            {/* TOP: Voucher Metadata + Line Input/Editor */}
+            <div className="space-y-2.5 text-xs">
+              {/* Explicit Payment Mode Control (Cash vs Credit) right at top of Right Panel */}
+              <div className="grid grid-cols-12 items-center gap-2">
+                <label className="col-span-4 font-semibold text-slate-700">Payment Mode</label>
+                <div className="col-span-8 grid grid-cols-2 rounded border border-slate-300 bg-slate-100 p-0.5 gap-0.5">
                   <button
                     type="button"
-                    onClick={() => setSalesExportDropdownOpen(!salesExportDropdownOpen)}
-                    className="w-full py-2 px-3 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-800 font-bold text-xs flex items-center justify-center gap-1.5 transition active:scale-98 shadow-2xs"
-                    title="Export bill by selecting file extension"
+                    onClick={() => {
+                      setSalesMode('cash_sale');
+                      setEditingSale(null);
+                    }}
+                    className={`h-7 rounded text-[11px] font-bold transition ${
+                      !isCredit ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-600 hover:bg-white'
+                    }`}
                   >
-                    <Download size={14} className="text-emerald-600" />
-                    <span>Export</span>
-                    <ChevronDown size={13} className={`transition-transform duration-200 text-slate-500 ${salesExportDropdownOpen ? 'rotate-180' : ''}`} />
+                    Cash (CSV)
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSalesMode('credit_sale');
+                      setEditingSale(null);
+                      if (selectedCustomer?.customerType === 'walk_in') {
+                        setSelectedCustomer(null);
+                      }
+                    }}
+                    className={`h-7 rounded text-[11px] font-bold transition ${
+                      isCredit ? 'bg-amber-500 text-slate-950 shadow-2xs' : 'text-slate-600 hover:bg-white'
+                    }`}
+                  >
+                    Credit (CrSV)
+                  </button>
+                </div>
+              </div>
 
-                  {salesExportDropdownOpen && (
-                    <div className="absolute right-0 bottom-full mb-2 w-64 rounded-2xl border border-slate-200 bg-white shadow-2xl p-2 z-50 text-xs animate-in fade-in zoom-in-95 duration-100">
-                      <div className="px-2.5 py-1 text-[10px] uppercase font-bold text-slate-500 tracking-wider border-b border-slate-100 flex items-center justify-between">
-                        <span>Select File Extension</span>
-                        <span className="text-[9px] text-emerald-600 font-normal">Direct Download</span>
-                      </div>
-                      <div className="py-1 space-y-0.5">
-                        {EXPORT_FORMATS.map((fmt) => (
-                          <button
-                            key={fmt.id}
-                            type="button"
-                            onClick={() => handleExportCurrentSale(fmt.id, fmt.ext)}
-                            className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-700 hover:bg-slate-100 transition text-left group"
-                          >
-                            <div className="flex items-center gap-2">
-                              <Download size={13} className="text-slate-400 group-hover:text-emerald-600" />
-                              <span className="font-semibold text-slate-800">{fmt.name}</span>
-                            </div>
-                            <span className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-bold ${fmt.badgeClass}`}>
-                              {fmt.ext}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
+              {/* Voucher No (Highlighted Blue matching screenshot) */}
+              <div className="grid grid-cols-12 items-center gap-2">
+                <label className="col-span-4 font-semibold text-slate-700">Voucher No</label>
+                <div className="col-span-8 flex items-center gap-1">
+                  <input
+                    type="text"
+                    readOnly
+                    value={voucherNo || (fetchingVoucherNo ? 'Generating...' : 'Auto')}
+                    className="w-full h-8 rounded border border-blue-600 bg-blue-600 px-2.5 text-xs font-mono font-bold text-white outline-none select-all"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fetchNextVoucherNo(salesMode)}
+                    className="p-1.5 rounded border border-slate-200 hover:bg-slate-100 text-slate-500"
+                    title="Refresh Next Voucher Number"
+                  >
+                    <RefreshCw size={12} className={fetchingVoucherNo ? 'animate-spin' : ''} />
+                  </button>
+                </div>
+              </div>
+
+              {/* Date & Payment Method (Cash) */}
+              <div className="grid grid-cols-12 items-center gap-2">
+                <label className="col-span-4 font-semibold text-slate-700">Issue Date</label>
+                <div className="col-span-8 grid grid-cols-2 gap-1.5">
+                  <input
+                    type="date"
+                    value={saleDate}
+                    onChange={(e) => setSaleDate(e.target.value)}
+                    className="h-8 rounded border border-slate-300 px-2 text-[11px] text-slate-800 outline-none focus:border-blue-500"
+                  />
+                  {!isCredit ? (
+                    <select
+                      value={paymentMethod}
+                      onChange={(e) => setPaymentMethod(e.target.value)}
+                      className="h-8 rounded border border-slate-300 bg-white px-2 text-[11px] text-slate-800 outline-none focus:border-blue-500"
+                    >
+                      {PAYMENT_METHODS.map((pm) => (
+                        <option key={pm} value={pm}>{pm}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <div className="h-8 rounded border border-amber-300 bg-amber-50 px-2 flex items-center justify-center text-[10px] font-bold text-amber-800">
+                      CREDIT SALE
                     </div>
                   )}
                 </div>
               </div>
 
-              {/* Show / Preview Button before completing transaction */}
-              <button
-                type="button"
-                onClick={handlePreviewCurrentSale}
-                className="w-full py-2 px-4 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center gap-2 transition active:scale-98"
-                title="Preview standardized bill and review line items before committing transaction"
-              >
-                <Eye size={14} className="text-blue-600" />
-                <span>Show / Preview Bill Layout</span>
-              </button>
+              {/* Remark */}
+              <div className="grid grid-cols-12 items-center gap-2">
+                <label className="col-span-4 font-semibold text-slate-700">Remark</label>
+                <input
+                  type="text"
+                  value={remark}
+                  onChange={(e) => setRemark(e.target.value)}
+                  placeholder="Voucher-level remark..."
+                  className="col-span-8 h-8 rounded border border-slate-300 px-2.5 text-xs text-slate-800 outline-none focus:border-blue-500"
+                />
+              </div>
 
-              <button
-                type="submit"
-                disabled={submitting}
-                className={`w-full py-3 px-4 rounded-xl font-black text-sm flex items-center justify-center gap-2 shadow-md transition active:scale-98 ${
+              {/* Divider labeling Next Line Input vs Selected Row Editor */}
+              <div className="pt-2 border-t border-slate-200 flex items-center justify-between">
+                <span className="text-[10px] font-black uppercase tracking-wider text-indigo-700">
+                  {selectedRowIdx >= 0 ? `Editing Selected Row #${selectedRowIdx + 1}` : 'Next Line Input (Before Add)'}
+                </span>
+                <span className="text-[10px] text-slate-400">
+                  {selectedArticleObj ? selectedArticleObj.code || selectedArticleObj.name : 'Pick article on left'}
+                </span>
+              </div>
+
+              {/* Quantity */}
+              <div className="grid grid-cols-12 items-center gap-2">
+                <label className="col-span-4 font-semibold text-slate-700">Quantity</label>
+                <input
+                  type="number"
+                  step="0.0001"
+                  min="0.0001"
+                  value={draftQty}
+                  onChange={(e) => setDraftQty(e.target.value)}
+                  className="col-span-8 h-8 rounded border border-slate-300 px-2.5 text-xs font-mono font-bold text-right text-slate-900 outline-none focus:border-blue-500"
+                />
+              </div>
+
+              {/* Value / Unit Price */}
+              <div className="grid grid-cols-12 items-center gap-2">
+                <label className="col-span-4 font-semibold text-slate-700">Value (U.Price)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={draftValue}
+                  onChange={(e) => setDraftValue(e.target.value)}
+                  placeholder="0.00"
+                  className="col-span-8 h-8 rounded border border-slate-300 px-2.5 text-xs font-mono font-bold text-right text-slate-900 outline-none focus:border-blue-500"
+                />
+              </div>
+
+              {/* Purpose */}
+              <div className="grid grid-cols-12 items-center gap-2">
+                <label className="col-span-4 font-semibold text-slate-700">Purpose</label>
+                <select
+                  value={purpose}
+                  onChange={(e) => handlePurposeChange(e.target.value)}
+                  className="col-span-8 h-8 rounded border border-slate-300 bg-white px-2 text-xs text-slate-800 outline-none focus:border-blue-500"
+                >
+                  {PURPOSE_OPTIONS.map((p) => (
+                    <option key={p.id} value={p.id}>{p.label}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Line Discount & Live Next-Line Amount Preview */}
+              <div className="grid grid-cols-12 items-center gap-2">
+                <label className="col-span-4 font-semibold text-slate-700">Line Discount</label>
+                <div className="col-span-8 flex items-center gap-2">
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={draftDiscount}
+                    onChange={(e) => setDraftDiscount(e.target.value)}
+                    placeholder="0.00"
+                    className="w-24 h-7 rounded border border-slate-300 px-2 text-xs font-mono text-right text-slate-900 outline-none focus:border-blue-500"
+                  />
+                  <span className="ml-auto text-[11px] text-slate-500 font-mono">
+                    Line Est:{' '}
+                    <b className="text-slate-900">
+                      {formatNum(computeLineAmounts(draftQty, draftValue, draftDiscount, taxRate, isVatInclusive).totalAmount, 2)}
+                    </b>
+                  </span>
+                </div>
+              </div>
+
+              {/* Lineitem Note (Checkbox + Textarea) */}
+              <div className="grid grid-cols-12 items-start gap-2 pt-1">
+                <label className="col-span-4 font-semibold text-slate-700 pt-1">Lineitem Note</label>
+                <div className="col-span-8 flex items-start gap-2">
+                  <input
+                    type="checkbox"
+                    checked={draftHasNote}
+                    onChange={(e) => setDraftHasNote(e.target.checked)}
+                    className="mt-1.5 rounded border-slate-300 text-blue-600 h-4 w-4 shrink-0"
+                    title="Enable note for this line item"
+                  />
+                  <textarea
+                    rows={2}
+                    disabled={!draftHasNote}
+                    value={draftLineNote}
+                    onChange={(e) => setDraftLineNote(e.target.value)}
+                    placeholder={draftHasNote ? 'Enter note for this line item...' : 'Check box to add line note'}
+                    className="w-full rounded border border-slate-300 px-2 py-1 text-xs text-slate-800 outline-none focus:border-blue-500 disabled:bg-slate-50 disabled:text-slate-400"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* ── ZONE 4: TOTALS, TAX BREAKDOWN & WITHHOLDING SUMMARY ──── */}
+            <div className="pt-3 border-t border-slate-200 space-y-2 text-xs">
+              {/* Transparent Tax & Discount Breakdown */}
+              <div className="flex items-center justify-between text-[11px] text-slate-600 px-1 gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span>
+                    VAT ({taxRate}%):{' '}
+                    <b className="font-mono text-slate-900">{formatNum(totalTaxAmount, 2)}</b>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsVatInclusive((prev) => !prev)}
+                    className="rounded border border-slate-300 bg-slate-100 hover:bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700"
+                    title="Toggle VAT Inclusive vs Exclusive pricing calculation"
+                  >
+                    {isVatInclusive ? 'Incl.' : 'Excl.'}
+                  </button>
+                </div>
+                <label className="flex items-center gap-1 cursor-pointer">
+                  <span>Tax %:</span>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={taxRate}
+                    onChange={(e) => setTaxRate(Number(e.target.value) || 0)}
+                    className="w-12 rounded border border-slate-200 px-1 py-0.5 font-mono text-right text-[11px] text-slate-800"
+                  />
+                </label>
+              </div>
+              {totalDiscountAmount > 0 && (
+                <div className="flex justify-between text-[11px] text-slate-500 px-1">
+                  <span>Discount Total:</span>
+                  <span className="font-mono">-{formatNum(totalDiscountAmount, 2)}</span>
+                </div>
+              )}
+
+              {/* Sub Total (Sky-Blue Strip matching screenshot) */}
+              <div className="grid grid-cols-12 items-center gap-1.5">
+                <div className="col-span-4 rounded bg-sky-300/80 px-2.5 py-1.5 font-bold text-slate-900">
+                  Sub Total
+                </div>
+                <div className="col-span-8 rounded bg-sky-300/80 px-2.5 py-1.5 font-mono font-black text-right text-slate-950">
+                  {formatNum(subTotalNet, 2)}
+                </div>
+              </div>
+
+              {/* Withholding (Sky-Blue Strip + Checkbox + Amount matching screenshot) */}
+              <div className="grid grid-cols-12 items-center gap-1.5">
+                <div className="col-span-4 rounded bg-sky-300/80 px-2.5 py-1.5 font-bold text-slate-900">
+                  Withholding
+                </div>
+                <div className="col-span-3 rounded bg-sky-300/80 px-2 py-1.5 flex items-center justify-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={withholdingEnabled}
+                    onChange={(e) => setWithholdingEnabled(e.target.checked)}
+                    className="rounded border-slate-500 text-blue-700 h-4 w-4 cursor-pointer"
+                    title="Apply statutory Withholding Tax deduction"
+                  />
+                  {withholdingEnabled && (
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.5"
+                      value={withholdingRate}
+                      onChange={(e) => setWithholdingRate(e.target.value)}
+                      className="w-10 rounded bg-white px-1 text-[10px] font-mono text-right font-bold"
+                      title="Withholding %"
+                    />
+                  )}
+                </div>
+                <div className="col-span-5 rounded bg-sky-300/80 px-2.5 py-1.5 font-mono font-black text-right text-slate-950">
+                  {formatNum(withholdingAmount, 2)}
+                </div>
+              </div>
+
+              {/* Grand Total (Sky-Blue Strip matching screenshot) */}
+              <div className="grid grid-cols-12 items-center gap-1.5">
+                <div className="col-span-4 rounded bg-sky-400/90 px-2.5 py-2 font-black text-slate-950">
+                  Grand Total
+                </div>
+                <div className="col-span-8 rounded bg-sky-400/90 px-2.5 py-2 font-mono font-black text-sm text-right text-slate-950">
+                  {formatNum(grandTotal, 2)}
+                </div>
+              </div>
+
+              {/* Explicit Cash vs Credit Accounting / Settlement Cue */}
+              <div
+                className={`rounded border px-2.5 py-1.5 text-[10px] flex items-center justify-between ${
                   isCredit
-                    ? 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white disabled:opacity-50'
-                    : 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white disabled:opacity-50'
+                    ? 'border-amber-200 bg-amber-50 text-amber-900'
+                    : 'border-emerald-200 bg-emerald-50 text-emerald-900'
                 }`}
               >
-                {submitting ? (
-                  <>
-                    <RefreshCw size={17} className="animate-spin" />
-                    <span>Saving Changes...</span>
-                  </>
-                ) : editingSale ? (
-                  <>
-                    <Save size={18} />
-                    <span>Save Changes to Sale Voucher</span>
-                  </>
-                ) : isCredit ? (
-                  <>
-                    <CreditCard size={18} />
-                    <span>Submit Credit Sale (Requires Approval)</span>
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle size={18} />
-                    <span>Submit Cash Sale (Requires Approval)</span>
-                  </>
-                )}
-              </button>
-
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <button
-                  type="button"
-                  onClick={handleSaveDraft}
-                  className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-semibold text-center transition"
-                >
-                  Save as Draft
-                </button>
-                <button
-                  type="button"
-                  onClick={handleResetForm}
-                  className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-200 hover:border-rose-200 font-semibold text-center transition"
-                >
-                  Cancel / Clear
-                </button>
+                <span className="font-semibold truncate">
+                  {isCredit
+                    ? `Dr Accounts Receivable (${creditTermsDays}d)`
+                    : `Dr Cash / ${paymentMethod} Settlement`}
+                </span>
+                <span className="font-mono font-bold shrink-0 ml-2">
+                  {isCredit ? `Due ${formatETB(creditBalance)}` : `Paid ${formatETB(grandTotal)}`}
+                </span>
               </div>
             </div>
           </div>
         </div>
-      </form>
+      </div>
 
-      {/* ══ FRAME 4: RECENT TRANSACTIONS JOURNAL (COLLAPSIBLE) ══ */}
-      <div className="rounded-2xl bg-white p-5 sm:p-6 shadow-soft border border-slate-200/80 space-y-4">
+      {/* ══ COLLAPSIBLE RECENT CASH / CREDIT SALES LEDGER ════════════════════ */}
+      <div className="rounded-2xl bg-white p-5 shadow-soft border border-slate-200/80 space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Clock size={16} className="text-slate-500" />
             <h3 className="text-sm font-bold text-slate-900 tracking-tight">
-              Recent {isCredit ? 'Credit' : 'Cash'} Sales Ledger
+              Recent {isCredit ? 'Credit (CrSV)' : 'Cash (CSV)'} Sales Ledger
             </h3>
             <span className="text-xs text-slate-400">({recentSales.length} records)</span>
           </div>
@@ -2185,7 +1896,6 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
           </div>
         )}
 
-        {/* Bulk Action Bar for Selected Sales */}
         {(isDeveloper || isAdmin) && selectedSales.size > 0 && (
           <div className="flex items-center justify-between p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs">
             <span className="font-bold text-rose-800">{selectedSales.size} sale voucher(s) selected</span>
@@ -2228,8 +1938,9 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                   <th className="py-2.5 px-3">Voucher #</th>
                   <th className="py-2.5 px-3">Date</th>
                   <th className="py-2.5 px-3">Customer</th>
+                  <th className="py-2.5 px-3">Purpose</th>
                   <th className="py-2.5 px-3 text-center">Items</th>
-                  <th className="py-2.5 px-3 text-right">Total Revenue (15% VAT)</th>
+                  <th className="py-2.5 px-3 text-right">Grand Total</th>
                   <th className="py-2.5 px-3 text-center">Settlement</th>
                   <th className="py-2.5 px-3 text-center">Status</th>
                   <th className="py-2.5 px-3 text-center">Actions</th>
@@ -2238,7 +1949,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
               <tbody className="divide-y divide-slate-100">
                 {recentSales.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-8 text-center text-slate-400">
+                    <td colSpan={10} className="py-8 text-center text-slate-400">
                       {loadingRecent ? 'Syncing sales records...' : 'No sales records found in journal.'}
                     </td>
                   </tr>
@@ -2258,22 +1969,13 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                           className="rounded border-slate-300 text-blue-600"
                         />
                       </td>
-                      <td className="py-2.5 px-3 font-mono font-bold text-blue-700">
-                        {sale.voucherNo}
-                      </td>
-                      <td className="py-2.5 px-3 text-slate-600">
-                        {new Date(sale.date).toLocaleDateString()}
-                      </td>
-                      <td className="py-2.5 px-3 font-semibold text-slate-800">
-                        {sale.customerName || 'Walk-in Customer'}
-                      </td>
-                      <td className="py-2.5 px-3 text-center font-mono">
-                        {sale.items?.length || 1}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-mono">
-                        <span className="font-bold text-slate-900">
-                          {formatETB(sale.totalRevenue || sale.totalAmount)}
-                        </span>
+                      <td className="py-2.5 px-3 font-mono font-bold text-blue-700">{sale.voucherNo}</td>
+                      <td className="py-2.5 px-3 text-slate-600">{new Date(sale.date).toLocaleDateString()}</td>
+                      <td className="py-2.5 px-3 font-semibold text-slate-800">{sale.customerName || 'Walk-in Customer'}</td>
+                      <td className="py-2.5 px-3 text-slate-600">{sale.purpose || 'Standard Sale'}</td>
+                      <td className="py-2.5 px-3 text-center font-mono">{sale.items?.length || 1}</td>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900">
+                        {formatETB(sale.grandTotal || sale.totalRevenue || sale.totalAmount)}
                       </td>
                       <td className="py-2.5 px-3 text-center">
                         <Badge
@@ -2285,7 +1987,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                               : 'red'
                           }
                         >
-                          {sale.paymentStatus || 'posted'}
+                          {sale.paymentStatus || 'paid'}
                         </Badge>
                       </td>
                       <td className="py-2.5 px-3 text-center">
@@ -2299,54 +2001,45 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                               setCurrentBillSale(sale);
                               setThermalBillOpen(true);
                             }}
-                            className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[11px] flex items-center gap-1 border border-blue-200 transition"
-                            title="Print thermal bill or multi-export"
+                            className="px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[11px] flex items-center gap-1 border border-blue-200"
                           >
-                            <Printer size={12} />
-                            Fiscal Slip
+                            <Printer size={12} /> Slip
                           </button>
                           <button
                             type="button"
                             onClick={() => setSuccessVoucher(sale)}
-                            className="p-1 rounded text-slate-400 hover:text-slate-700 transition"
-                            title="View official voucher"
+                            className="p-1 rounded text-slate-400 hover:text-slate-700"
+                            title="View voucher"
                           >
                             <FileText size={14} />
                           </button>
-
-                          {/* Edit Sale Action (Unrestricted for Developer & Admin) */}
                           {(sale.status === 'pending' || isDeveloper || isAdmin) && (
                             <button
                               type="button"
                               onClick={() => handleStartEditSale(sale)}
-                              className="p-1 rounded text-slate-400 hover:text-amber-600 transition"
-                              title="Edit sale details and items"
+                              className="p-1 rounded text-slate-400 hover:text-amber-600"
+                              title="Edit voucher"
                             >
                               <Pencil size={14} />
                             </button>
                           )}
-
-                          {/* Void Sale Action (Developer & Admin) */}
                           {(isDeveloper || isAdmin) && sale.status !== 'voided' && (
                             <button
                               type="button"
                               onClick={() => openApproveModal(sale, 'void')}
-                              className="p-1 rounded text-slate-400 hover:text-rose-600 transition"
-                              title="Void sale voucher (reverses stock and moves to Recycle Bin)"
+                              className="p-1 rounded text-slate-400 hover:text-rose-600"
+                              title="Void voucher"
                             >
                               <Ban size={14} />
                             </button>
                           )}
-
-                          {/* Approval Actions for Reviewers */}
                           {sale.status !== 'posted' && sale.status !== 'voided' && (
                             <div className="flex items-center gap-1 ml-1 pl-1 border-l border-slate-200">
                               {sale.status === 'pending' && (isAdmin || isDeveloper || can('checkReview')) && (
                                 <button
                                   type="button"
                                   onClick={() => openApproveModal(sale, 'check')}
-                                  className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 hover:bg-blue-200 text-blue-800 transition"
-                                  title="Check & review this sale voucher"
+                                  className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 hover:bg-blue-200 text-blue-800"
                                 >
                                   Check
                                 </button>
@@ -2355,22 +2048,21 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                                 <button
                                   type="button"
                                   onClick={() => openApproveModal(sale, 'approve')}
-                                  className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-100 hover:bg-purple-200 text-purple-800 transition"
-                                  title="Approve this sale voucher (updates stock balance)"
+                                  className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-100 hover:bg-purple-200 text-purple-800"
                                 >
                                   Approve
                                 </button>
                               )}
-                              {(sale.status === 'approved' || sale.status === 'checked' || sale.status === 'pending') && (isAdmin || isDeveloper || can('postLedger')) && (
-                                <button
-                                  type="button"
-                                  onClick={() => openApproveModal(sale, 'post')}
-                                  className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 hover:bg-emerald-200 text-emerald-800 transition"
-                                  title="Post voucher to general ledger"
-                                >
-                                  Post
-                                </button>
-                              )}
+                              {(sale.status === 'approved' || sale.status === 'checked' || sale.status === 'pending') &&
+                                (isAdmin || isDeveloper || can('postLedger')) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openApproveModal(sale, 'post')}
+                                    className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 hover:bg-emerald-200 text-emerald-800"
+                                  >
+                                    Post
+                                  </button>
+                                )}
                             </div>
                           )}
                         </div>
@@ -2384,7 +2076,116 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
         )}
       </div>
 
-      {/* ── MODAL: ADD NEW CUSTOMER ── */}
+      {/* ══ MODAL: CUSTOMER LOOKUP ('...' BUTTON) ══════════════════════════════ */}
+      <Modal
+        open={customerLookupOpen}
+        onClose={() => setCustomerLookupOpen(false)}
+        title={`Customer Lookup — ${isCredit ? 'Credit Customers' : 'Cash / Registered Customers'}`}
+        width="max-w-2xl"
+      >
+        <div className="space-y-3 text-xs">
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                autoFocus
+                value={customerSearch}
+                onChange={(e) => setCustomerSearch(e.target.value)}
+                placeholder="Search customer by name, TIN, phone, or address..."
+                className="w-full rounded-xl border border-slate-200 pl-9 pr-3 py-2 text-xs outline-none focus:border-blue-500"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setCustomerLookupOpen(false);
+                setNewCustomerModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 font-bold"
+            >
+              <UserPlus size={14} /> Add Customer
+            </button>
+          </div>
+
+          <div className="max-h-72 overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100">
+            {!isCredit && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedCustomer({ name: 'Walk-in / Cash Customer', customerType: 'walk_in' });
+                  setCustomerLookupOpen(false);
+                }}
+                className="w-full text-left px-3.5 py-2.5 hover:bg-emerald-50 flex items-center justify-between"
+              >
+                <span className="font-bold text-emerald-800">Walk-in / Cash Customer</span>
+                <span className="text-[10px] font-bold uppercase text-emerald-600">Default Cash</span>
+              </button>
+            )}
+            {filteredCustomers.map((c) => (
+              <button
+                key={c._id}
+                type="button"
+                onClick={() => {
+                  setSelectedCustomer(c);
+                  setCustomerLookupOpen(false);
+                }}
+                className="w-full text-left px-3.5 py-2.5 hover:bg-blue-50 flex items-center justify-between gap-3"
+              >
+                <div>
+                  <div className="font-bold text-slate-900">{c.name}</div>
+                  <div className="text-[11px] text-slate-500">
+                    TIN: <span className="font-mono">{c.tinNumber || '—'}</span> · Phone: {c.phone || '—'} · {c.address || '—'}
+                  </div>
+                </div>
+                <div className="text-right shrink-0">
+                  <div className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+                    {c.customerType || 'regular'}
+                  </div>
+                  {c.creditLimit > 0 && (
+                    <div className="text-[10px] font-mono text-amber-700 mt-0.5">
+                      Limit: {formatNum(c.creditLimit)}
+                    </div>
+                  )}
+                  {Number(c.currentBalance) > 0 && (
+                    <div className="text-[10px] font-mono text-slate-700">
+                      AR: {formatNum(c.currentBalance)}
+                    </div>
+                  )}
+                  {Number(c.overdueBalance) > 0 && (
+                    <div className="text-[10px] font-mono font-bold text-rose-600">
+                      Overdue: {formatNum(c.overdueBalance)}
+                    </div>
+                  )}
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      </Modal>
+
+      {/* ══ MODAL: ATTACH FILE ═════════════════════════════════════════════════ */}
+      <Modal
+        open={attachModalOpen}
+        onClose={() => setAttachModalOpen(false)}
+        title="Voucher Supporting Attachments (Delivery Notes, LPOs, Payment Slips)"
+        width="max-w-lg"
+      >
+        <div className="space-y-4">
+          <AttachmentUploader attachments={attachments} onAttachmentsChange={setAttachments} />
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setAttachModalOpen(false)}
+              className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 text-xs font-bold"
+            >
+              Done ({attachments.length} attached)
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* ══ MODAL: ADD NEW CUSTOMER ════════════════════════════════════════════ */}
       <Modal
         open={newCustomerModalOpen}
         onClose={() => setNewCustomerModalOpen(false)}
@@ -2393,46 +2194,33 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
       >
         <form onSubmit={handleCreateNewCustomer} className="space-y-4">
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
-              Customer / Organization Name *
-            </label>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Customer / Organization Name *</label>
             <input
               type="text"
               required
               value={newCustomerForm.name}
-              onChange={(e) =>
-                setNewCustomerForm({ ...newCustomerForm, name: e.target.value })
-              }
+              onChange={(e) => setNewCustomerForm({ ...newCustomerForm, name: e.target.value })}
               placeholder="e.g. Skyline Hospitality Trading"
               className="w-full rounded-xl border border-slate-200 py-2 px-3 text-xs outline-none focus:border-blue-500"
               autoFocus
             />
           </div>
-
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Phone Number
-              </label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Phone Number</label>
               <input
                 type="text"
                 value={newCustomerForm.phone}
-                onChange={(e) =>
-                  setNewCustomerForm({ ...newCustomerForm, phone: e.target.value })
-                }
+                onChange={(e) => setNewCustomerForm({ ...newCustomerForm, phone: e.target.value })}
                 placeholder="0911..."
                 className="w-full rounded-xl border border-slate-200 py-2 px-3 text-xs outline-none focus:border-blue-500"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Customer Type
-              </label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Customer Type</label>
               <select
                 value={newCustomerForm.customerType}
-                onChange={(e) =>
-                  setNewCustomerForm({ ...newCustomerForm, customerType: e.target.value })
-                }
+                onChange={(e) => setNewCustomerForm({ ...newCustomerForm, customerType: e.target.value })}
                 className="w-full rounded-xl border border-slate-200 py-2 px-3 text-xs outline-none focus:border-blue-500 bg-white"
               >
                 <option value="regular">Regular Customer</option>
@@ -2442,53 +2230,38 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
               </select>
             </div>
           </div>
-
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                TIN Number
-              </label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">TIN Number</label>
               <input
                 type="text"
                 value={newCustomerForm.tinNumber}
-                onChange={(e) =>
-                  setNewCustomerForm({ ...newCustomerForm, tinNumber: e.target.value })
-                }
+                onChange={(e) => setNewCustomerForm({ ...newCustomerForm, tinNumber: e.target.value })}
                 placeholder="0001234567"
                 className="w-full rounded-xl border border-slate-200 py-2 px-3 text-xs outline-none focus:border-blue-500"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Credit Limit (ETB)
-              </label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Credit Limit (ETB)</label>
               <input
                 type="number"
                 min="0"
                 value={newCustomerForm.creditLimit}
-                onChange={(e) =>
-                  setNewCustomerForm({ ...newCustomerForm, creditLimit: Number(e.target.value) || 0 })
-                }
+                onChange={(e) => setNewCustomerForm({ ...newCustomerForm, creditLimit: Number(e.target.value) || 0 })}
                 className="w-full rounded-xl border border-slate-200 py-2 px-3 text-xs outline-none focus:border-blue-500 font-mono"
               />
             </div>
           </div>
-
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
-              Physical Location
-            </label>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Address</label>
             <input
               type="text"
               value={newCustomerForm.address}
-              onChange={(e) =>
-                setNewCustomerForm({ ...newCustomerForm, address: e.target.value })
-              }
-              placeholder="e.g. Bole Medhanialem, Addis Ababa"
+              onChange={(e) => setNewCustomerForm({ ...newCustomerForm, address: e.target.value })}
+              placeholder="Bole Medhanialem, Addis Ababa"
               className="w-full rounded-xl border border-slate-200 py-2 px-3 text-xs outline-none focus:border-blue-500"
             />
           </div>
-
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
             <button
               type="button"
@@ -2508,236 +2281,70 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
         </form>
       </Modal>
 
-      {/* ── MODAL: SALE SUCCESS & PRINTABLE VOUCHER ── */}
+      {/* ══ MODAL: SALE SUCCESS & PRINTABLE VOUCHER ════════════════════════════ */}
       {successVoucher && (
         <Modal
           open={Boolean(successVoucher)}
           onClose={() => setSuccessVoucher(null)}
-          title={
-            successVoucher.status === 'pending'
-              ? 'Sales Invoice Submitted (Awaiting Approval)'
-              : 'Sales Invoice Posted Successfully'
-          }
+          title={`Sales Voucher ${successVoucher.voucherNo} (${successVoucher.status === 'pending' ? 'Awaiting Approval' : 'Posted'})`}
           width="max-w-2xl"
         >
-          <div className="space-y-6">
-            {successVoucher.status === 'pending' ? (
-              <div className="flex items-center gap-3 p-4 bg-amber-50 border border-amber-200 rounded-2xl text-amber-900">
-                <Clock size={24} className="text-amber-600 shrink-0" />
-                <div>
-                  <h4 className="font-bold text-sm">
-                    Invoice {successVoucher.voucherNo} Recorded (Awaiting Approval)
-                  </h4>
-                  <p className="text-xs text-amber-700 mt-0.5">
-                    This sale has been submitted to authorized approvers. Stock balance will be deducted once reviewed and approved.
-                  </p>
+          <div className="space-y-4">
+            <div className="flex items-center gap-3 p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-900 text-xs">
+              <CheckCircle size={20} className="text-emerald-600 shrink-0" />
+              <div>
+                <div className="font-bold">
+                  Voucher {successVoucher.voucherNo} Saved · Purpose: {successVoucher.purpose || 'Standard Sale'}
+                </div>
+                <div className="text-emerald-700">
+                  Total: {formatETB(successVoucher.grandTotal || successVoucher.totalRevenue || successVoucher.totalAmount)}
+                  {successVoucher.withholdingEnabled ? ` (After ${formatETB(successVoucher.withholdingAmount)} Withholding)` : ''}
                 </div>
               </div>
-            ) : (
-              <div className="flex items-center gap-3 p-4 bg-emerald-50 border border-emerald-200 rounded-2xl text-emerald-900">
-                <CheckCircle size={24} className="text-emerald-600 shrink-0" />
-                <div>
-                  <h4 className="font-bold text-sm">
-                    Invoice {successVoucher.voucherNo} Posted ({successVoucher.fsNo || 'FS Auto'})
-                  </h4>
-                  <p className="text-xs text-emerald-700 mt-0.5">
-                    Stock has been deducted from store inventory and recorded in the permanent sales ledger.
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {/* Printable Voucher Preview */}
-            <div
-              id="printable-voucher"
-              className="border border-slate-200 rounded-2xl p-6 bg-white space-y-4 shadow-sm"
-            >
-              <div className="flex justify-between items-start border-b border-slate-100 pb-4">
-                <div className="flex items-center gap-3">
-                  <div className="h-12 w-12 rounded-xl bg-white p-1 border border-slate-200 shadow-sm flex items-center justify-center shrink-0">
-                    <img src="/logo.png" alt="Sharp Plus Logo" className="h-full w-full object-contain" />
-                  </div>
-                  <div>
-                    <h3 className="font-black text-lg text-slate-900 uppercase tracking-tight">
-                      Sharp Plus Trading PLC
-                    </h3>
-                    <p className="text-xs text-slate-500">Official Sales Voucher &amp; Tax Receipt</p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <span className="font-mono font-black text-blue-700 text-base">
-                    {successVoucher.voucherNo}
-                  </span>
-                  <p className="text-[11px] text-slate-500">
-                    Date: {new Date(successVoucher.date).toLocaleDateString()}
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4 text-xs bg-slate-50/70 p-3 rounded-xl">
-                <div>
-                  <span className="text-slate-400 font-medium">Billed To:</span>
-                  <p className="font-bold text-slate-800 text-sm">
-                    {successVoucher.customerName || 'Walk-in Customer'}
-                  </p>
-                  {successVoucher.customerPhone && (
-                    <p className="text-slate-600">Phone: {successVoucher.customerPhone}</p>
-                  )}
-                  {successVoucher.customerAddress && (
-                    <p className="text-slate-600">Address: {successVoucher.customerAddress}</p>
-                  )}
-                </div>
-                <div className="text-right space-y-1">
-                  <div>
-                    <span className="text-slate-400">Payment Type: </span>
-                    <span className="font-bold text-slate-800 uppercase">
-                      {successVoucher.paymentType}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400">Fiscal FS #: </span>
-                    <span className="font-mono font-bold text-blue-700">
-                      {successVoucher.fsNo || 'Auto'}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400">Status: </span>
-                    <span className="font-bold text-emerald-600 capitalize">
-                      {successVoucher.paymentStatus || 'Paid'}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Items Summary Table */}
-              <table className="w-full text-xs text-left">
-                <thead>
-                  <tr className="border-b border-slate-100 text-slate-400 font-bold uppercase text-[10px]">
-                    <th className="py-2">Item</th>
-                    <th className="py-2 text-right">Qty</th>
-                    <th className="py-2 text-right">Unit Price</th>
-                    <th className="py-2 text-right">Total</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {successVoucher.items?.map((item, idx) => (
-                    <tr key={idx}>
-                      <td className="py-2 font-medium text-slate-800">
-                        {item.material?.name || `Product #${idx + 1}`}
-                      </td>
-                      <td className="py-2 text-right font-mono">{item.quantity}</td>
-                      <td className="py-2 text-right font-mono">{formatETB(item.sellingPrice)}</td>
-                      <td className="py-2 text-right font-mono font-bold text-slate-900">
-                        {formatETB(Number(item.quantity) * Number(item.sellingPrice))}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr className="border-t-2 border-slate-200">
-                    <td colSpan={3} className="py-2 text-right font-bold text-slate-700">
-                      Grand Total (VAT Included):
-                    </td>
-                    <td className="py-2 text-right font-mono font-black text-slate-950 text-sm">
-                      {formatETB(successVoucher.totalRevenue || successVoucher.totalAmount)}
-                    </td>
-                  </tr>
-                </tfoot>
-              </table>
             </div>
 
-            <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setSuccessVoucher(null)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition"
+                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
               >
                 Close
               </button>
-              {(isDeveloper || isAdmin) && successVoucher.status !== 'voided' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const v = successVoucher;
-                    setSuccessVoucher(null);
-                    openApproveModal(v, 'void');
-                  }}
-                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-xs font-bold text-white flex items-center gap-1.5 shadow transition"
-                  title="Void this voucher and reverse stock to Recycle Bin"
-                >
-                  <Ban size={14} />
-                  Void to Recycle Bin
-                </button>
-              )}
-              {(isDeveloper || isAdmin || successVoucher.status === 'pending') && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const v = successVoucher;
-                    setSuccessVoucher(null);
-                    handleStartEditSale(v);
-                  }}
-                  className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-xs font-bold text-white flex items-center gap-1.5 shadow transition"
-                  title="Edit details of this sale voucher"
-                >
-                  <Pencil size={14} />
-                  Edit Sale
-                </button>
-              )}
               <button
                 type="button"
                 onClick={() => openThermalPrintWindow(successVoucher, { taxRate })}
-                className="px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-bold flex items-center gap-1.5 shadow-xs transition"
-                title="Direct Print 80mm POS Slip"
+                className="px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-bold flex items-center gap-1.5"
               >
-                <Printer size={14} />
-                Print Bill
+                <Printer size={14} /> Print Bill
               </button>
-
-              {/* Direct Export Dropdown with Extension Selection */}
               <div className="relative" ref={successExportDropdownRef}>
                 <button
                   type="button"
                   onClick={() => setSuccessExportDropdownOpen(!successExportDropdownOpen)}
-                  className="px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs font-bold flex items-center gap-1.5 shadow-xs transition"
-                  title="Export file by selecting extension"
+                  className="px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs font-bold flex items-center gap-1.5"
                 >
-                  <Download size={14} className="text-emerald-600" />
-                  <span>Export</span>
-                  <ChevronDown size={13} className={`transition-transform duration-200 text-slate-500 ${successExportDropdownOpen ? 'rotate-180' : ''}`} />
+                  <Download size={14} /> Export <ChevronDown size={13} />
                 </button>
-
                 {successExportDropdownOpen && (
-                  <div className="absolute right-0 bottom-full mb-2 w-64 rounded-2xl border border-slate-200 bg-white shadow-2xl p-2 z-50 text-xs animate-in fade-in zoom-in-95 duration-100">
-                    <div className="px-2.5 py-1 text-[10px] uppercase font-bold text-slate-500 tracking-wider border-b border-slate-100 flex items-center justify-between">
-                      <span>Select File Extension</span>
-                      <span className="text-[9px] text-emerald-600 font-normal">Direct Download</span>
-                    </div>
-                    <div className="py-1 space-y-0.5">
-                      {EXPORT_FORMATS.map((fmt) => (
-                        <button
-                          key={fmt.id}
-                          type="button"
-                          onClick={() => {
-                            setSuccessExportDropdownOpen(false);
-                            exportBillByFormat(fmt.id, successVoucher, { taxRate });
-                          }}
-                          className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-700 hover:bg-slate-100 transition text-left group"
-                        >
-                          <div className="flex items-center gap-2">
-                            <Download size={13} className="text-slate-400 group-hover:text-emerald-600" />
-                            <span className="font-semibold text-slate-800">{fmt.name}</span>
-                          </div>
-                          <span className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-bold ${fmt.badgeClass}`}>
-                            {fmt.ext}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
+                  <div className="absolute right-0 bottom-full mb-2 w-60 rounded-xl border border-slate-200 bg-white shadow-xl p-1.5 z-50 text-xs">
+                    {EXPORT_FORMATS.map((fmt) => (
+                      <button
+                        key={fmt.id}
+                        type="button"
+                        onClick={() => {
+                          setSuccessExportDropdownOpen(false);
+                          exportBillByFormat(fmt.id, successVoucher, { taxRate });
+                        }}
+                        className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-100 text-left"
+                      >
+                        <span className="font-semibold">{fmt.name}</span>
+                        <span className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-bold ${fmt.badgeClass}`}>{fmt.ext}</span>
+                      </button>
+                    ))}
                   </div>
                 )}
               </div>
-
               <button
                 type="button"
                 onClick={() => {
@@ -2746,24 +2353,17 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                   setCurrentBillSale(v);
                   setThermalBillOpen(true);
                 }}
-                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-xs font-bold text-white flex items-center gap-1.5 shadow transition"
+                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-xs font-bold text-white flex items-center gap-1.5"
               >
-                <Eye size={14} />
-                View Full Bill
+                <Eye size={14} /> View Full Bill
               </button>
             </div>
           </div>
         </Modal>
       )}
 
-      {/* ── MODAL: FISCAL THERMAL BILL & MULTI-EXPORT ── */}
-      <ThermalBillModal
-        open={thermalBillOpen}
-        onClose={() => setThermalBillOpen(false)}
-        sale={currentBillSale}
-      />
+      <ThermalBillModal open={thermalBillOpen} onClose={() => setThermalBillOpen(false)} sale={currentBillSale} />
 
-      {/* ── MODAL: WORKFLOW APPROVAL / ADVANCE ── */}
       {approveOpen && approveTxn && (
         <ApproveModal
           open={approveOpen}

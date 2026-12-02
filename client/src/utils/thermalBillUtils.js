@@ -1023,16 +1023,32 @@ export const openA4PrintWindow = (sale, config = {}) => {
     return { desc, qty, uom, price, amount };
   });
 
-  const taxRate = typeof config.taxRate === 'number' ? config.taxRate : 15;
-  let taxable = subtotal;
+  const withholdingAmt =
+    sale?.withholdingEnabled && Number(sale?.withholdingAmount) > 0
+      ? Number(sale.withholdingAmount)
+      : 0;
+  if (sale?.grandTotal && Number(sale.grandTotal) > 0) {
+    subtotal = Number(sale.grandTotal);
+  } else if (sale?.totalRevenue && Number(sale.totalRevenue) > 0) {
+    subtotal = Number(sale.totalRevenue);
+  }
+
+  const taxRate =
+    sale?.taxRate !== undefined && sale?.taxRate !== null
+      ? Number(sale.taxRate)
+      : typeof config.taxRate === 'number'
+      ? config.taxRate
+      : 15;
+  const grossBeforeWh = subtotal + withholdingAmt;
+  let taxable = grossBeforeWh;
   let taxAmount = 0;
   if (taxRate > 0) {
-    if (sale?.taxableAmount && sale?.vatAmount && Number(sale.taxRate) === taxRate) {
+    if (sale?.taxableAmount !== undefined && sale?.vatAmount !== undefined && Number(sale.taxRate) === taxRate) {
       taxable = Number(sale.taxableAmount);
       taxAmount = Number(sale.vatAmount);
     } else {
-      taxable = subtotal / (1 + taxRate / 100);
-      taxAmount = subtotal - taxable;
+      taxable = grossBeforeWh / (1 + taxRate / 100);
+      taxAmount = grossBeforeWh - taxable;
     }
   }
 
@@ -1340,6 +1356,7 @@ export const openA4PrintWindow = (sale, config = {}) => {
               <div style="display: flex; justify-content: space-between;"><span style="color: #475569; font-weight: 600;">Voucher No:</span> <b class="font-mono">${invoiceNo}</b></div>
               <div style="display: flex; justify-content: space-between;"><span style="color: #475569; font-weight: 600;">Date:</span> <span class="font-mono">${dateStr}</span></div>
               <div style="display: flex; justify-content: space-between;"><span style="color: #475569; font-weight: 600;">Store:</span> <span>${sale?.storeLocation || sale?.store || 'Main Store'}</span></div>
+              ${sale?.purpose && sale.purpose !== 'Standard Sale' ? `<div style="display: flex; justify-content: space-between;"><span style="color: #475569; font-weight: 600;">Purpose:</span> <span>${sale.purpose}</span></div>` : ''}
               ${isCredit ? `<div style="display: flex; justify-content: space-between; color: #92400e; font-weight: 600; padding-top: 2px; border-top: 1px solid #e2e8f0;"><span>Term:</span> <span>Credit Sale</span></div>` : ''}
             </div>
           </div>
@@ -1384,6 +1401,11 @@ export const openA4PrintWindow = (sale, config = {}) => {
               <span style="color: #475569;">VAT (${taxRate}%):</span>
               <span class="font-mono">ETB ${formatNumber(taxAmount, 2)}</span>
             </div>
+            ${withholdingAmt > 0 ? `
+            <div class="summary-row" style="color: #be123c;">
+              <span>Withholding (${sale?.withholdingRate || 2}%):</span>
+              <span class="font-mono">-ETB ${formatNumber(withholdingAmt, 2)}</span>
+            </div>` : ''}
             <div class="summary-total">
               <span>Total (ETB):</span>
               <span class="font-mono">ETB ${formatNumber(subtotal, 2)}</span>

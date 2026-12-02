@@ -140,6 +140,15 @@ export default function ThermalBillModal({ open, onClose, sale }) {
   ] : []);
 
   // Processed Items and Financial Calculations (Unconditionally called before any return)
+  const withholdingAmt =
+    sale?.withholdingEnabled && Number(sale?.withholdingAmount) > 0
+      ? Number(sale.withholdingAmount)
+      : 0;
+  const effectiveTaxRate =
+    sale?.taxRate !== undefined && sale?.taxRate !== null
+      ? Number(sale.taxRate)
+      : Number(config.taxRate !== undefined ? config.taxRate : 15);
+
   const { totalRevenue, taxable, taxAmount, processedItems } = useMemo(() => {
     if (!sale) {
       return { totalRevenue: 0, taxable: 0, taxAmount: 0, processedItems: [] };
@@ -155,22 +164,25 @@ export default function ThermalBillModal({ open, onClose, sale }) {
       return { desc, qty, uom, price, amount };
     });
 
-    if (sale?.totalRevenue && Number(sale.totalRevenue) > 0) {
+    if (sale?.grandTotal && Number(sale.grandTotal) > 0) {
+      rev = Number(sale.grandTotal);
+    } else if (sale?.totalRevenue && Number(sale.totalRevenue) > 0) {
       rev = Number(sale.totalRevenue);
     } else if (sale?.totalAmount && Number(sale.totalAmount) > 0) {
       rev = Number(sale.totalAmount);
     }
 
-    const tRate = Number(config.taxRate !== undefined ? config.taxRate : 15);
-    let taxb = rev;
+    const tRate = effectiveTaxRate;
+    const grossBeforeWh = rev + withholdingAmt;
+    let taxb = grossBeforeWh;
     let taxVal = 0;
     if (tRate > 0) {
-      if (sale?.taxableAmount && sale?.vatAmount && Number(sale.taxRate) === tRate) {
+      if (sale?.taxableAmount !== undefined && sale?.vatAmount !== undefined && Number(sale.taxRate) === tRate) {
         taxb = Number(sale.taxableAmount);
         taxVal = Number(sale.vatAmount);
       } else {
-        taxb = rev / (1 + tRate / 100);
-        taxVal = rev - taxb;
+        taxb = grossBeforeWh / (1 + tRate / 100);
+        taxVal = grossBeforeWh - taxb;
       }
     }
 
@@ -180,7 +192,7 @@ export default function ThermalBillModal({ open, onClose, sale }) {
       taxAmount: taxVal,
       processedItems: list,
     };
-  }, [items, sale, config.taxRate]);
+  }, [items, sale, effectiveTaxRate, withholdingAmt]);
 
   // Workflow Participant Details
   const preparedByName =
@@ -650,9 +662,15 @@ export default function ThermalBillModal({ open, onClose, sale }) {
                   <span className="font-mono">{toAsteriskAmount(taxable, 2)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>TAX1 {config.taxRate}%</span>
+                  <span>TAX1 {effectiveTaxRate}%</span>
                   <span className="font-mono">{toAsteriskAmount(taxAmount, 2)}</span>
                 </div>
+                {withholdingAmt > 0 && (
+                  <div className="flex justify-between text-rose-800">
+                    <span>WITHHOLDING ({sale?.withholdingRate || 2}%)</span>
+                    <span className="font-mono">-{toAsteriskAmount(withholdingAmt, 2)}</span>
+                  </div>
+                )}
               </div>
 
               <div className="my-1.5 border-b border-dashed border-slate-400" />
@@ -857,6 +875,12 @@ export default function ThermalBillModal({ open, onClose, sale }) {
                         <span className="text-slate-600 font-semibold">Store:</span>
                         <span className="text-slate-900 font-medium">{sale?.storeLocation || sale?.store || 'Main Store'}</span>
                       </div>
+                      {sale?.purpose && sale.purpose !== 'Standard Sale' && (
+                        <div className="flex justify-between">
+                          <span className="text-slate-600 font-semibold">Purpose:</span>
+                          <span className="text-slate-900 font-medium">{sale.purpose}</span>
+                        </div>
+                      )}
                       {isCredit && (
                         <div className="flex justify-between text-amber-800 font-semibold pt-0.5 border-t border-slate-200">
                           <span>Term:</span>
@@ -908,9 +932,15 @@ export default function ThermalBillModal({ open, onClose, sale }) {
                         <span className="font-mono font-medium">ETB {formatNumber(taxable, 2)}</span>
                       </div>
                       <div className="flex justify-between text-slate-700">
-                        <span>VAT (TAX1 {config.taxRate}%):</span>
+                        <span>VAT (TAX1 {effectiveTaxRate}%):</span>
                         <span className="font-mono font-medium">ETB {formatNumber(taxAmount, 2)}</span>
                       </div>
+                      {withholdingAmt > 0 && (
+                        <div className="flex justify-between text-rose-700">
+                          <span>Withholding ({sale?.withholdingRate || 2}%):</span>
+                          <span className="font-mono font-medium">-ETB {formatNumber(withholdingAmt, 2)}</span>
+                        </div>
+                      )}
                       <div className="flex justify-between font-black text-slate-950 text-sm pt-1 border-t border-slate-300">
                         <span>Total (ETB):</span>
                         <span className="font-mono">ETB {formatNumber(totalRevenue, 2)}</span>
