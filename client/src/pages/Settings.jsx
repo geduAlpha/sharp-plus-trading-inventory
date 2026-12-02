@@ -692,25 +692,8 @@ export default function Settings() {
     setDirectCommStatus(null);
     try {
       const saveRes = await api.put('/settings', systemForm);
-      let dc = saveRes.data?.directCommunication || null;
-      const connRes = await api.post('/integrations/remote-erp', {
-        name: cfg.thirdPartyName?.trim() || 'Third-Party Remote ERP',
-        erpType: cfg.thirdPartyPlatform || 'generic_rest',
-        baseUrl: cfg.thirdPartyBaseUrl.trim(),
-        authType: cfg.thirdPartyAuthType || 'api_key',
-        authHeaderName: cfg.thirdPartyAuthHeader || 'X-API-Key',
-        authCredentials: cfg.thirdPartyApiKey || cfg.thirdPartySecretKey || '',
-      });
-      if (connRes.data?.directCommunication) {
-        dc = connRes.data.directCommunication;
-      }
-      if (cfg.webhookCallbackUrl?.trim()) {
-        await api.post('/integrations/webhooks', {
-          name: `${cfg.thirdPartyName?.trim() || 'Third-Party'} Webhook`,
-          url: cfg.webhookCallbackUrl.trim(),
-          secret: cfg.webhookSigningSecret?.trim() || undefined,
-        });
-      }
+      setSystemForm((prev) => ({ ...prev, ...saveRes.data }));
+      const dc = saveRes.data?.directCommunication || null;
       setDirectCommStatus(dc);
       setHasUnsavedPerms(false);
       setSystemSuccess(
@@ -5375,12 +5358,14 @@ export default function Settings() {
 
               {/* Auth Header Field */}
               <div>
-                <label className="block text-xs font-bold text-ink-700 mb-1">API Auth Header Name</label>
+                <label className="block text-xs font-bold text-ink-700 mb-1">
+                  API Auth Header Name <span className="text-[10px] font-normal text-ink-400">(HTTP Header)</span>
+                </label>
                 <input
                   type="text"
                   value={systemForm.externalApiConfig?.authHeaderName || 'X-API-Key'}
                   onChange={(e) => updateApiCfg({ authHeaderName: e.target.value })}
-                  placeholder="X-API-Key"
+                  placeholder="e.g. X-API-Key or Authorization"
                   className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-mono outline-none focus:border-indigo-500"
                 />
               </div>
@@ -5541,12 +5526,14 @@ export default function Settings() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-ink-700 mb-1">Remote Auth Header Name</label>
+                <label className="block text-xs font-bold text-ink-700 mb-1">
+                  Remote Auth Header Name <span className="text-[10px] font-normal text-ink-400">(HTTP Header)</span>
+                </label>
                 <input
                   type="text"
                   value={systemForm.externalApiConfig?.thirdPartyAuthHeader || 'X-API-Key'}
                   onChange={(e) => updateApiCfg({ thirdPartyAuthHeader: e.target.value })}
-                  placeholder="X-API-Key"
+                  placeholder="e.g. X-API-Key or Authorization"
                   className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-mono outline-none focus:border-emerald-500"
                 />
               </div>
@@ -5591,6 +5578,30 @@ export default function Settings() {
                   value={systemForm.externalApiConfig?.webhookSigningSecret || ''}
                   onChange={(e) => updateApiCfg({ webhookSigningSecret: e.target.value })}
                   placeholder="whsec_..."
+                  className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-mono outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-ink-700 mb-1">
+                  Health / Status Check Path <span className="text-[10px] font-normal text-ink-400">(auto-detected if 404)</span>
+                </label>
+                <input
+                  type="text"
+                  value={systemForm.externalApiConfig?.thirdPartyHealthPath || '/'}
+                  onChange={(e) => updateApiCfg({ thirdPartyHealthPath: e.target.value })}
+                  placeholder="e.g. / or /api/health or /ping"
+                  className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-mono outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-ink-700 mb-1">Push Sync Endpoint Path</label>
+                <input
+                  type="text"
+                  value={systemForm.externalApiConfig?.thirdPartyPushPath || '/sync/receive'}
+                  onChange={(e) => updateApiCfg({ thirdPartyPushPath: e.target.value })}
+                  placeholder="/sync/receive"
                   className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-mono outline-none focus:border-emerald-500"
                 />
               </div>

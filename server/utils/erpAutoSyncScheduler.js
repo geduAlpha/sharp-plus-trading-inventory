@@ -8,6 +8,9 @@ const {
   IntegrationLog,
 } = require('../models/ErpIntegration');
 
+const isValidHttpHeaderName = (name) =>
+  typeof name === 'string' && /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(name.trim());
+
 const buildRemoteHeaders = (conn, extra = {}) => {
   const headers = {
     Accept: 'application/json',
@@ -18,8 +21,9 @@ const buildRemoteHeaders = (conn, extra = {}) => {
   if (conn.tinNumber) {
     headers['X-TIN-Number'] = String(conn.tinNumber);
   }
+  const safeHeaderName = isValidHttpHeaderName(conn.authHeaderName) ? conn.authHeaderName.trim() : 'X-API-Key';
   if (conn.authType === 'api_key' && conn.authCredentials) {
-    headers[conn.authHeaderName || 'X-API-Key'] = conn.authCredentials;
+    headers[safeHeaderName] = conn.authCredentials;
   } else if (conn.authType === 'bearer' && conn.authCredentials) {
     headers.Authorization = conn.authCredentials.startsWith('Bearer ')
       ? conn.authCredentials
@@ -29,8 +33,8 @@ const buildRemoteHeaders = (conn, extra = {}) => {
       ? Buffer.from(conn.authCredentials).toString('base64')
       : conn.authCredentials;
     headers.Authorization = `Basic ${encoded}`;
-  } else if (conn.authType === 'custom_header' && conn.authHeaderName && conn.authCredentials) {
-    headers[conn.authHeaderName] = conn.authCredentials;
+  } else if (conn.authType === 'custom_header' && conn.authCredentials) {
+    headers[safeHeaderName] = conn.authCredentials;
   }
   return headers;
 };
@@ -60,7 +64,8 @@ const fetchWithTimeout = async (url, options = {}, timeoutMs = 8000) => {
 };
 
 /**
- * Perform an immediate direct handshake (/ping) and optional initial stock/transaction push
+ * Perform an immediate direct handshake (with smart multi-path fallback on 404)
+ * and optional initial stock/transaction push
  */
 const performDirectHandshakeAndSync = async (conn, { pushSnapshot = false } = {}) => {
   if (!conn?.baseUrl) {
@@ -68,25 +73,74 @@ const performDirectHandshakeAndSync = async (conn, { pushSnapshot = false } = {}
   }
 
   const startedAt = Date.now();
-  const pingUrl = joinUrl(conn.baseUrl, conn.endpoints?.healthPath || '/ping');
   const headers = buildRemoteHeaders(conn);
+  const configuredHealth = conn.endpoints?.healthPath ? String(conn.endpoints.healthPath).trim() : '/ping';
+
+  // Smart fallback order: try configured path first, then standard ERP API & root endpoints on 404/405
+  const candidatePaths = Array.from(
+    new Set([
+      configuredHealth,
+      '/api/external/v1/ping',
+      '/api/health',
+      '/health',
+      '/api/v1/ping',
+      '/ping',
+      '/api',
+      '/',
+    ].filter(Boolean))
+  );
 
   let connected = false;
   let statusCode = 0;
   let message = '';
+  let resolvedHealthPath = configuredHealth;
+  let resolvedPingUrl = joinUrl(conn.baseUrl, configuredHealth);
   let initialSyncPushed = false;
   let pushedCount = 0;
 
   try {
-    const pingRes = await fetchWithTimeout(pingUrl, { method: 'GET', headers }, 8000);
-    statusCode = pingRes.status;
-    connected = pingRes.ok;
-    message = pingRes.ok
-      ? `Direct API handshake succeeded (HTTP ${pingRes.status})`
-      : `Remote ERP responded HTTP ${pingRes.status}`;
+    let pingRes = null;
+    for (const candidate of candidatePaths) {
+      const candidateUrl = joinUrl(conn.baseUrl, candidate);
+      try {
+        const res = await fetchWithTimeout(candidateUrl, { method: 'GET', headers }, 8000);
+        pingRes = res;
+        statusCode = res.status;
+        resolvedPingUrl = candidateUrl;
+        resolvedHealthPath = candidate;
+
+        if (res.ok) {
+          connected = true;
+          break;
+        }
+        // If not 404/405 (e.g. 401/403/500), stop probing further paths
+        if (res.status !== 404 && res.status !== 405) {
+          break;
+        }
+      } catch (innerErr) {
+        // Network failure (DNS/ECONNREFUSED/Timeout) — no need to try 7 paths against an unreachable host
+        statusCode = 0;
+        message = innerErr.name === 'AbortError' ? 'Handshake timed out (8s)' : innerErr.message;
+        pingRes = null;
+        break;
+      }
+    }
+
+    if (pingRes) {
+      if (connected) {
+        message = `Direct API handshake succeeded on ${resolvedHealthPath} (HTTP ${statusCode})`;
+      } else if (statusCode === 401 || statusCode === 403) {
+        message = `Remote ERP reachable on ${resolvedHealthPath}, but rejected credentials (HTTP ${statusCode})`;
+      } else {
+        message = `Remote ERP responded HTTP ${statusCode} on ${resolvedHealthPath}`;
+      }
+    } else if (!message) {
+      message = 'Remote ERP did not respond.';
+    }
 
     if (connected && pushSnapshot) {
-      const pushUrl = joinUrl(conn.baseUrl, conn.endpoints?.pushPath || '/sync/receive');
+      const pushPath = conn.endpoints?.pushPath || '/sync/receive';
+      const pushUrl = joinUrl(conn.baseUrl, pushPath);
       const [materials, transactions] = await Promise.all([
         RawMaterial.find({ deletedAt: null, isActive: true })
           .select('code name category unit currentStock reorderLevel unitCost storeLocation updatedAt')
@@ -113,7 +167,9 @@ const performDirectHandshakeAndSync = async (conn, { pushSnapshot = false } = {}
         10000
       );
 
-      if (pushRes.ok) {
+      // Verify remote actually accepted JSON sync (avoid counting HTML login redirects as a JSON push)
+      const isJsonResponse = pushRes.data && !pushRes.data.raw;
+      if (pushRes.ok && isJsonResponse) {
         initialSyncPushed = true;
         pushedCount = materials.length + transactions.length;
         message = `Handshake OK & pushed ${materials.length} items + ${transactions.length} transactions`;
@@ -128,21 +184,23 @@ const performDirectHandshakeAndSync = async (conn, { pushSnapshot = false } = {}
   const durationMs = Date.now() - startedAt;
 
   if (conn._id) {
+    const updateSet = {
+      lastSyncAt: new Date(),
+      lastSyncStatus: connected ? 'success' : 'failed',
+      lastSyncMessage: message,
+    };
+    if (connected && resolvedHealthPath !== configuredHealth) {
+      updateSet['endpoints.healthPath'] = resolvedHealthPath;
+    }
     await RemoteErpConnection.updateOne(
       { _id: conn._id },
-      {
-        $set: {
-          lastSyncAt: new Date(),
-          lastSyncStatus: connected ? 'success' : 'failed',
-          lastSyncMessage: message,
-        },
-      }
+      { $set: updateSet }
     ).catch(() => {});
   }
 
   await IntegrationLog.create({
     direction: 'remote_sync',
-    eventOrEndpoint: `DIRECT HANDSHAKE -> ${pingUrl}`,
+    eventOrEndpoint: `DIRECT HANDSHAKE -> ${resolvedPingUrl}`,
     method: 'GET',
     statusCode,
     success: connected,
@@ -157,6 +215,8 @@ const performDirectHandshakeAndSync = async (conn, { pushSnapshot = false } = {}
     connected,
     statusCode,
     durationMs,
+    url: resolvedPingUrl,
+    resolvedHealthPath,
     initialSyncPushed,
     pushedCount,
     message,
@@ -204,6 +264,11 @@ const syncRemoteFromSettingsConfig = async (apiCfg, actor = null) => {
       const parsed = new URL(baseUrl);
       if (['http:', 'https:'].includes(parsed.protocol)) {
         const credentials = apiCfg.thirdPartyApiKey || apiCfg.thirdPartySecretKey || '';
+        const safeAuthHeader = isValidHttpHeaderName(apiCfg.thirdPartyAuthHeader)
+          ? apiCfg.thirdPartyAuthHeader.trim()
+          : 'X-API-Key';
+        const customHealthPath = apiCfg.thirdPartyHealthPath ? String(apiCfg.thirdPartyHealthPath).trim() : '/ping';
+        const customPushPath = apiCfg.thirdPartyPushPath ? String(apiCfg.thirdPartyPushPath).trim() : '/sync/receive';
         conn = await RemoteErpConnection.findOne({ baseUrl });
         if (!conn) {
           conn = await RemoteErpConnection.create({
@@ -211,8 +276,15 @@ const syncRemoteFromSettingsConfig = async (apiCfg, actor = null) => {
             erpType: apiCfg.thirdPartyPlatform || 'generic_rest',
             baseUrl,
             authType: apiCfg.thirdPartyAuthType || 'api_key',
-            authHeaderName: apiCfg.thirdPartyAuthHeader || 'X-API-Key',
+            authHeaderName: safeAuthHeader,
             authCredentials: credentials,
+            endpoints: {
+              healthPath: customHealthPath,
+              stockBalancePath: '/stock-balance',
+              transactionsPath: '/transactions',
+              salesAuditPath: '/sales-audit',
+              pushPath: customPushPath,
+            },
             isActive: true,
             createdBy: actor?._id || null,
           });
@@ -220,8 +292,14 @@ const syncRemoteFromSettingsConfig = async (apiCfg, actor = null) => {
           if (apiCfg.thirdPartyName?.trim()) conn.name = apiCfg.thirdPartyName.trim();
           if (apiCfg.thirdPartyPlatform) conn.erpType = apiCfg.thirdPartyPlatform;
           conn.authType = apiCfg.thirdPartyAuthType || conn.authType;
-          conn.authHeaderName = apiCfg.thirdPartyAuthHeader || conn.authHeaderName;
+          conn.authHeaderName = safeAuthHeader;
           if (credentials) conn.authCredentials = credentials;
+          if (apiCfg.thirdPartyHealthPath) {
+            conn.endpoints = { ...(conn.endpoints || {}), healthPath: customHealthPath };
+          }
+          if (apiCfg.thirdPartyPushPath) {
+            conn.endpoints = { ...(conn.endpoints || {}), pushPath: customPushPath };
+          }
           conn.isActive = true;
           await conn.save();
         }

@@ -10,8 +10,8 @@ const hashApiKey = (rawKey) =>
   crypto.createHash('sha256').update(String(rawKey || '')).digest('hex');
 
 const extractRawApiKey = (req, customHeaderName = '') => {
-  if (customHeaderName) {
-    const customVal = req.headers[String(customHeaderName).toLowerCase()];
+  if (customHeaderName && /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(String(customHeaderName).trim())) {
+    const customVal = req.headers[String(customHeaderName).trim().toLowerCase()];
     if (customVal && String(customVal).trim()) {
       return String(customVal).trim();
     }

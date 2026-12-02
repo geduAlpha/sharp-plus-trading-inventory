@@ -15,7 +15,11 @@ const {
 } = require('../models/ErpIntegration');
 const { hashApiKey } = require('../middleware/apiKeyAuthMiddleware');
 const { deliverToEndpoint } = require('../utils/webhookDispatcher');
-const { performDirectHandshakeAndSync } = require('../utils/erpAutoSyncScheduler');
+const {
+  buildRemoteHeaders,
+  joinUrl,
+  performDirectHandshakeAndSync,
+} = require('../utils/erpAutoSyncScheduler');
 const {
   buildRangeFilter,
   parseDateBoundary,
@@ -88,34 +92,7 @@ const classifySaleChannel = (txn) => {
   return 'cash_sale';
 };
 
-const buildRemoteHeaders = (conn) => {
-  const headers = {
-    Accept: 'application/json',
-    'Content-Type': 'application/json',
-    'User-Agent': 'SharpPlus-ERP-Sync/1.0',
-  };
-  if (conn.authType === 'api_key' && conn.authCredentials) {
-    headers[conn.authHeaderName || 'X-API-Key'] = conn.authCredentials;
-  } else if (conn.authType === 'bearer' && conn.authCredentials) {
-    headers.Authorization = conn.authCredentials.startsWith('Bearer ')
-      ? conn.authCredentials
-      : `Bearer ${conn.authCredentials}`;
-  } else if (conn.authType === 'basic' && conn.authCredentials) {
-    const encoded = conn.authCredentials.includes(':')
-      ? Buffer.from(conn.authCredentials).toString('base64')
-      : conn.authCredentials;
-    headers.Authorization = `Basic ${encoded}`;
-  } else if (conn.authType === 'custom_header' && conn.authHeaderName && conn.authCredentials) {
-    headers[conn.authHeaderName] = conn.authCredentials;
-  }
-  return headers;
-};
-
-const joinUrl = (base, relPath) => {
-  const cleanBase = String(base || '').replace(/\/+$/, '');
-  const cleanPath = String(relPath || '').startsWith('/') ? relPath : `/${relPath || ''}`;
-  return `${cleanBase}${cleanPath}`;
-};
+// Headers and URL builder imported from erpAutoSyncScheduler.js
 
 // ═════════════════════════════════════════════════════════════════════════════
 // 1. EXTERNAL ERP REST API v1 (/api/external/v1/*)
@@ -1271,31 +1248,51 @@ const createRemoteConnection = asyncHandler(async (req, res) => {
     throw new Error('Base URL must use http:// or https://');
   }
 
-  const created = await RemoteErpConnection.create({
-    name: String(name).trim(),
-    erpType: erpType || 'generic_rest',
-    baseUrl: String(baseUrl).trim().replace(/\/+$/, ''),
-    authType: authType || 'api_key',
-    authHeaderName: authHeaderName || 'X-API-Key',
-    authCredentials: authCredentials || '',
-    endpoints: {
-      healthPath: endpoints?.healthPath || '/ping',
-      stockBalancePath: endpoints?.stockBalancePath || '/stock-balance',
-      transactionsPath: endpoints?.transactionsPath || '/transactions',
-      salesAuditPath: endpoints?.salesAuditPath || '/sales-audit',
-      pushPath: endpoints?.pushPath || '/sync/receive',
-    },
-    notes: notes || '',
-    createdBy: req.user?._id,
-  });
+  const normalizedBase = String(baseUrl).trim().replace(/\/+$/, '');
+  const safeHeader = authHeaderName && /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(authHeaderName.trim())
+    ? authHeaderName.trim()
+    : 'X-API-Key';
+
+  let connDoc = await RemoteErpConnection.findOne({ baseUrl: normalizedBase });
+  if (!connDoc) {
+    connDoc = await RemoteErpConnection.create({
+      name: String(name).trim(),
+      erpType: erpType || 'generic_rest',
+      baseUrl: normalizedBase,
+      authType: authType || 'api_key',
+      authHeaderName: safeHeader,
+      authCredentials: authCredentials || '',
+      endpoints: {
+        healthPath: endpoints?.healthPath || '/ping',
+        stockBalancePath: endpoints?.stockBalancePath || '/stock-balance',
+        transactionsPath: endpoints?.transactionsPath || '/transactions',
+        salesAuditPath: endpoints?.salesAuditPath || '/sales-audit',
+        pushPath: endpoints?.pushPath || '/sync/receive',
+      },
+      notes: notes || '',
+      createdBy: req.user?._id,
+    });
+  } else {
+    connDoc.name = String(name).trim();
+    if (erpType) connDoc.erpType = erpType;
+    if (authType) connDoc.authType = authType;
+    connDoc.authHeaderName = safeHeader;
+    if (authCredentials && authCredentials !== '••••••••') connDoc.authCredentials = authCredentials;
+    if (endpoints && typeof endpoints === 'object') {
+      connDoc.endpoints = { ...(connDoc.endpoints || {}), ...endpoints };
+    }
+    if (notes !== undefined) connDoc.notes = notes;
+    connDoc.isActive = true;
+    await connDoc.save();
+  }
 
   // Immediately initiate direct API handshake & initial snapshot push upon integration
-  const directCommunication = await performDirectHandshakeAndSync(created, { pushSnapshot: true });
+  const directCommunication = await performDirectHandshakeAndSync(connDoc, { pushSnapshot: true });
 
   res.status(201).json({
-    ...created.toObject(),
-    hasCredentials: Boolean(created.authCredentials),
-    authCredentials: created.authCredentials ? '••••••••' : '',
+    ...connDoc.toObject(),
+    hasCredentials: Boolean(connDoc.authCredentials),
+    authCredentials: connDoc.authCredentials ? '••••••••' : '',
     directCommunication,
   });
 });
@@ -1368,52 +1365,16 @@ const testRemoteConnection = asyncHandler(async (req, res) => {
     throw new Error('Remote ERP connection not found.');
   }
 
-  const startedAt = Date.now();
-  const targetUrl = joinUrl(conn.baseUrl, conn.endpoints?.healthPath || '/ping');
-  const headers = buildRemoteHeaders(conn);
-
-  try {
-    const result = await fetchRemoteJson(targetUrl, headers);
-    const durationMs = Date.now() - startedAt;
-
-    await IntegrationLog.create({
-      direction: 'remote_sync',
-      eventOrEndpoint: `TEST ${targetUrl}`,
-      method: 'GET',
-      statusCode: result.status,
-      success: result.ok,
-      connectionName: conn.name,
-      durationMs,
-      message: result.ok ? 'Remote ERP reachable' : `HTTP ${result.status}`,
-    });
-
-    res.json({
-      success: result.ok,
-      statusCode: result.status,
-      durationMs,
-      url: targetUrl,
-      response: result.data,
-    });
-  } catch (err) {
-    const durationMs = Date.now() - startedAt;
-    await IntegrationLog.create({
-      direction: 'remote_sync',
-      eventOrEndpoint: `TEST ${targetUrl}`,
-      method: 'GET',
-      statusCode: 0,
-      success: false,
-      connectionName: conn.name,
-      durationMs,
-      message: err.message,
-    });
-    res.json({
-      success: false,
-      statusCode: 0,
-      durationMs,
-      url: targetUrl,
-      error: err.name === 'AbortError' ? 'Connection timed out (10s)' : err.message,
-    });
-  }
+  const dc = await performDirectHandshakeAndSync(conn, { pushSnapshot: false });
+  res.json({
+    success: dc.connected,
+    statusCode: dc.statusCode,
+    durationMs: dc.durationMs,
+    url: dc.url || joinUrl(conn.baseUrl, conn.endpoints?.healthPath || '/ping'),
+    resolvedHealthPath: dc.resolvedHealthPath,
+    message: dc.message,
+    error: dc.connected ? '' : dc.message,
+  });
 });
 
 // @desc    Reconcile Local Stock Balance & Sales Audit against Remote ERP (or provided remote payload)
