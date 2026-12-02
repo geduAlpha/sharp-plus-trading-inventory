@@ -16,6 +16,7 @@ import DataTable from '../components/ui/DataTable';
 import Button from '../components/ui/Button';
 import ExportDropdown from '../components/ui/ExportDropdown';
 import WorkflowBadge from '../components/ui/WorkflowBadge';
+import DateRangeDropdown from '../components/common/DateRangeDropdown';
 import { exportToExcel, exportToCSV, exportToPDF } from '../utils/exportUtils';
 import {
   getLocalDateString,
@@ -2289,35 +2290,37 @@ export default function Reports({ defaultTab } = {}) {
 
                 <div>
                   <label className="text-[11px] font-semibold text-slate-600 block mb-0.5">
-                    Enquiry Date <span className="text-red-500">*</span>
+                    Date Selection <span className="text-red-500">*</span>
                   </label>
-                  <div className="relative">
-                    <input
-                      type="date"
-                      value={enquiryDate}
-                      onChange={e => setEnquiryDate(e.target.value)}
-                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-blue-500 font-medium"
-                    />
-                  </div>
+                  <DateRangeDropdown
+                    from={dateCriteria === 'all' ? '' : (dateCriteria === 'at_the_day_of' ? enquiryDate : (from || enquiryDate))}
+                    to={dateCriteria === 'all' ? '' : (dateCriteria === 'at_the_day_of' ? enquiryDate : (to || enquiryDate))}
+                    onChange={({ from: nf, to: nt, preset: np }) => {
+                      if (!nf && !nt) {
+                        setDateCriteria('all');
+                        setFrom('');
+                        setTo('');
+                      } else if (np === 'this_month') {
+                        setDateCriteria('month');
+                        setFrom(nf);
+                        setTo(nt);
+                        setEnquiryDate(nt);
+                      } else if (nf === nt) {
+                        setDateCriteria('at_the_day_of');
+                        setEnquiryDate(nf);
+                        setFrom(nf);
+                        setTo(nt);
+                      } else {
+                        setDateCriteria('range');
+                        setFrom(nf);
+                        setTo(nt);
+                        setEnquiryDate(nt);
+                      }
+                    }}
+                    className="w-full"
+                    compact
+                  />
                 </div>
-
-                {dateCriteria === 'range' && (
-                  <div className="flex items-center gap-1.5 pt-1">
-                    <input
-                      type="date"
-                      value={from}
-                      onChange={e => setFrom(e.target.value)}
-                      className="w-1/2 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-800 outline-none focus:border-blue-500"
-                    />
-                    <span className="text-[11px] text-slate-400">to</span>
-                    <input
-                      type="date"
-                      value={to}
-                      onChange={e => setTo(e.target.value)}
-                      className="w-1/2 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-800 outline-none focus:border-blue-500"
-                    />
-                  </div>
-                )}
 
                 {/* Granular Time Filtration */}
                 <div className="pt-2 border-t border-slate-100 space-y-1">
@@ -2538,26 +2541,20 @@ export default function Reports({ defaultTab } = {}) {
       {/* ── Standard Date filter bar for other tabs ── */}
       {tab !== 'stock_balance' && (
         <div className="flex flex-wrap items-center gap-3">
-          {tab === 'daily' && (
-            <label className="flex items-center gap-2 text-sm text-ink-500">
-              Date
-              <input type="date" value={date} onChange={e => setDate(e.target.value)}
-                className="rounded-lg border border-ink-200 px-3 py-1.5 text-sm outline-none focus:border-blue-500" />
-            </label>
-          )}
-          {tab !== 'daily' && tab !== 'stock' && (
-            <>
-              <label className="flex items-center gap-2 text-sm text-ink-500">
-                From
-                <input type="date" value={from} onChange={e => setFrom(e.target.value)}
-                  className="rounded-lg border border-ink-200 px-3 py-1.5 text-sm outline-none focus:border-blue-500" />
-              </label>
-              <label className="flex items-center gap-2 text-sm text-ink-500">
-                To
-                <input type="date" value={to} onChange={e => setTo(e.target.value)}
-                  className="rounded-lg border border-ink-200 px-3 py-1.5 text-sm outline-none focus:border-blue-500" />
-              </label>
-            </>
+          {tab !== 'stock' && (
+            <DateRangeDropdown
+              from={tab === 'daily' ? date : from}
+              to={tab === 'daily' ? date : to}
+              allowClear={tab !== 'daily'}
+              onChange={({ from: nf, to: nt }) => {
+                if (tab === 'daily') {
+                  if (nt || nf) setDate(nt || nf);
+                } else {
+                  setFrom(nf);
+                  setTo(nt);
+                }
+              }}
+            />
           )}
           {tab !== 'stock' && (
             <div className="flex items-center gap-2 pl-2 border-l border-ink-200">

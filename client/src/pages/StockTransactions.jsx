@@ -17,6 +17,7 @@ import ApproveModal, { TrailTimeline } from '../components/ui/ApproveModal';
 import ExportDropdown from '../components/ui/ExportDropdown';
 import AttachmentUploader, { AttachmentViewer } from '../components/ui/AttachmentUploader';
 import Pagination from '../components/ui/Pagination';
+import DateRangeDropdown from '../components/common/DateRangeDropdown';
 import { useAuth } from '../context/AuthContext';
 import { useThemeSidebar } from '../context/ThemeSidebarContext';
 import { getLocalDateString, formatDateTime } from '../utils/dateUtils';
@@ -2464,35 +2465,14 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                   </select>
                 </div>
 
-                {/* 6. Date Range Quick Selector (Matches Image 1 reference # DATE) */}
-                <div className="flex items-center gap-1 bg-slate-50/60 border border-slate-200 rounded-xl px-2 py-1 h-9">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider whitespace-nowrap"># DATE</span>
-                  <input
-                    type="date"
-                    value={dateRange.from}
-                    onChange={e => setDateRange(prev => ({ ...prev, from: e.target.value }))}
-                    className="w-full bg-transparent text-xs text-slate-800 outline-none font-mono"
-                    title="From Date"
-                  />
-                  <span className="text-slate-300">-</span>
-                  <input
-                    type="date"
-                    value={dateRange.to}
-                    onChange={e => setDateRange(prev => ({ ...prev, to: e.target.value }))}
-                    className="w-full bg-transparent text-xs text-slate-800 outline-none font-mono"
-                    title="To Date"
-                  />
-                  {(dateRange.from || dateRange.to) && (
-                    <button
-                      type="button"
-                      onClick={() => setDateRange({ from: '', to: '' })}
-                      className="text-slate-400 hover:text-slate-600 text-xs px-1 hover:bg-slate-200/50 rounded"
-                      title="Clear date filter (show all dates)"
-                    >
-                      ✕
-                    </button>
-                  )}
-                </div>
+                {/* 6. Unified Dropdown Date Range Filter */}
+                <DateRangeDropdown
+                  from={dateRange.from}
+                  to={dateRange.to}
+                  align="right"
+                  onChange={({ from: nf, to: nt }) => setDateRange({ from: nf, to: nt })}
+                  className="w-full"
+                />
 
               </div>
             </div>

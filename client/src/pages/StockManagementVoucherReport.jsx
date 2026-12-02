@@ -5,6 +5,7 @@ import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import Modal from '../components/ui/Modal';
 import WorkflowBadge from '../components/ui/WorkflowBadge';
+import DateRangeDropdown from '../components/common/DateRangeDropdown';
 import {
   getLocalDateString,
   getStartOfMonthString,
@@ -1007,57 +1008,23 @@ export default function StockManagementVoucherReport() {
             </div>
           </div>
 
-          {/* 2. Date Range: Presets + From / To */}
-          <div className="lg:col-span-8 space-y-1.5">
-            <div className="flex items-center justify-between">
-              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                2. Date Range
-              </label>
-              <div className="flex flex-wrap items-center gap-1">
-                {[
-                  { id: 'today', label: 'Today' },
-                  { id: 'yesterday', label: 'Yesterday' },
-                  { id: 'this_week', label: 'This Week' },
-                  { id: 'this_month', label: 'This Month' },
-                  { id: 'all', label: 'All Time' },
-                ].map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => handlePresetChange(p.id)}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
-                      datePreset === p.id
-                        ? 'bg-teal-600 text-white shadow-xs'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
-                    }`}
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="date"
-                value={dateFrom}
-                onChange={(e) => {
-                  setDateFrom(e.target.value);
-                  setDatePreset('custom');
-                  setPage(1);
-                }}
-                className="w-full py-1.5 px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-800 outline-none focus:border-teal-500"
-              />
-              <input
-                type="date"
-                value={dateTo}
-                onChange={(e) => {
-                  setDateTo(e.target.value);
-                  setDatePreset('custom');
-                  setPage(1);
-                }}
-                className="w-full py-1.5 px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-800 outline-none focus:border-teal-500"
-              />
-            </div>
+          {/* 2. Date Range Dropdown */}
+          <div className="lg:col-span-8 space-y-1">
+            <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
+              2. Date Range
+            </label>
+            <DateRangeDropdown
+              from={dateFrom}
+              to={dateTo}
+              preset={datePreset}
+              onChange={({ from: nf, to: nt, preset: np }) => {
+                setDateFrom(nf);
+                setDateTo(nt);
+                setDatePreset(np || 'custom');
+                setPage(1);
+              }}
+              className="w-full sm:w-80"
+            />
           </div>
         </div>
 

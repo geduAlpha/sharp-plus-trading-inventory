@@ -31,6 +31,7 @@ import {
 import api from '../api/axios';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
+import DateRangeDropdown from '../components/common/DateRangeDropdown';
 
 const SCOPE_OPTIONS = [
   { id: 'read:stock_balance', label: 'Stock Balance', desc: 'Read real-time & period stock balances' },
@@ -1293,18 +1294,14 @@ export default function ErpIntegrations() {
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                   <h3 className="text-sm font-black text-slate-900">Remote ERP Sync &amp; Cross-Check Scope</h3>
                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <input
-                      type="date"
-                      value={reconcileDates.from}
-                      onChange={(e) => setReconcileDates({ ...reconcileDates, from: e.target.value })}
-                      className="rounded-lg border border-slate-200 px-2 py-1 text-xs"
-                    />
-                    <span className="text-slate-400">to</span>
-                    <input
-                      type="date"
-                      value={reconcileDates.to}
-                      onChange={(e) => setReconcileDates({ ...reconcileDates, to: e.target.value })}
-                      className="rounded-lg border border-slate-200 px-2 py-1 text-xs"
+                    <DateRangeDropdown
+                      from={reconcileDates.from}
+                      to={reconcileDates.to}
+                      align="right"
+                      compact
+                      onChange={({ from: nf, to: nt }) =>
+                        setReconcileDates((prev) => ({ ...prev, from: nf, to: nt }))
+                      }
                     />
                     <select
                       value={reconcileDates.mode}

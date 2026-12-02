@@ -5,6 +5,7 @@ import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import Modal from '../components/ui/Modal';
 import ExportDropdown from '../components/ui/ExportDropdown';
+import DateRangeDropdown from '../components/common/DateRangeDropdown';
 import {
   TrendingUp, TrendingDown, DollarSign, PieChart as PieChartIcon,
   BarChart3, Calendar, Layers, AlertTriangle, CheckCircle2,
@@ -269,29 +270,24 @@ export default function Analytics() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Preset range filters */}
+          {/* Unified Dropdown Date Range Filter */}
           {activeTab !== 'prediction' && (
-            <div className="inline-flex rounded-xl bg-ink-100/70 p-1 text-xs font-semibold text-ink-600">
-              {[
-                { id: 'daily', label: 'Daily' },
-                { id: 'monthly', label: 'Monthly' },
-                { id: '7d', label: '7 Days' },
-                { id: '30d', label: '30 Days' },
-                { id: 'all', label: 'All Time' },
-                { id: 'custom', label: 'Custom' },
-              ].map((btn) => (
-                <button
-                  key={btn.id}
-                  onClick={() => setDateRange(btn.id)}
-                  className={`rounded-lg px-3 py-1.5 transition ${dateRange === btn.id || (btn.id === 'daily' && dateRange === 'today')
-                    ? 'bg-white text-blue-600 shadow-sm font-bold'
-                    : 'hover:text-ink-900'
-                    }`}
-                >
-                  {btn.label}
-                </button>
-              ))}
-            </div>
+            <DateRangeDropdown
+              from={dateParams.from || ''}
+              to={dateParams.to || ''}
+              align="right"
+              onChange={({ from: nf, to: nt }) => {
+                if (!nf && !nt) {
+                  setCustomFrom('');
+                  setCustomTo('');
+                  setDateRange('all');
+                } else {
+                  setCustomFrom(nf);
+                  setCustomTo(nt);
+                  setDateRange('custom');
+                }
+              }}
+            />
           )}
 
           <Button
@@ -315,123 +311,6 @@ export default function Analytics() {
           />
         </div>
       </div>
-
-      {/* Date Range Picker Banner for Daily, Monthly & Custom */}
-      {activeTab !== 'prediction' && (dateRange === 'daily' || dateRange === 'today' || dateRange === 'monthly' || dateRange === 'custom') && (
-        <Card className="p-3">
-          <div className="flex flex-wrap items-center gap-4 text-xs">
-            {(dateRange === 'daily' || dateRange === 'today') && (
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-ink-700 flex items-center gap-1.5">
-                  <Calendar size={14} className="text-blue-600" /> Daily Report Date:
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleStepDay(-1)}
-                  className="rounded-lg border border-ink-200 bg-white p-1 text-ink-500 hover:bg-ink-50"
-                  title="Previous Day"
-                >
-                  <ChevronLeft size={13} />
-                </button>
-                <input
-                  type="date"
-                  value={selectedDay}
-                  onChange={(e) => {
-                    setSelectedDay(e.target.value);
-                    setDateRange('daily');
-                  }}
-                  className="rounded-lg border border-ink-200 px-2.5 py-1 text-xs outline-none focus:border-blue-500 bg-white font-medium"
-                />
-                <button
-                  type="button"
-                  onClick={() => handleStepDay(1)}
-                  className="rounded-lg border border-ink-200 bg-white p-1 text-ink-500 hover:bg-ink-50"
-                  title="Next Day"
-                >
-                  <ChevronRight size={13} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedDay(new Date().toISOString().slice(0, 10));
-                    setDateRange('daily');
-                  }}
-                  className="rounded px-2 py-1 text-[11px] font-semibold text-blue-600 hover:bg-blue-50"
-                >
-                  Today
-                </button>
-              </div>
-            )}
-
-            {dateRange === 'monthly' && (
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-ink-700 flex items-center gap-1.5">
-                  <Calendar size={14} className="text-blue-600" /> Monthly Report Month:
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleStepMonth(-1)}
-                  className="rounded-lg border border-ink-200 bg-white p-1 text-ink-500 hover:bg-ink-50"
-                  title="Previous Month"
-                >
-                  <ChevronLeft size={13} />
-                </button>
-                <input
-                  type="month"
-                  value={selectedMonth}
-                  onChange={(e) => {
-                    setSelectedMonth(e.target.value);
-                    setDateRange('monthly');
-                  }}
-                  className="rounded-lg border border-ink-200 px-2.5 py-1 text-xs outline-none focus:border-blue-500 bg-white font-medium"
-                />
-                <button
-                  type="button"
-                  onClick={() => handleStepMonth(1)}
-                  className="rounded-lg border border-ink-200 bg-white p-1 text-ink-500 hover:bg-ink-50"
-                  title="Next Month"
-                >
-                  <ChevronRight size={13} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedMonth(new Date().toISOString().slice(0, 7));
-                    setDateRange('monthly');
-                  }}
-                  className="rounded px-2 py-1 text-[11px] font-semibold text-blue-600 hover:bg-blue-50"
-                >
-                  This Month
-                </button>
-              </div>
-            )}
-
-            {dateRange === 'custom' && (
-              <>
-                <span className="font-bold text-ink-700">Custom Date Range:</span>
-                <div className="flex items-center gap-2">
-                  <label className="text-ink-500">From:</label>
-                  <input
-                    type="date"
-                    value={customFrom}
-                    onChange={(e) => setCustomFrom(e.target.value)}
-                    className="rounded-lg border border-ink-200 px-2 py-1 text-xs outline-none focus:border-blue-500"
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  <label className="text-ink-500">To:</label>
-                  <input
-                    type="date"
-                    value={customTo}
-                    onChange={(e) => setCustomTo(e.target.value)}
-                    className="rounded-lg border border-ink-200 px-2 py-1 text-xs outline-none focus:border-blue-500"
-                  />
-                </div>
-              </>
-            )}
-          </div>
-        </Card>
-      )}
 
       {/* ── Navigation Tabs ── */}
       <div className="border-b border-ink-200 flex gap-2 overflow-x-auto text-sm">

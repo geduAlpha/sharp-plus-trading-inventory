@@ -9,6 +9,7 @@ import WorkflowBadge from '../components/ui/WorkflowBadge';
 import ThermalBillModal from '../components/sales/ThermalBillModal';
 import ApproveModal from '../components/ui/ApproveModal';
 import SalesForm from '../components/sales/SalesForm';
+import DateRangeDropdown from '../components/common/DateRangeDropdown';
 import {
   getLocalDateString,
   getStartOfMonthString,
@@ -738,25 +739,17 @@ export default function SalesMarketingSubsystem() {
               </select>
             </div>
 
-            {/* Date Range Quick Selector */}
-            <div className="flex items-center gap-1.5 bg-slate-50/80 border border-slate-300 rounded-lg px-2.5 h-9 shadow-xs">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider whitespace-nowrap"># DATE</span>
-              <input
-                type="date"
-                value={dateFrom}
-                onChange={(e) => setDateFrom(e.target.value)}
-                className="w-full bg-transparent text-xs text-slate-800 outline-none font-mono"
-                title="From Date"
-              />
-              <span className="text-slate-300">-</span>
-              <input
-                type="date"
-                value={dateTo}
-                onChange={(e) => setDateTo(e.target.value)}
-                className="w-full bg-transparent text-xs text-slate-800 outline-none font-mono"
-                title="To Date"
-              />
-            </div>
+            {/* Unified Dropdown Date Range Filter */}
+            <DateRangeDropdown
+              from={dateFrom}
+              to={dateTo}
+              align="right"
+              onChange={({ from: nf, to: nt }) => {
+                setDateFrom(nf);
+                setDateTo(nt);
+              }}
+              className="w-full"
+            />
           </div>
 
           {/* Options Drawer when toggled */}
