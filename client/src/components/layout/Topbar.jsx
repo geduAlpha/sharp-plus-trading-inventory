@@ -6,7 +6,7 @@ import {
   ChevronRight, Search, Lightbulb, CheckCircle2, PlayCircle,
   Bell, BellRing, Trash2, Maximize, MessageSquare, CheckSquare, Calendar,
   Sun, Moon, Palette, Crown, ShieldCheck, Sparkles, SendToBack,
-  LayoutDashboard, Boxes, Settings,
+  LayoutDashboard, Boxes, Settings, PanelLeftOpen, PanelLeftClose,
 } from 'lucide-react';
 import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
@@ -484,7 +484,7 @@ const NotificationBell = () => {
 // ─────────────────────────────────────────
 // TOPBAR COMPONENT
 // ─────────────────────────────────────────
-const Topbar = ({ onMenuClick, onToggleCollapse, title }) => {
+const Topbar = ({ onMenuClick, onToggleCollapse, collapsed = true, title }) => {
   const { user, logout, hasRole } = useAuth();
   const { timeoutMinutes, setTimeoutMinutes } = useSessionTimeout();
   const navigate = useNavigate();
@@ -603,9 +603,10 @@ const Topbar = ({ onMenuClick, onToggleCollapse, title }) => {
           <button
             onClick={onToggleCollapse}
             className="hidden lg:flex items-center justify-center rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition"
-            title="Toggle sidebar"
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
-            <Menu size={20} />
+            {collapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}
           </button>
 
           <div className="flex items-center gap-2.5">

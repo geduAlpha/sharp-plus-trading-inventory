@@ -45,7 +45,7 @@ const titles = {
 const DashboardLayout = () => {
   const { companyInfo } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);  // mobile overlay
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);  // desktop collapse
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(true);  // desktop collapsed by default
   const location = useLocation();
   const title = titles[location.pathname] || (companyInfo?.companyName ? `${companyInfo.companyName} Stock` : 'Sharp Plus Stock');
 
@@ -55,11 +55,13 @@ const DashboardLayout = () => {
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
         collapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed(c => !c)}
       />
       <div className="flex flex-1 flex-col overflow-hidden min-w-0">
         <Topbar
           onMenuClick={() => setSidebarOpen(true)}
           onToggleCollapse={() => setSidebarCollapsed(c => !c)}
+          collapsed={sidebarCollapsed}
           title={title}
         />
         <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-6 lg:px-8 flex flex-col justify-between bg-[#f4f6fb]">

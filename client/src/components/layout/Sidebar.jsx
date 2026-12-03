@@ -1,6 +1,6 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { ChevronDown, Lock, Building2, X, ArrowRight } from 'lucide-react';
+import { ChevronDown, Lock, Building2, X, ArrowRight, PanelLeftOpen, PanelLeftClose } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useThemeSidebar } from '../../context/ThemeSidebarContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -159,13 +159,17 @@ const DynamicCollapsibleNav = ({
 };
 
 /* ── Dynamic Sidebar ── */
-export default function Sidebar({ open, onClose, collapsed = false }) {
+export default function Sidebar({ open, onClose, collapsed = true, onToggleCollapse }) {
   const { user, isDeveloper, canSeeNav, companyInfo, modulesEnabled: authModulesEnabled } = useAuth();
   const isDev = Boolean(isDeveloper || user?.role === 'developer');
   const { activeTheme, activeSidebar, modulesEnabled: themeModulesEnabled } = useThemeSidebar();
   const { t } = useLanguage();
   const modulesEnabled = themeModulesEnabled || authModulesEnabled;
   const location = useLocation();
+
+  useEffect(() => {
+    if (!collapsed) setFlyoutMenu(null);
+  }, [collapsed]);
 
   const themeMode = activeTheme?.theme || 'white';
   const darkThemes = ['navy', 'blue', 'black', 'gray', 'emerald', 'purple', 'warm', 'teal', 'burgundy', 'glass', 'nordic', 'amber', 'cyberpunk', 'titanium'];
@@ -923,9 +927,9 @@ export default function Sidebar({ open, onClose, collapsed = false }) {
       >
         {/* ── Brand Logo Header ── */}
         <div
-          className={`flex items-center gap-3 py-4 border-b sidebar-divider ${
+          className={`flex items-center gap-2 py-4 border-b sidebar-divider ${
             isDark ? 'border-slate-800' : 'border-slate-100'
-          } ${collapsed ? 'justify-center px-2' : 'px-5'}`}
+          } ${collapsed ? 'flex-col justify-center px-2' : 'justify-between px-4'}`}
         >
           <NavLink
             to="/"
@@ -939,11 +943,11 @@ export default function Sidebar({ open, onClose, collapsed = false }) {
             />
             {!collapsed && (
               <div className="min-w-0">
-                <p className="text-[14px] font-black leading-tight sidebar-brand-title tracking-tight truncate max-w-[170px]">
+                <p className="text-[14px] font-black leading-tight sidebar-brand-title tracking-tight truncate max-w-[155px]">
                   {companyInfo?.companyName || 'Sharp Plus'}
                 </p>
                 <p
-                  className="text-[10px] sidebar-brand-sub mt-0.5 tracking-wide font-semibold uppercase truncate max-w-[170px]"
+                  className="text-[10px] sidebar-brand-sub mt-0.5 tracking-wide font-semibold uppercase truncate max-w-[155px]"
                   style={{ color: isDark ? '#38bdf8' : accentHex }}
                 >
                   {companyInfo?.tradeName ? companyInfo.tradeName : 'Trading & Stock'}
@@ -951,6 +955,20 @@ export default function Sidebar({ open, onClose, collapsed = false }) {
               </div>
             )}
           </NavLink>
+          {typeof onToggleCollapse === 'function' && (
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              className={`hidden lg:inline-flex items-center justify-center p-1.5 rounded-lg transition shrink-0 ${
+                isDark
+                  ? 'text-slate-400 hover:bg-white/10 hover:text-white'
+                  : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
+              }`}
+            >
+              {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+            </button>
+          )}
         </div>
 
         {/* ── Nav Sections ── */}
