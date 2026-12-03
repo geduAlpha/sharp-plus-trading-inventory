@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
+import SearchableSelect from '../components/common/SearchableSelect';
 import { Plus, Trash2, ChevronDown, ChevronRight, Eye, X, ShoppingCart } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import api from '../api/axios';
@@ -285,11 +286,11 @@ export default function Purchases() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1 block text-sm font-medium text-ink-600">Supplier *</label>
-              <select required value={supplier} onChange={e => setSupplier(e.target.value)}
+              <SearchableSelect required value={supplier} onChange={e => setSupplier(e.target.value)}
                 className="w-full rounded-lg border border-ink-200 px-3 py-2 text-sm outline-none focus:border-blue-500">
                 <option value="">Select supplier</option>
                 {suppliers.map(s => <option key={s._id} value={s._id}>{s.name}</option>)}
-              </select>
+              </SearchableSelect>
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium text-ink-600">Invoice number</label>
@@ -307,11 +308,11 @@ export default function Purchases() {
             <div className="space-y-2">
               {items.map((it, i) => (
                 <div key={i} className="grid grid-cols-12 gap-2">
-                  <select value={it.material} onChange={e => updateItem(i, { material: e.target.value })}
+                  <SearchableSelect value={it.material} onChange={e => updateItem(i, { material: e.target.value })}
                     required className="col-span-5 rounded-lg border border-ink-200 px-2 py-2 text-sm outline-none focus:border-blue-500">
                     <option value="">Material</option>
                     {materials.map(m => <option key={m._id} value={m._id}>{m.name} ({m.unit})</option>)}
-                  </select>
+                  </SearchableSelect>
                   <input type="number" step="0.01" min="0.01" placeholder="Qty" value={it.quantity}
                     onChange={e => updateItem(i, { quantity: e.target.value })}
                     className="col-span-3 rounded-lg border border-ink-200 px-2 py-2 text-sm outline-none focus:border-blue-500" />

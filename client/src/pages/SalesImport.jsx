@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
+import SearchableSelect from '../components/common/SearchableSelect';
 import * as XLSX from 'xlsx';
 import api from '../api/axios';
 import Card from '../components/ui/Card';
@@ -701,7 +702,7 @@ export default function SalesImport() {
                 <div className="flex items-center gap-2">
                   <Store className="w-4 h-4 text-blue-700" />
                   <span className="text-xs font-bold text-slate-900">Deduct Stock From Store:</span>
-                  <select
+                  <SearchableSelect
                     value={selectedStore}
                     onChange={e => handleStoreChange(e.target.value)}
                     className="text-xs font-bold px-3 py-1 rounded-lg border border-blue-300 bg-white text-blue-950 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
@@ -709,12 +710,12 @@ export default function SalesImport() {
                     {configuredStores.map(st => (
                       <option key={st} value={st}>{st}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div className="flex items-center gap-2 border-l border-blue-200 pl-3">
                   <span className="text-xs font-bold text-slate-900">Voucher Type:</span>
-                  <select
+                  <SearchableSelect
                     value={selectedVoucherType}
                     onChange={e => setSelectedVoucherType(e.target.value)}
                     className="text-xs font-bold px-3 py-1 rounded-lg border border-indigo-300 bg-white text-indigo-950 shadow-2xs focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
@@ -722,7 +723,7 @@ export default function SalesImport() {
                     <option value="CSV">💵 Cash Sales Voucher (CSV)</option>
                     <option value="CrSV">💳 Credit Sales Voucher (CrSV)</option>
                     <option value="auto">🔄 Auto-Detect (CSV / CrSV per line)</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 {stockCheckLoading && (
@@ -1025,18 +1026,18 @@ export default function SalesImport() {
                   <label className="block text-xs font-bold text-ink-700 mb-1">
                     {label} {required && <span className="text-red-500">*</span>}
                   </label>
-                  <select value={val} onChange={e => set(e.target.value)}
+                  <SearchableSelect value={val} onChange={e => set(e.target.value)}
                     className="w-full rounded-xl border border-ink-200 py-2 px-3 text-xs outline-none focus:border-blue-500 bg-white">
                     <option value="">-- Select --</option>
                     {columns.map(c => <option key={c} value={c}>{c}</option>)}
-                  </select>
+                  </SearchableSelect>
                 </div>
               ))}
               <div>
                 <label className="block text-xs font-bold text-ink-700 mb-1">
                   Deduct from Store Location
                 </label>
-                <select
+                <SearchableSelect
                   value={selectedStore}
                   onChange={e => setSelectedStore(e.target.value)}
                   className="w-full rounded-xl border border-ink-200 py-2 px-3 text-xs outline-none focus:border-blue-500 bg-white font-medium"
@@ -1044,7 +1045,7 @@ export default function SalesImport() {
                   {configuredStores.map(st => (
                     <option key={st} value={st}>{st}</option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
             </div>
 
@@ -1223,14 +1224,14 @@ export default function SalesImport() {
                       </button>
                     )}
                   </div>
-                  <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
+                  <SearchableSelect value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
                     className="rounded-lg border border-ink-200 px-2.5 py-1.5 text-xs outline-none focus:border-blue-500 bg-white">
                     <option value="all">All Statuses</option>
                     <option value="recipe_deducted">Recipe Deducted</option>
                     <option value="direct_material">Direct Material</option>
                     <option value="no_recipe">No Recipe</option>
                     <option value="unmatched">Unmatched</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
               </div>
 
@@ -1513,7 +1514,7 @@ export default function SalesImport() {
                     <span className="font-bold text-violet-950">Deduct Stock From Store:</span>
                     <span className="ml-1 text-violet-700">Real balance will be checked and deducted from this store</span>
                   </div>
-                  <select
+                  <SearchableSelect
                     value={selectedStore}
                     onChange={e => setSelectedStore(e.target.value)}
                     className="rounded-lg border border-violet-300 bg-white px-3 py-1.5 text-xs font-semibold text-violet-900 outline-none focus:border-violet-500 shadow-xs"
@@ -1521,7 +1522,7 @@ export default function SalesImport() {
                     {configuredStores.map(st => (
                       <option key={st} value={st}>{st}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
               )}
 
@@ -1591,7 +1592,7 @@ export default function SalesImport() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-ink-700 mb-1">Deduct From Store *</label>
-                  <select
+                  <SearchableSelect
                     value={selectedStore}
                     onChange={e => setSelectedStore(e.target.value)}
                     className="w-full rounded-lg border border-ink-200 px-3 py-2 text-sm outline-none focus:border-blue-500 bg-white font-medium"
@@ -1599,7 +1600,7 @@ export default function SalesImport() {
                     {configuredStores.map(st => (
                       <option key={st} value={st}>{st}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
               </div>
 

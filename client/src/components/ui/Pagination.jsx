@@ -1,4 +1,5 @@
 import React from 'react';
+import SearchableSelect from '../common/SearchableSelect';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
 
 /**
@@ -60,7 +61,7 @@ export default function Pagination({
       {/* Left: rows per page selector + count */}
       <div className="flex items-center gap-2.5 text-xs text-ink-500">
         <span>Rows per page:</span>
-        <select
+        <SearchableSelect
           value={pageSize}
           onChange={e => { onPageSize?.(Number(e.target.value)); onPage?.(1); }}
           className="rounded-lg border border-ink-200 bg-white px-2 py-1 text-xs font-semibold text-ink-700 outline-none focus:border-blue-500 cursor-pointer"
@@ -68,7 +69,7 @@ export default function Pagination({
           {pageSizes.map(s => (
             <option key={s} value={s}>{s}</option>
           ))}
-        </select>
+        </SearchableSelect>
         <span className="text-ink-400">
           {total === 0 ? 'No records' : `${from}–${to} of ${total}`}
         </span>

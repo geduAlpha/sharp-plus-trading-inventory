@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import SearchableSelect from '../components/common/SearchableSelect';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
   Plus, Trash2, Search, CircleArrowDown, CircleArrowUp,
@@ -1491,7 +1492,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
               <span className="text-xs font-bold text-slate-700 w-16">Employee</span>
 
               <div className="relative flex-1 min-w-[240px]">
-                <select
+                <SearchableSelect
                   value={form.employee}
                   onChange={e => handleEmployeeChange(e.target.value)}
                   className="w-full h-8 pl-3 pr-8 rounded border border-slate-300 text-xs bg-white text-slate-800 outline-none focus:border-blue-500 font-medium"
@@ -1502,7 +1503,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                       {emp.firstName} {emp.lastName} {emp.department ? `(${emp.department})` : ''}
                     </option>
                   ))}
-                </select>
+                </SearchableSelect>
                 {form.employee && (
                   <button
                     type="button"
@@ -1537,7 +1538,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
               <span className="text-xs font-bold text-slate-700 w-16">Supplier</span>
 
               <div className="relative flex-1 min-w-[240px]">
-                <select
+                <SearchableSelect
                   value={form.supplier}
                   onChange={e => handleSupplierChange(e.target.value)}
                   className="w-full h-8 pl-3 pr-8 rounded border border-slate-300 text-xs bg-white text-slate-800 outline-none focus:border-blue-500 font-medium"
@@ -1548,7 +1549,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                       {s.name}
                     </option>
                   ))}
-                </select>
+                </SearchableSelect>
                 {form.supplier && (
                   <button
                     type="button"
@@ -1605,7 +1606,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                   <span className="col-span-3 font-medium text-slate-700">Article</span>
                   <div className="col-span-9 relative flex items-center gap-1.5">
                     <div className="relative flex-1">
-                      <select
+                      <SearchableSelect
                         value={directLine.material}
                         onChange={e => handleArticleSelect(e.target.value)}
                         className="w-full h-8 pl-3 pr-8 rounded border border-slate-300 text-xs bg-white text-slate-800 outline-none focus:border-blue-500 font-medium"
@@ -1619,7 +1620,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                             </option>
                           );
                         })}
-                      </select>
+                      </SearchableSelect>
                       {directLine.material && (
                         <button
                           type="button"
@@ -1649,7 +1650,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                 <div className="grid grid-cols-12 gap-2 items-center">
                   <span className="col-span-3 font-medium text-slate-700">UOM</span>
                   <div className="col-span-9">
-                    <select
+                    <SearchableSelect
                       value={directLine.uom}
                       onChange={e => setDirectLine(d => ({ ...d, uom: e.target.value }))}
                       className="w-full h-8 px-3 rounded border border-slate-300 text-xs bg-white text-slate-800 outline-none focus:border-blue-500"
@@ -1663,7 +1664,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                       <option value="Mtr">Mtr</option>
                       <option value="Roll">Roll</option>
                       <option value="Ltr">Ltr</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
                 </div>
 
@@ -1700,7 +1701,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                       Location
                     </button>
 
-                    <select
+                    <SearchableSelect
                       value={directLine.location}
                       onChange={e => setDirectLine(d => ({ ...d, location: e.target.value }))}
                       className="flex-1 h-8 px-2 rounded border border-slate-300 text-xs bg-white text-slate-800 outline-none focus:border-blue-500"
@@ -1709,7 +1710,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                       {storeOptions.map(st => (
                         <option key={st} value={st}>{st}</option>
                       ))}
-                    </select>
+                    </SearchableSelect>
                   </div>
                 </div>
 
@@ -1904,7 +1905,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                     {directLine.material ? Number(currentAvailableBalance || 0).toLocaleString() : '0'}
                   </span>
                   <div className="relative flex-1">
-                    <select
+                    <SearchableSelect
                       value={form.storeLocation}
                       onChange={e => {
                         const newStore = e.target.value;
@@ -1942,7 +1943,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                       {storeOptions.map(st => (
                         <option key={st} value={st}>{st}</option>
                       ))}
-                    </select>
+                    </SearchableSelect>
                     {form.storeLocation && (
                       <button
                         type="button"
@@ -2412,7 +2413,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
 
                 {/* 2. ConsigneeUnit Dropdown */}
                 <div>
-                  <select
+                  <SearchableSelect
                     value={filterStore}
                     onChange={e => setFilterStore(e.target.value)}
                     className="w-full h-9 rounded-lg border border-slate-300 px-2.5 text-xs outline-none focus:border-blue-500 bg-white text-slate-700"
@@ -2421,12 +2422,12 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                     {storeOptions.map(st => (
                       <option key={st} value={st}>{st}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 {/* 3. ObjectState (Status) */}
                 <div>
-                  <select
+                  <SearchableSelect
                     value={filterState}
                     onChange={e => setFilterState(e.target.value)}
                     className="w-full h-9 rounded-lg border border-slate-300 px-2.5 text-xs outline-none focus:border-blue-500 bg-white text-slate-700 font-medium"
@@ -2436,24 +2437,24 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                     <option value="checked">Checked</option>
                     <option value="approved">Approved</option>
                     <option value="posted">Posted</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 {/* 4. DeviceName */}
                 <div>
-                  <select
+                  <SearchableSelect
                     value={filterDevice}
                     onChange={e => setFilterDevice(e.target.value)}
                     className="w-full h-9 rounded-lg border border-slate-300 px-2.5 text-xs outline-none focus:border-blue-500 bg-white text-slate-700 font-medium"
                   >
                     <option value="all">Device</option>
                     <option value="Web Client">Web Client</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 {/* 5. User Dropdown */}
                 <div>
-                  <select
+                  <SearchableSelect
                     value={filterUser}
                     onChange={e => setFilterUser(e.target.value)}
                     className="w-full h-9 rounded-lg border border-slate-300 px-2.5 text-xs outline-none focus:border-blue-500 bg-white text-slate-700 font-medium"
@@ -2462,7 +2463,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                     {usersList.map(u => (
                       <option key={u._id} value={u._id}>{u.name} ({u.role})</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 {/* 6. Unified Dropdown Date Range Filter */}

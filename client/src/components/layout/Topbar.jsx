@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import SearchableSelect from '../common/SearchableSelect';
 import { useNavigate } from 'react-router-dom';
 import {
   Menu, LogOut, ChevronDown, Clock, HelpCircle, X, BookOpen, Package,
@@ -768,7 +769,7 @@ const Topbar = ({ onMenuClick, onToggleCollapse, collapsed = true, title }) => {
                   <p className="text-[10px] text-slate-400 mb-2 leading-tight">
                     Auto-signs out after idle time to secure workstation:
                   </p>
-                  <select
+                  <SearchableSelect
                     value={timeoutMinutes}
                     onChange={(e) => setTimeoutMinutes(Number(e.target.value))}
                     className="w-full rounded-lg border border-slate-200 bg-white py-1.5 px-2 text-[11px] font-medium text-slate-800 outline-none focus:border-blue-500"
@@ -781,7 +782,7 @@ const Topbar = ({ onMenuClick, onToggleCollapse, collapsed = true, title }) => {
                     <option value={30}>30 Minutes</option>
                     <option value={60}>60 Minutes (1 Hour)</option>
                     <option value={0}>Never (Off)</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 {/* Sign out */}

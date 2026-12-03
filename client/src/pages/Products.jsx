@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef, useMemo } from 'react';
+import SearchableSelect from '../components/common/SearchableSelect';
 import { Link } from 'react-router-dom';
 import { Plus, Search, Pencil, Trash2, ChefHat, X, Upload, Download, Zap, Lock } from 'lucide-react';
 import api, { getApiBaseUrl, getStoredAuth } from '../api/axios';
@@ -817,13 +818,13 @@ const Products = () => {
             <div className="space-y-2">
               {form.ingredients.map((ing, idx) => (
                 <div key={idx} className="grid grid-cols-[1fr_auto_auto] items-center gap-2">
-                  <select required value={ing.material} onChange={(e) => updateIngredient(idx, 'material', e.target.value)}
+                  <SearchableSelect required value={ing.material} onChange={(e) => updateIngredient(idx, 'material', e.target.value)}
                     className="rounded-lg border border-ink-200 px-3 py-2 text-sm outline-none focus:border-blue-500">
                     <option value="">Select item…</option>
                     {materials.map((m) => (
                       <option key={m._id} value={m._id}>{m.name} ({m.unit})</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                   <div className="flex items-center gap-1">
                     <input type="number" step="0.001" min="0" required value={ing.quantity}
                       onChange={(e) => updateIngredient(idx, 'quantity', Number(e.target.value))}

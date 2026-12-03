@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import SearchableSelect from '../components/common/SearchableSelect';
 import {
   Plus, Search, Pencil, Trash2, X, RefreshCw,
   UserCheck, UserX, Clock, Users, Building2, Phone, Mail, Calendar,
@@ -220,18 +221,18 @@ export default function Employees() {
             placeholder="Search name, ID, position…"
             className="rounded-lg border border-ink-200 py-2 pl-8 pr-3 text-sm outline-none focus:border-blue-500 w-52" />
         </div>
-        <select value={filterDept} onChange={e => setFilterDept(e.target.value)}
+        <SearchableSelect value={filterDept} onChange={e => setFilterDept(e.target.value)}
           className="rounded-lg border border-ink-200 px-3 py-2 text-sm outline-none focus:border-blue-500 bg-white">
           <option value="">All Departments</option>
           {DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
-        </select>
-        <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)}
+        </SearchableSelect>
+        <SearchableSelect value={filterStatus} onChange={e => setFilterStatus(e.target.value)}
           className="rounded-lg border border-ink-200 px-3 py-2 text-sm outline-none focus:border-blue-500 bg-white">
           <option value="">All Statuses</option>
           <option value="active">Active</option>
           <option value="inactive">Inactive</option>
           <option value="on_leave">On Leave</option>
-        </select>
+        </SearchableSelect>
         <button onClick={load} disabled={loading}
           className="rounded-lg border border-ink-200 p-2 text-ink-500 hover:bg-ink-50 transition">
           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
@@ -355,10 +356,10 @@ export default function Employees() {
             </div>
             <div>
               <label className="block text-xs font-semibold text-ink-700 mb-1">Department *</label>
-              <select required value={form.department} onChange={e => f('department', e.target.value)}
+              <SearchableSelect required value={form.department} onChange={e => f('department', e.target.value)}
                 className="w-full rounded-lg border border-ink-200 px-3 py-2 text-sm outline-none focus:border-blue-500 bg-white">
                 {DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
-              </select>
+              </SearchableSelect>
             </div>
           </div>
 
@@ -372,12 +373,12 @@ export default function Employees() {
             </div>
             <div>
               <label className="block text-xs font-semibold text-ink-700 mb-1">Status</label>
-              <select value={form.status} onChange={e => f('status', e.target.value)}
+              <SearchableSelect value={form.status} onChange={e => f('status', e.target.value)}
                 className="w-full rounded-lg border border-ink-200 px-3 py-2 text-sm outline-none focus:border-blue-500 bg-white">
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
                 <option value="on_leave">On Leave</option>
-              </select>
+              </SearchableSelect>
             </div>
           </div>
 

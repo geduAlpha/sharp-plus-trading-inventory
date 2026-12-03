@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import SearchableSelect from '../common/SearchableSelect';
 import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
 import { useThemeSidebar } from '../../context/ThemeSidebarContext';
@@ -1190,7 +1191,7 @@ export default function RolePrivilegesManager() {
               <label className="text-xs font-bold uppercase tracking-wider text-slate-500 block mb-1.5">
                 Select Individual Staff Member to Configure:
               </label>
-              <select
+              <SearchableSelect
                 value={selectedStaffId}
                 onChange={(e) => setSelectedStaffId(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-800 outline-none focus:border-indigo-500 focus:bg-white transition"
@@ -1203,7 +1204,7 @@ export default function RolePrivilegesManager() {
                     </option>
                   );
                 })}
-              </select>
+              </SearchableSelect>
             </div>
 
             {selectedStaff && (
@@ -1271,7 +1272,7 @@ export default function RolePrivilegesManager() {
 
         <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
           <Filter size={13} className="text-slate-400" />
-          <select
+          <SearchableSelect
             value={selectedGroupFilter}
             onChange={(e) => setSelectedGroupFilter(e.target.value)}
             className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700 outline-none focus:border-blue-400"
@@ -1280,7 +1281,7 @@ export default function RolePrivilegesManager() {
             {MODULE_GROUPS.map(g => (
               <option key={g.group} value={g.group}>{g.group}</option>
             ))}
-          </select>
+          </SearchableSelect>
 
           <button
             type="button"

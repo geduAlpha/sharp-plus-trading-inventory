@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef, useMemo } from 'react';
+import SearchableSelect from '../components/common/SearchableSelect';
 import {
   Plus, Search, Pencil, Trash2, Upload, Download, X, Zap, Boxes,
   History, CircleArrowDown, CircleArrowUp, ExternalLink, AlertCircle,
@@ -855,7 +856,7 @@ const Items = () => {
             <SlidersHorizontal size={13} /> Filters:
           </span>
 
-          <select
+          <SearchableSelect
             value={selectedType}
             onChange={(e) => { setSelectedType(e.target.value); setPage(1); }}
             className="rounded-lg border border-ink-200 bg-ink-50/50 px-2.5 py-1.5 text-xs text-ink-700 outline-none focus:border-blue-400"
@@ -864,9 +865,9 @@ const Items = () => {
             {ITEM_TYPES.map(t => (
               <option key={t} value={t}>{t}</option>
             ))}
-          </select>
+          </SearchableSelect>
 
-          <select
+          <SearchableSelect
             value={selectedCategory}
             onChange={(e) => { setSelectedCategory(e.target.value); setPage(1); }}
             className="rounded-lg border border-ink-200 bg-ink-50/50 px-2.5 py-1.5 text-xs text-ink-700 outline-none focus:border-blue-400"
@@ -875,9 +876,9 @@ const Items = () => {
             {categoryOptions.map(catName => (
               <option key={catName} value={catName}>{catName}</option>
             ))}
-          </select>
+          </SearchableSelect>
 
-          <select
+          <SearchableSelect
             value={selectedStatus}
             onChange={(e) => { setSelectedStatus(e.target.value); setPage(1); }}
             className="rounded-lg border border-ink-200 bg-ink-50/50 px-2.5 py-1.5 text-xs text-ink-700 outline-none focus:border-blue-400"
@@ -888,9 +889,9 @@ const Items = () => {
             <option value="out_of_stock">Out of Stock</option>
             <option value="over_stock">Over Stock (&gt; Max Stock)</option>
             <option value="inactive">Inactive</option>
-          </select>
+          </SearchableSelect>
 
-          <select
+          <SearchableSelect
             value={selectedStore}
             onChange={(e) => { setSelectedStore(e.target.value); setPage(1); }}
             className="rounded-lg border border-ink-200 bg-ink-50/50 px-2.5 py-1.5 text-xs text-ink-700 outline-none focus:border-blue-400"
@@ -899,7 +900,7 @@ const Items = () => {
             {configuredStores.map(s => (
               <option key={s} value={s}>{s}</option>
             ))}
-          </select>
+          </SearchableSelect>
 
           {(selectedType !== 'all' || selectedCategory !== 'all' || selectedStatus !== 'all' || selectedStore !== 'all') && (
             <button
@@ -1044,7 +1045,7 @@ const Items = () => {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="mb-1 block text-xs font-semibold text-ink-700">Item Type *</label>
-                <select
+                <SearchableSelect
                   value={form.itemType}
                   onChange={(e) => {
                     const t = e.target.value;
@@ -1056,7 +1057,7 @@ const Items = () => {
                   {ITEM_TYPES.map(t => (
                     <option key={t} value={t}>{t}</option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
 
               <div>
@@ -1116,7 +1117,7 @@ const Items = () => {
                     + Manage Categories
                   </button>
                 </div>
-                <select
+                <SearchableSelect
                   required
                   value={form.category}
                   onChange={(e) => setForm({ ...form, category: e.target.value })}
@@ -1126,7 +1127,7 @@ const Items = () => {
                   {categoryOptions.map(catName => (
                     <option key={catName} value={catName}>{catName}</option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
             </div>
 
@@ -1151,7 +1152,7 @@ const Items = () => {
                   </button>
                 </div>
               ) : (
-                <select
+                <SearchableSelect
                   required
                   value={form.unit}
                   onChange={(e) => {
@@ -1173,7 +1174,7 @@ const Items = () => {
                     </optgroup>
                   ))}
                   <option value="__custom__">✏️ Custom Unit…</option>
-                </select>
+                </SearchableSelect>
               )}
             </div>
           </div>
@@ -1232,7 +1233,7 @@ const Items = () => {
 
               <div>
                 <label className="mb-1 block text-xs font-semibold text-ink-700">Primary Store *</label>
-                <select
+                <SearchableSelect
                   value={form.storeLocation}
                   onChange={(e) => setForm({ ...form, storeLocation: e.target.value })}
                   className="w-full rounded-lg border border-ink-200 px-3 py-2 text-sm outline-none focus:border-blue-500 bg-white"
@@ -1240,7 +1241,7 @@ const Items = () => {
                   {configuredStores.map(s => (
                     <option key={s} value={s}>{s}</option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
             </div>
 

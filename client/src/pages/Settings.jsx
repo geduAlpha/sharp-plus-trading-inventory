@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import SearchableSelect from '../components/common/SearchableSelect';
 import { useSearchParams, Link } from 'react-router-dom';
 import {
   User,
@@ -3682,7 +3683,7 @@ export default function Settings() {
                       <Filter size={13} className="text-ink-400" />
                       <span>Role:</span>
                     </div>
-                    <select
+                    <SearchableSelect
                       value={navRoleFilter}
                       onChange={(e) => setNavRoleFilter(e.target.value)}
                       className="rounded-xl border border-ink-200 px-3 py-1.5 text-xs font-bold text-ink-700 bg-white outline-none focus:border-emerald-500"
@@ -3691,7 +3692,7 @@ export default function Settings() {
                       {MATRIX_ROLES.map((r) => (
                         <option key={r.key} value={r.key}>{r.label}</option>
                       ))}
-                    </select>
+                    </SearchableSelect>
                   </div>
                 </div>
 
@@ -4179,7 +4180,7 @@ export default function Settings() {
                   {/* Role Filter */}
                   <div className="md:col-span-3 flex items-center gap-2">
                     <Filter size={14} className="text-ink-400 flex-shrink-0" />
-                    <select
+                    <SearchableSelect
                       value={userRoleFilter}
                       onChange={(e) => setUserRoleFilter(e.target.value)}
                       className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-semibold text-ink-700 bg-white outline-none focus:border-blue-500"
@@ -4190,12 +4191,12 @@ export default function Settings() {
                       <option value="storekeeper">Storekeeper</option>
                       <option value="cashier">Cashier</option>
                       <option value="employee">Employee</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
 
                   {/* User Select Dropdown */}
                   <div className="md:col-span-4">
-                    <select
+                    <SearchableSelect
                       value={selectedUserId}
                       onChange={(e) => handleSelectUser(e.target.value)}
                       className="w-full rounded-xl border-2 border-blue-500 bg-blue-50/40 px-3 py-2 text-xs font-bold text-blue-900 outline-none focus:border-blue-600"
@@ -4212,7 +4213,7 @@ export default function Settings() {
                           );
                         })
                       )}
-                    </select>
+                    </SearchableSelect>
                   </div>
                 </div>
 
@@ -5393,14 +5394,14 @@ export default function Settings() {
               {/* Default Response Format */}
               <div>
                 <label className="block text-xs font-bold text-ink-700 mb-1">Default Response Format</label>
-                <select
+                <SearchableSelect
                   value={systemForm.externalApiConfig?.defaultFormat || 'json'}
                   onChange={(e) => updateApiCfg({ defaultFormat: e.target.value })}
                   className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs bg-white outline-none focus:border-indigo-500"
                 >
                   <option value="json">JSON (REST Standard)</option>
                   <option value="csv">CSV (Spreadsheet / ERP Import)</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               {/* Rate Limit */}
@@ -5504,7 +5505,7 @@ export default function Settings() {
 
               <div>
                 <label className="block text-xs font-bold text-ink-700 mb-1">Third-Party Platform</label>
-                <select
+                <SearchableSelect
                   value={systemForm.externalApiConfig?.thirdPartyPlatform || 'generic_rest'}
                   onChange={(e) => updateApiCfg({ thirdPartyPlatform: e.target.value })}
                   className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs bg-white outline-none focus:border-emerald-500"
@@ -5516,7 +5517,7 @@ export default function Settings() {
                   <option value="dynamics365">Microsoft Dynamics 365</option>
                   <option value="sage">Sage / Peachtree</option>
                   <option value="custom">Custom Middleware</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               <div>
@@ -5532,7 +5533,7 @@ export default function Settings() {
 
               <div>
                 <label className="block text-xs font-bold text-ink-700 mb-1">Remote Authentication Type</label>
-                <select
+                <SearchableSelect
                   value={systemForm.externalApiConfig?.thirdPartyAuthType || 'api_key'}
                   onChange={(e) => updateApiCfg({ thirdPartyAuthType: e.target.value })}
                   className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs bg-white outline-none focus:border-emerald-500"
@@ -5542,7 +5543,7 @@ export default function Settings() {
                   <option value="basic">Basic Auth (user:pass)</option>
                   <option value="custom_header">Custom Header</option>
                   <option value="none">No Authentication</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               <div>
@@ -6860,7 +6861,7 @@ export default function Settings() {
 
               <div>
                 <label className="block text-xs font-bold text-ink-700 mb-1">Printer Type *</label>
-                <select
+                <SearchableSelect
                   value={newPrinterForm.type}
                   onChange={(e) => {
                     const type = e.target.value;
@@ -6872,7 +6873,7 @@ export default function Settings() {
                   <option value="thermal_80mm">Thermal POS (80mm ESC/POS)</option>
                   <option value="thermal_58mm">Thermal POS (58mm ESC/POS)</option>
                   <option value="standard_a4">Standard A4 Laser / Inkjet</option>
-                </select>
+                </SearchableSelect>
               </div>
 
               <div>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import SearchableSelect from '../components/common/SearchableSelect';
 import {
   Building2,
   Users,
@@ -833,7 +834,7 @@ export default function DeveloperConsole() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">Target Module *</label>
-                  <select
+                  <SearchableSelect
                     value={recoveryModule}
                     onChange={(e) => setRecoveryModule(e.target.value)}
                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-medium outline-none focus:border-indigo-500 bg-white"
@@ -843,7 +844,7 @@ export default function DeveloperConsole() {
                     <option value="products">Finished Products</option>
                     <option value="purchases">Purchases &amp; Purchase Orders</option>
                     <option value="stockRequests">Stock Issue &amp; Requests</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div>
@@ -1104,7 +1105,7 @@ export default function DeveloperConsole() {
 
                       <div className="flex items-center gap-2 pt-2 sm:pt-0">
                         {/* Role selector */}
-                        <select
+                        <SearchableSelect
                           value={staff.role}
                           onChange={(e) => handleStaffRoleChange(staff, e.target.value)}
                           className="text-xs font-bold rounded-lg border border-slate-200 px-2 py-1.5 bg-white text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500"
@@ -1113,7 +1114,7 @@ export default function DeveloperConsole() {
                           <option value="manager">Manager</option>
                           <option value="storekeeper">Storekeeper</option>
                           <option value="cashier">Cashier</option>
-                        </select>
+                        </SearchableSelect>
 
                         {/* Give / Deny Staff Access */}
                         <button
@@ -1215,7 +1216,7 @@ export default function DeveloperConsole() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-bold text-slate-700 block mb-1">Access Role</label>
-                  <select
+                  <SearchableSelect
                     value={newStaff.role}
                     onChange={(e) => setNewStaff({ ...newStaff, role: e.target.value })}
                     className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none font-bold"
@@ -1224,7 +1225,7 @@ export default function DeveloperConsole() {
                     <option value="manager">Manager</option>
                     <option value="storekeeper">Storekeeper</option>
                     <option value="cashier">Cashier</option>
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div>

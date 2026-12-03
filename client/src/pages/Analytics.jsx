@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import SearchableSelect from '../components/common/SearchableSelect';
 import api from '../api/axios';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
@@ -604,7 +605,7 @@ export default function Analytics() {
                 </div>
 
                 {/* Category Classification Filter */}
-                <select
+                <SearchableSelect
                   value={matrixFilter}
                   onChange={(e) => setMatrixFilter(e.target.value)}
                   className="rounded-xl border border-ink-200 py-1.5 px-2.5 text-xs outline-none focus:border-blue-500 bg-white"
@@ -614,7 +615,7 @@ export default function Analytics() {
                   <option value="Workhorse">🐎 Workhorses (High Vol, Low Profit)</option>
                   <option value="Puzzle">🧩 Puzzles (Low Vol, High Profit)</option>
                   <option value="Dog">🐕 Dogs (Low Vol, Low Profit)</option>
-                </select>
+                </SearchableSelect>
 
                 {/* Export Matrix Dropdown */}
                 <ExportDropdown

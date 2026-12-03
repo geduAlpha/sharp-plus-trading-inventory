@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import SearchableSelect from '../components/common/SearchableSelect';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
@@ -677,7 +678,7 @@ export default function SalesMarketingSubsystem() {
 
             {/* ConsigneeUnit / Store */}
             <div>
-              <select
+              <SearchableSelect
                 value={filterConsigneeUnit}
                 onChange={(e) => setFilterConsigneeUnit(e.target.value)}
                 className="w-full h-9 rounded-lg border border-slate-300 px-2.5 text-xs outline-none focus:border-blue-500 bg-white text-slate-700 font-medium shadow-xs"
@@ -688,12 +689,12 @@ export default function SalesMarketingSubsystem() {
                     {u}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
 
             {/* ObjectState / Status */}
             <div>
-              <select
+              <SearchableSelect
                 value={filterObjectState}
                 onChange={(e) => setFilterObjectState(e.target.value)}
                 className="w-full h-9 rounded-lg border border-slate-300 px-2.5 text-xs outline-none focus:border-blue-500 bg-white text-slate-700 font-medium shadow-xs"
@@ -704,12 +705,12 @@ export default function SalesMarketingSubsystem() {
                 <option value="approved">Approved</option>
                 <option value="posted">Posted</option>
                 <option value="voided">Voided</option>
-              </select>
+              </SearchableSelect>
             </div>
 
             {/* Device */}
             <div>
-              <select
+              <SearchableSelect
                 value={filterDevice}
                 onChange={(e) => setFilterDevice(e.target.value)}
                 className="w-full h-9 rounded-lg border border-slate-300 px-2.5 text-xs outline-none focus:border-blue-500 bg-white text-slate-700 font-medium shadow-xs"
@@ -720,12 +721,12 @@ export default function SalesMarketingSubsystem() {
                     {d}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
 
             {/* User */}
             <div>
-              <select
+              <SearchableSelect
                 value={filterUser}
                 onChange={(e) => setFilterUser(e.target.value)}
                 className="w-full h-9 rounded-lg border border-slate-300 px-2.5 text-xs outline-none focus:border-blue-500 bg-white text-slate-700 font-medium shadow-xs"
@@ -736,7 +737,7 @@ export default function SalesMarketingSubsystem() {
                     {usr}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
 
             {/* Unified Dropdown Date Range Filter */}
@@ -1290,7 +1291,7 @@ export default function SalesMarketingSubsystem() {
 
             <div>
               <label className="block text-slate-500 font-bold mb-1">Payment Method</label>
-              <select
+              <SearchableSelect
                 value={collectMethod}
                 onChange={(e) => setCollectMethod(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 font-semibold"
@@ -1300,7 +1301,7 @@ export default function SalesMarketingSubsystem() {
                 <option value="CBE Birr">CBE Birr</option>
                 <option value="Bank Transfer">Bank Wire Transfer</option>
                 <option value="Check">Cheque Deposit</option>
-              </select>
+              </SearchableSelect>
             </div>
 
             <div>
@@ -1361,7 +1362,7 @@ export default function SalesMarketingSubsystem() {
             )}
             <div>
               <label className="block text-slate-500 font-bold mb-1">Select Target Sales Voucher to Zero *</label>
-              <select
+              <SearchableSelect
                 required
                 value={zeroingTargetId}
                 onChange={(e) => setZeroingTargetId(e.target.value)}
@@ -1375,7 +1376,7 @@ export default function SalesMarketingSubsystem() {
                       {t.voucherNo} — {t.customerName || 'Walk-in'} — {formatETB(t.totalRevenue || t.totalAmount)}
                     </option>
                   ))}
-              </select>
+              </SearchableSelect>
             </div>
 
             <div>
@@ -1594,7 +1595,7 @@ export default function SalesMarketingSubsystem() {
           <div className="space-y-3 text-xs">
             <div>
               <label className="block text-slate-500 font-bold mb-1">Select Delivery Route *</label>
-              <select
+              <SearchableSelect
                 value={targetRouteName}
                 onChange={(e) => setTargetRouteName(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 font-semibold"
@@ -1605,7 +1606,7 @@ export default function SalesMarketingSubsystem() {
                     {r.code} — {r.name} ({r.zone})
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
 
             <div>

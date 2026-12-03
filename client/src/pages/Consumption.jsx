@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import SearchableSelect from '../components/common/SearchableSelect';
 import {
   Plus, Search, Trash2, Eye, EyeOff, Lock, AlertTriangle, X, CheckCircle, Ban,
   UtensilsCrossed, Users, Briefcase, BookOpen, Gift, FileText,
@@ -465,7 +466,7 @@ export default function Consumption() {
                 {form.category === 'staff_meal' ? 'Employee *' : 'Beneficiary / Guest Name'}
               </label>
               {form.category === 'staff_meal' ? (
-                <select required value={form.beneficiary}
+                <SearchableSelect required value={form.beneficiary}
                   onChange={e => setForm(f => ({ ...f, beneficiary: e.target.value }))}
                   className="w-full rounded-lg border border-ink-200 px-3 py-2 text-sm outline-none focus:border-blue-500 bg-white">
                   <option value="">Select employee…</option>
@@ -482,7 +483,7 @@ export default function Consumption() {
                   {employees.length === 0 && (
                     <option disabled>No active employees found — add them in Employees page</option>
                   )}
-                </select>
+                </SearchableSelect>
               ) : (
                 <input value={form.beneficiary} placeholder="e.g. Mr. John VIP Guest"
                   onChange={e => setForm(f => ({ ...f, beneficiary: e.target.value }))}
@@ -512,14 +513,14 @@ export default function Consumption() {
             <div className="space-y-2">
               {form.items.map((item, idx) => (
                 <div key={idx} className="grid gap-2 items-center grid-cols-[1fr_80px_24px]">
-                  <select required value={item.product}
+                  <SearchableSelect required value={item.product}
                     onChange={e => updateItem(idx, 'product', e.target.value)}
                     className="rounded-lg border border-ink-200 px-2 py-2 text-sm outline-none focus:border-blue-500">
                     <option value="">Select product…</option>
                     {products.map(p => (
                       <option key={p._id} value={p._id}>{p.name} ({p.uom})</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                   <input type="number" step="0.5" min="0.5" required placeholder="Qty" value={item.quantity}
                     onChange={e => updateItem(idx, 'quantity', e.target.value)}
                     className="rounded-lg border border-ink-200 px-2 py-2 text-sm outline-none focus:border-blue-500" />

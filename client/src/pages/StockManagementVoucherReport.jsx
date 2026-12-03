@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import SearchableSelect from '../components/common/SearchableSelect';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import Button from '../components/ui/Button';
@@ -1035,7 +1036,7 @@ export default function StockManagementVoucherReport() {
             <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
               3. Voucher Type
             </label>
-            <select
+            <SearchableSelect
               value={filterVoucherType}
               onChange={(e) => {
                 setFilterVoucherType(e.target.value);
@@ -1053,7 +1054,7 @@ export default function StockManagementVoucherReport() {
               <option value="inventory_count">Inventory Count</option>
               <option value="inventory_closing">Inventory Closing</option>
               <option value="disposal">Goods Disposal Voucher (GDV)</option>
-            </select>
+            </SearchableSelect>
           </div>
 
           {/* 4. Store / Warehouse */}
@@ -1061,7 +1062,7 @@ export default function StockManagementVoucherReport() {
             <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
               4. Store / Warehouse
             </label>
-            <select
+            <SearchableSelect
               value={filterStore}
               onChange={(e) => {
                 setFilterStore(e.target.value);
@@ -1075,7 +1076,7 @@ export default function StockManagementVoucherReport() {
                   {s}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           {/* 5. Supplier */}
@@ -1083,7 +1084,7 @@ export default function StockManagementVoucherReport() {
             <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
               5. Supplier
             </label>
-            <select
+            <SearchableSelect
               value={filterSupplier}
               onChange={(e) => {
                 setFilterSupplier(e.target.value);
@@ -1097,7 +1098,7 @@ export default function StockManagementVoucherReport() {
                   {s}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           {/* 6. Item Code / Item Name */}
@@ -1125,7 +1126,7 @@ export default function StockManagementVoucherReport() {
             <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
               7. Item Category
             </label>
-            <select
+            <SearchableSelect
               value={filterCategory}
               onChange={(e) => {
                 setFilterCategory(e.target.value);
@@ -1139,7 +1140,7 @@ export default function StockManagementVoucherReport() {
                   {c}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           {/* 8. Prepared By / User */}
@@ -1147,7 +1148,7 @@ export default function StockManagementVoucherReport() {
             <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
               8. Prepared By / User
             </label>
-            <select
+            <SearchableSelect
               value={filterPreparedBy}
               onChange={(e) => {
                 setFilterPreparedBy(e.target.value);
@@ -1161,7 +1162,7 @@ export default function StockManagementVoucherReport() {
                   {u}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           {/* 9. Voucher Status */}
@@ -1169,7 +1170,7 @@ export default function StockManagementVoucherReport() {
             <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
               9. Voucher Status
             </label>
-            <select
+            <SearchableSelect
               value={filterStatus}
               onChange={(e) => {
                 setFilterStatus(e.target.value);
@@ -1182,7 +1183,7 @@ export default function StockManagementVoucherReport() {
               <option value="checked">Checked (Reviewed)</option>
               <option value="approved">Approved (Stock Deducted / Added)</option>
               <option value="posted">Posted (Finalized)</option>
-            </select>
+            </SearchableSelect>
           </div>
 
           {/* 10. Branch */}
@@ -1190,7 +1191,7 @@ export default function StockManagementVoucherReport() {
             <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
               10. Branch
             </label>
-            <select
+            <SearchableSelect
               value={filterBranch}
               onChange={(e) => {
                 setFilterBranch(e.target.value);
@@ -1204,7 +1205,7 @@ export default function StockManagementVoucherReport() {
                   {b}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
         </div>
       </div>
@@ -1529,7 +1530,7 @@ export default function StockManagementVoucherReport() {
 
           <div className="flex items-center gap-2">
             <span className="text-slate-500">Rows per page:</span>
-            <select
+            <SearchableSelect
               value={pageSize}
               onChange={(e) => {
                 setPageSize(Number(e.target.value));
@@ -1542,7 +1543,7 @@ export default function StockManagementVoucherReport() {
               <option value={25}>25</option>
               <option value={50}>50</option>
               <option value={100}>100</option>
-            </select>
+            </SearchableSelect>
 
             <div className="flex items-center gap-1 ml-2">
               <button

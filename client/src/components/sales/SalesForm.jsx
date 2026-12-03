@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import SearchableSelect from '../common/SearchableSelect';
 import { useNavigate } from 'react-router-dom';
 import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
@@ -1200,7 +1201,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
               </label>
 
               {/* Select Customer Dropdown */}
-              <select
+              <SearchableSelect
                 value={selectedCustomer?._id || (selectedCustomer?.customerType === 'walk_in' ? '__WALK_IN__' : '')}
                 onChange={(e) => {
                   const val = e.target.value;
@@ -1224,7 +1225,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                       {c.name} {c.tinNumber ? `(TIN: ${c.tinNumber})` : ''}
                     </option>
                   ))}
-              </select>
+              </SearchableSelect>
 
               {/* Sky-Blue Customer Info Bar + '...' Lookup Trigger (Matching Screenshot) */}
               <div className="flex-1 min-w-[200px] flex items-center h-8 rounded border border-sky-400 bg-sky-200/80 px-2.5 text-xs text-slate-900 font-semibold justify-between">
@@ -1273,7 +1274,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                 <span className="font-bold text-amber-900 uppercase tracking-wider">Credit Policy:</span>
                 <label className="flex items-center gap-1.5 text-amber-900 font-semibold">
                   Terms:
-                  <select
+                  <SearchableSelect
                     value={creditTermsDays}
                     onChange={(e) => {
                       const days = Number(e.target.value);
@@ -1287,7 +1288,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                     {CREDIT_TERMS_OPTIONS.map((t) => (
                       <option key={t.days} value={t.days}>{t.label}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </label>
                 <label className="flex items-center gap-1.5 text-amber-900 font-semibold">
                   Due Date:
@@ -1334,7 +1335,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
               <div className="p-3 space-y-2 text-xs bg-slate-50/40">
                 <div className="grid grid-cols-12 items-center gap-2">
                   <label className="col-span-3 sm:col-span-2 font-semibold text-slate-700">Article</label>
-                  <select
+                  <SearchableSelect
                     value={draftArticleId}
                     onChange={(e) => handleSelectArticle(e.target.value)}
                     className="col-span-9 sm:col-span-5 h-8 rounded border border-slate-300 bg-white px-2 text-xs text-slate-900 outline-none focus:border-blue-500"
@@ -1345,7 +1346,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                         {m.code ? `${m.code} — ` : ''}{m.name} (Stock: {m.currentStock ?? 0} {m.unit})
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                   <div className="hidden sm:block sm:col-span-5 text-[11px] text-slate-500 font-mono truncate">
                     {selectedArticleObj ? `Code: ${selectedArticleObj.code || '—'} · Cost: ${formatNum(selectedArticleObj.unitCost)}` : ''}
                   </div>
@@ -1353,7 +1354,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
 
                 <div className="grid grid-cols-12 items-center gap-2">
                   <label className="col-span-3 sm:col-span-2 font-semibold text-slate-700">UOM</label>
-                  <select
+                  <SearchableSelect
                     value={draftUom}
                     onChange={(e) => setDraftUom(e.target.value)}
                     className="col-span-9 sm:col-span-5 h-8 rounded border border-slate-300 bg-white px-2 text-xs text-slate-800 outline-none focus:border-blue-500"
@@ -1361,7 +1362,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                     {Array.from(new Set([draftUom, ...UOM_OPTIONS].filter(Boolean))).map((u) => (
                       <option key={u} value={u}>{u}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div className="grid grid-cols-12 items-center gap-2">
@@ -1377,7 +1378,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
 
                 <div className="grid grid-cols-12 items-center gap-2">
                   <label className="col-span-3 sm:col-span-2 font-semibold text-slate-700">Category</label>
-                  <select
+                  <SearchableSelect
                     value={draftCategory}
                     onChange={(e) => setDraftCategory(e.target.value)}
                     className="col-span-9 sm:col-span-4 h-8 rounded border border-slate-300 bg-white px-2 text-xs text-slate-800 outline-none focus:border-blue-500"
@@ -1386,10 +1387,10 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                     {Array.from(new Set([draftCategory, ...categories].filter(Boolean))).map((cat) => (
                       <option key={cat} value={cat}>{cat}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
 
                   <label className="col-span-3 sm:col-span-2 font-semibold text-slate-700 sm:text-right">Location</label>
-                  <select
+                  <SearchableSelect
                     value={draftLocation}
                     onChange={(e) => setDraftLocation(e.target.value)}
                     className="col-span-9 sm:col-span-4 h-8 rounded border border-slate-300 bg-white px-2 text-xs text-slate-800 outline-none focus:border-blue-500"
@@ -1397,7 +1398,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                     {locationOptions.map((loc) => (
                       <option key={loc} value={loc}>{loc}</option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
               </div>
             </div>
@@ -1624,7 +1625,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                     className="h-8 rounded border border-slate-300 px-2 text-[11px] text-slate-800 outline-none focus:border-blue-500"
                   />
                   {!isCredit ? (
-                    <select
+                    <SearchableSelect
                       value={paymentMethod}
                       onChange={(e) => setPaymentMethod(e.target.value)}
                       className="h-8 rounded border border-slate-300 bg-white px-2 text-[11px] text-slate-800 outline-none focus:border-blue-500"
@@ -1632,7 +1633,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                       {PAYMENT_METHODS.map((pm) => (
                         <option key={pm} value={pm}>{pm}</option>
                       ))}
-                    </select>
+                    </SearchableSelect>
                   ) : (
                     <div className="h-8 rounded border border-amber-300 bg-amber-50 px-2 flex items-center justify-center text-[10px] font-bold text-amber-800">
                       CREDIT SALE
@@ -1693,7 +1694,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
               {/* Purpose */}
               <div className="grid grid-cols-12 items-center gap-2">
                 <label className="col-span-4 font-semibold text-slate-700">Purpose</label>
-                <select
+                <SearchableSelect
                   value={purpose}
                   onChange={(e) => handlePurposeChange(e.target.value)}
                   className="col-span-8 h-8 rounded border border-slate-300 bg-white px-2 text-xs text-slate-800 outline-none focus:border-blue-500"
@@ -1701,7 +1702,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                   {PURPOSE_OPTIONS.map((p) => (
                     <option key={p.id} value={p.id}>{p.label}</option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
 
               {/* Line Discount & Live Next-Line Amount Preview */}
@@ -2218,7 +2219,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Customer Type</label>
-              <select
+              <SearchableSelect
                 value={newCustomerForm.customerType}
                 onChange={(e) => setNewCustomerForm({ ...newCustomerForm, customerType: e.target.value })}
                 className="w-full rounded-xl border border-slate-200 py-2 px-3 text-xs outline-none focus:border-blue-500 bg-white"
@@ -2227,7 +2228,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                 <option value="corporate">Corporate Client</option>
                 <option value="credit">Credit Client</option>
                 <option value="walk_in">Retail / Walk-in</option>
-              </select>
+              </SearchableSelect>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">

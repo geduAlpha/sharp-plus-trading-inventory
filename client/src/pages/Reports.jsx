@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import SearchableSelect from '../components/common/SearchableSelect';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Printer, Scale, Search, History, X, RefreshCw,
@@ -459,7 +460,7 @@ function InventoryCountPanel() {
             />
           </div>
           {/* Month */}
-          <select
+          <SearchableSelect
             value={filterMonth}
             onChange={e => setFilterMonth(Number(e.target.value))}
             className="text-xs font-semibold border border-ink-200 rounded-xl px-3 py-1.5 bg-white text-ink-800 outline-none focus:border-blue-500 cursor-pointer shadow-xs"
@@ -467,16 +468,16 @@ function InventoryCountPanel() {
             {MONTH_NAMES.map((m, i) => (
               <option key={m} value={i + 1}>{m}</option>
             ))}
-          </select>
+          </SearchableSelect>
           {/* Store filter */}
-          <select
+          <SearchableSelect
             value={filterStore}
             onChange={e => setFilterStore(e.target.value)}
             className="text-xs font-semibold border border-ink-200 rounded-xl px-3 py-1.5 bg-white text-ink-800 outline-none focus:border-blue-500 cursor-pointer shadow-xs"
           >
             <option value="all">All Stores</option>
             {stores.map(s => <option key={s} value={s}>{s}</option>)}
-          </select>
+          </SearchableSelect>
         </div>
         <button
           onClick={() => setShowInitForm(true)}
@@ -508,18 +509,18 @@ function InventoryCountPanel() {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-ink-600">Store Location</label>
-                <select
+                <SearchableSelect
                   value={initStore}
                   onChange={e => setInitStore(e.target.value)}
                   className="w-full rounded-xl border border-ink-200 bg-ink-50 px-3 py-2 text-xs font-medium text-ink-900 outline-none focus:border-blue-500"
                 >
                   {stores.map(s => <option key={s} value={s}>{s}</option>)}
                   {!stores.length && <option value="">No stores found</option>}
-                </select>
+                </SearchableSelect>
               </div>
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-ink-600">Month</label>
-                <select
+                <SearchableSelect
                   value={initMonth}
                   onChange={e => setInitMonth(Number(e.target.value))}
                   className="w-full rounded-xl border border-ink-200 bg-ink-50 px-3 py-2 text-xs font-medium text-ink-900 outline-none focus:border-blue-500"
@@ -527,7 +528,7 @@ function InventoryCountPanel() {
                   {MONTH_NAMES.map((m, i) => (
                     <option key={m} value={i + 1}>{m}</option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-ink-600">Year</label>
@@ -2099,7 +2100,7 @@ export default function Reports({ defaultTab } = {}) {
                 <div>
                   <label className="text-[11px] font-semibold text-slate-600 block mb-0.5">GSL</label>
                   <div className="relative">
-                    <select
+                    <SearchableSelect
                       value={gslFilter}
                       onChange={e => setGslFilter(e.target.value)}
                       className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-blue-500 pr-8 font-medium appearance-none"
@@ -2109,7 +2110,7 @@ export default function Reports({ defaultTab } = {}) {
                       <option value="Raw Material">Raw Material</option>
                       <option value="Finished Product">Finished Product</option>
                       <option value="Trading Item">Trading Item</option>
-                    </select>
+                    </SearchableSelect>
                     {gslFilter && gslFilter !== 'all' && (
                       <button
                         type="button"
@@ -2127,7 +2128,7 @@ export default function Reports({ defaultTab } = {}) {
                 <div>
                   <label className="text-[11px] font-semibold text-slate-600 block mb-0.5">Category</label>
                   <div className="relative">
-                    <select
+                    <SearchableSelect
                       value={selectedCategory}
                       onChange={e => {
                         setSelectedCategory(e.target.value);
@@ -2139,7 +2140,7 @@ export default function Reports({ defaultTab } = {}) {
                       {categoryOptions.map(c => (
                         <option key={c} value={c}>{c}</option>
                       ))}
-                    </select>
+                    </SearchableSelect>
                     {selectedCategory && selectedCategory !== 'all' && (
                       <button
                         type="button"
@@ -2162,7 +2163,7 @@ export default function Reports({ defaultTab } = {}) {
                     )}
                   </div>
                   <div className="relative">
-                    <select
+                    <SearchableSelect
                       value={articleFilter}
                       onChange={e => setArticleFilter(e.target.value)}
                       className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-blue-500 pr-8 font-medium appearance-none truncate"
@@ -2181,7 +2182,7 @@ export default function Reports({ defaultTab } = {}) {
                           ))}
                         </optgroup>
                       ))}
-                    </select>
+                    </SearchableSelect>
                     {articleFilter && articleFilter !== 'all' && (
                       <button
                         type="button"
@@ -2204,7 +2205,7 @@ export default function Reports({ defaultTab } = {}) {
                     Store(s) <span className="text-red-500">*</span>
                   </label>
                   <div className="relative">
-                    <select
+                    <SearchableSelect
                       value={storeFilter}
                       onChange={e => setStoreFilter(e.target.value)}
                       className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-blue-500 pr-8 font-medium appearance-none"
@@ -2214,7 +2215,7 @@ export default function Reports({ defaultTab } = {}) {
                       {storeOptions.filter(s => s !== 'all' && s.toLowerCase() !== 'main store').map(s => (
                         <option key={s} value={s}>{s}</option>
                       ))}
-                    </select>
+                    </SearchableSelect>
                     {storeFilter && storeFilter !== 'all' && (
                       <button
                         type="button"
@@ -2255,7 +2256,7 @@ export default function Reports({ defaultTab } = {}) {
                 <div>
                   <label className="text-[11px] font-semibold text-slate-600 block mb-0.5">Active Articles</label>
                   <div className="relative">
-                    <select
+                    <SearchableSelect
                       value={activeArticles}
                       onChange={e => setActiveArticles(e.target.value)}
                       className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-blue-500 pr-8 font-medium appearance-none"
@@ -2263,7 +2264,7 @@ export default function Reports({ defaultTab } = {}) {
                       <option value="A">A</option>
                       <option value="All">All</option>
                       <option value="I">I</option>
-                    </select>
+                    </SearchableSelect>
                     <ChevronDown size={14} className="pointer-events-none absolute right-2 top-2 text-slate-400" />
                   </div>
                 </div>
@@ -2274,7 +2275,7 @@ export default function Reports({ defaultTab } = {}) {
                 <div>
                   <label className="text-[11px] font-semibold text-slate-600 block mb-0.5">Date Criteria</label>
                   <div className="relative">
-                    <select
+                    <SearchableSelect
                       value={dateCriteria}
                       onChange={e => setDateCriteria(e.target.value)}
                       className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-blue-500 pr-8 font-medium appearance-none"
@@ -2283,7 +2284,7 @@ export default function Reports({ defaultTab } = {}) {
                       <option value="range">Date Range</option>
                       <option value="month">This Month</option>
                       <option value="all">All Time</option>
-                    </select>
+                    </SearchableSelect>
                     <ChevronDown size={14} className="pointer-events-none absolute right-2 top-2 text-slate-400" />
                   </div>
                 </div>
@@ -3269,7 +3270,7 @@ export default function Reports({ defaultTab } = {}) {
               <div className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-xs flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-extrabold text-slate-800">Select Article:</span>
-                  <select
+                  <SearchableSelect
                     value={binCardArticleId}
                     onChange={e => {
                       const sel = filteredStockItems.find(i => String(i._id) === String(e.target.value));
@@ -3283,7 +3284,7 @@ export default function Reports({ defaultTab } = {}) {
                         {i.code ? `${i.code} - ` : ''}{i.name} ({i.unit})
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 {selectedLedgerMaterial && (
@@ -4393,7 +4394,7 @@ export default function Reports({ defaultTab } = {}) {
               </div>
 
               <div>
-                <select
+                <SearchableSelect
                   value={txnStatusFilter}
                   onChange={e => {
                     setTxnStatusFilter(e.target.value);
@@ -4406,7 +4407,7 @@ export default function Reports({ defaultTab } = {}) {
                   <option value="checked">Checked</option>
                   <option value="approved">Approved</option>
                   <option value="posted">Posted</option>
-                </select>
+                </SearchableSelect>
               </div>
             </div>
           </div>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import SearchableSelect from '../components/common/SearchableSelect';
 import {
   Globe,
   KeyRound,
@@ -1175,7 +1176,7 @@ export default function ErpIntegrations() {
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">ERP Platform</label>
-                    <select
+                    <SearchableSelect
                       value={newRemoteForm.erpType}
                       onChange={(e) => setNewRemoteForm({ ...newRemoteForm, erpType: e.target.value })}
                       className="w-full rounded-xl border border-slate-200 px-2.5 py-2 text-xs outline-none focus:border-emerald-500 bg-white"
@@ -1183,11 +1184,11 @@ export default function ErpIntegrations() {
                       {ERP_TYPES.map((t) => (
                         <option key={t.id} value={t.id}>{t.label}</option>
                       ))}
-                    </select>
+                    </SearchableSelect>
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">Auth Method</label>
-                    <select
+                    <SearchableSelect
                       value={newRemoteForm.authType}
                       onChange={(e) => setNewRemoteForm({ ...newRemoteForm, authType: e.target.value })}
                       className="w-full rounded-xl border border-slate-200 px-2.5 py-2 text-xs outline-none focus:border-emerald-500 bg-white"
@@ -1197,7 +1198,7 @@ export default function ErpIntegrations() {
                       <option value="basic">Basic Auth (user:pass)</option>
                       <option value="custom_header">Custom Header</option>
                       <option value="none">No Auth</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
                 </div>
 
@@ -1303,7 +1304,7 @@ export default function ErpIntegrations() {
                         setReconcileDates((prev) => ({ ...prev, from: nf, to: nt }))
                       }
                     />
-                    <select
+                    <SearchableSelect
                       value={reconcileDates.mode}
                       onChange={(e) => setReconcileDates({ ...reconcileDates, mode: e.target.value })}
                       className="rounded-lg border border-slate-200 px-2 py-1 text-xs bg-white font-semibold"
@@ -1311,7 +1312,7 @@ export default function ErpIntegrations() {
                       <option value="both">Stock + Sales Audit</option>
                       <option value="stock">Stock Balance Only</option>
                       <option value="sales_audit">Sales Audit Only</option>
-                    </select>
+                    </SearchableSelect>
                   </div>
                 </div>
 
@@ -1537,7 +1538,7 @@ export default function ErpIntegrations() {
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <h2 className="text-sm font-black text-slate-900">API Requests, Webhook Deliveries &amp; Sync Logs</h2>
             <div className="flex items-center gap-2">
-              <select
+              <SearchableSelect
                 value={logDirectionFilter}
                 onChange={(e) => setLogDirectionFilter(e.target.value)}
                 className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold bg-white outline-none"
@@ -1546,7 +1547,7 @@ export default function ErpIntegrations() {
                 <option value="inbound_api">Inbound External API</option>
                 <option value="outbound_webhook">Outbound Webhooks</option>
                 <option value="remote_sync">Remote ERP Sync</option>
-              </select>
+              </SearchableSelect>
               <Button
                 variant="danger"
                 onClick={async () => {

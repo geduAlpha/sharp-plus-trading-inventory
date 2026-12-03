@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import SearchableSelect from '../components/common/SearchableSelect';
 import {
   Plus,
   Users as UsersIcon,
@@ -570,7 +571,7 @@ const Users = () => {
                 />
               </div>
 
-              <select
+              <SearchableSelect
                 value={auditModuleFilter}
                 onChange={(e) => setAuditModuleFilter(e.target.value)}
                 className="rounded-xl border border-ink-200 px-3 py-2 text-xs outline-none focus:border-blue-500 bg-white"
@@ -583,7 +584,7 @@ const Users = () => {
                 <option value="stockRequests">Stock Requests</option>
                 <option value="materials">Materials</option>
                 <option value="backup">Disaster Recovery</option>
-              </select>
+              </SearchableSelect>
             </div>
 
             <div className="text-xs text-ink-400 font-medium">
@@ -737,7 +738,7 @@ const Users = () => {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1 block text-xs font-semibold text-ink-700">Role &amp; Privilege *</label>
-              <select
+              <SearchableSelect
                 value={form.role}
                 onChange={(e) => f('role', e.target.value)}
                 className="w-full rounded-xl border border-ink-200 px-3.5 py-2 text-xs outline-none focus:border-blue-500 bg-white"
@@ -750,7 +751,7 @@ const Users = () => {
                 <option value="storekeeper">Storekeeper (Legacy)</option>
                 <option value="cashier">Cashier (Legacy)</option>
                 <option value="manager">Manager (Legacy)</option>
-              </select>
+              </SearchableSelect>
             </div>
             <div>
               <label className="mb-1 block text-xs font-semibold text-ink-700">

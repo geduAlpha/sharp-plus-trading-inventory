@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import SearchableSelect from '../components/common/SearchableSelect';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import Button from '../components/ui/Button';
@@ -1051,7 +1052,7 @@ export default function SalesMarketingVoucherReport() {
             <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
               3. Sales Type
             </label>
-            <select
+            <SearchableSelect
               value={filterSalesType}
               onChange={(e) => {
                 setFilterSalesType(e.target.value);
@@ -1065,7 +1066,7 @@ export default function SalesMarketingVoucherReport() {
               <option value="credit_sale">Credit Sales Voucher</option>
               <option value="zeroing">Zeroing Voucher</option>
               <option value="sales_import">Sales Import / POS</option>
-            </select>
+            </SearchableSelect>
           </div>
 
           {/* 4. Customer */}
@@ -1073,7 +1074,7 @@ export default function SalesMarketingVoucherReport() {
             <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
               4. Customer
             </label>
-            <select
+            <SearchableSelect
               value={filterCustomer}
               onChange={(e) => {
                 setFilterCustomer(e.target.value);
@@ -1087,7 +1088,7 @@ export default function SalesMarketingVoucherReport() {
                   {c}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           {/* 5. TIN */}
@@ -1112,7 +1113,7 @@ export default function SalesMarketingVoucherReport() {
             <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
               6. Branch / Store
             </label>
-            <select
+            <SearchableSelect
               value={filterBranch}
               onChange={(e) => {
                 setFilterBranch(e.target.value);
@@ -1126,7 +1127,7 @@ export default function SalesMarketingVoucherReport() {
                   {b}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
         </div>
 
@@ -1137,7 +1138,7 @@ export default function SalesMarketingVoucherReport() {
             <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
               7. Device / Terminal
             </label>
-            <select
+            <SearchableSelect
               value={filterDevice}
               onChange={(e) => {
                 setFilterDevice(e.target.value);
@@ -1151,7 +1152,7 @@ export default function SalesMarketingVoucherReport() {
                   {d}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           {/* 8. User Name */}
@@ -1159,7 +1160,7 @@ export default function SalesMarketingVoucherReport() {
             <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
               8. User Name / Cashier
             </label>
-            <select
+            <SearchableSelect
               value={filterUserName}
               onChange={(e) => {
                 setFilterUserName(e.target.value);
@@ -1173,7 +1174,7 @@ export default function SalesMarketingVoucherReport() {
                   {u}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           {/* 9. Voucher Status */}
@@ -1181,7 +1182,7 @@ export default function SalesMarketingVoucherReport() {
             <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
               9. Voucher Status
             </label>
-            <select
+            <SearchableSelect
               value={filterStatus}
               onChange={(e) => {
                 setFilterStatus(e.target.value);
@@ -1194,7 +1195,7 @@ export default function SalesMarketingVoucherReport() {
               <option value="checked">Checked (Reviewed)</option>
               <option value="approved">Approved (Stock Deducted)</option>
               <option value="posted">Posted (Ledger Finalized)</option>
-            </select>
+            </SearchableSelect>
           </div>
 
           {/* 10. FS Number */}
@@ -1568,7 +1569,7 @@ export default function SalesMarketingVoucherReport() {
 
           <div className="flex items-center gap-2">
             <span className="text-slate-500">Rows per page:</span>
-            <select
+            <SearchableSelect
               value={pageSize}
               onChange={(e) => {
                 setPageSize(Number(e.target.value));
@@ -1581,7 +1582,7 @@ export default function SalesMarketingVoucherReport() {
               <option value={25}>25</option>
               <option value={50}>50</option>
               <option value={100}>100</option>
-            </select>
+            </SearchableSelect>
 
             <div className="flex items-center gap-1 ml-2">
               <button
