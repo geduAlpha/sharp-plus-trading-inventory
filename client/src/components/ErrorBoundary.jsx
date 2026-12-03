@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, RefreshCw, Home } from 'lucide-react';
+import { clearStoredAuth } from '../api/axios';
 
 export default class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -37,8 +38,7 @@ export default class ErrorBoundary extends React.Component {
 
   handleReset = () => {
     try {
-      localStorage.removeItem('companyStockAuth');
-      localStorage.removeItem('companyStockAuth');
+      clearStoredAuth();
       localStorage.removeItem('companyStockPermissions');
       localStorage.removeItem('companyStockNavVisibility');
     } catch { }

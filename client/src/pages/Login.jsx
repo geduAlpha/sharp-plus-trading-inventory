@@ -98,7 +98,7 @@ const FloatingInput = React.forwardRef(function FloatingInput({
 export default function Login() {
   // ── Step 1: Telegram Bot Verification State ──
   const [step, setStep] = useState('phone'); // 'phone' | 'otp'
-  const [phone, setPhone] = useState('0912627366');
+  const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [otpToken, setOtpToken] = useState('');
   const [userId, setUserId] = useState('');
@@ -115,11 +115,20 @@ export default function Login() {
   const [serverError, setServerError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const { login, companyInfo } = useAuth();
+  const { user, login, logout, companyInfo } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const emailRef = useRef(null);
   const passwordRef = useRef(null);
   const otpRefs = [useRef(), useRef(), useRef(), useRef(), useRef(), useRef()];
+
+  // Always clear any active session when opening /login so credentials are required fresh
+  React.useEffect(() => {
+    if (user) {
+      logout();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ── Resend countdown ────────────────────────────────────────
   React.useEffect(() => {
@@ -215,16 +224,20 @@ export default function Login() {
     try {
       const res = await api.post('/auth/verify-otp', { userId, otp });
       setBackendStatus('online');
-      const verifiedToken = res.data.otpToken || res.data?.user?.token || 'verified_token';
-      setOtpToken(verifiedToken);
-      // Pre-fill email/username if provided
-      if (res.data?.user?.email) {
-        setEmail(res.data.user.email);
+      const verifiedToken = res.data?.otpToken;
+      if (!verifiedToken) {
+        setOtpError('Verification token was not issued. Please try again.');
+        return;
       }
+      setOtpToken(verifiedToken);
+      // Always require the user to type their own username/email and password in Step 2
+      setEmail('');
+      setPassword('');
+      setTouched({ email: false, password: false });
       setOtp('');
       setServerError('');
       setOtpError('');
-      setTimeout(() => passwordRef.current?.focus(), 150);
+      setTimeout(() => emailRef.current?.focus(), 150);
     } catch (err) {
       const msg = err.response?.data?.message || 'Invalid OTP code. Please check @SharpPlusBot and try again.';
       setOtpError(msg);
@@ -944,8 +957,8 @@ export default function Login() {
                             type="tel"
                             value={phone}
                             onChange={(e) => { setPhone(e.target.value); setOtpError(''); }}
-                            placeholder="0912627366"
-                            autoComplete="tel"
+                            placeholder="09XXXXXXXX"
+                            autoComplete="off"
                             required
                             autoFocus
                           />
@@ -1071,12 +1084,13 @@ export default function Login() {
                   </div>
 
                   <FloatingInput
+                    ref={emailRef}
                     id="login-email"
                     label="Username / Email"
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    autoComplete="username"
+                    autoComplete="off"
                     required
                     hasError={touched.email && !email.trim()}
                     errorMsg="Enter your username or email."

@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus, Search, Pencil, Trash2, ChefHat, X, Upload, Download, Zap, Lock } from 'lucide-react';
-import api, { getApiBaseUrl } from '../api/axios';
+import api, { getApiBaseUrl, getStoredAuth } from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
@@ -257,9 +257,8 @@ const Products = () => {
     fd.append('file', file);
     fd.append('mode', mode);
 
-    // Get the auth token from localStorage
-    const stored = localStorage.getItem('companyStockAuth');
-    const token = stored ? JSON.parse(stored).token : '';
+    // Get the auth token from active session
+    const token = getStoredAuth()?.token || '';
     const baseURL = getApiBaseUrl();
     try {
       const response = await fetch(`${baseURL}/products/import/excel?mode=${mode}`, {
@@ -320,8 +319,7 @@ const Products = () => {
   // ── Download recipe template ──
   const handleDownloadRecipeTemplate = async () => {
     try {
-      const stored = localStorage.getItem('companyStockAuth');
-      const token = stored ? JSON.parse(stored).token : '';
+      const token = getStoredAuth()?.token || '';
       const baseURL = getApiBaseUrl();
       const res = await fetch(`${baseURL}/products/export/recipe-template`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -349,8 +347,7 @@ const Products = () => {
     const fd = new FormData();
     fd.append('file', file);
 
-    const stored = localStorage.getItem('companyStockAuth');
-    const token = stored ? JSON.parse(stored).token : '';
+    const token = getStoredAuth()?.token || '';
     const baseURL = getApiBaseUrl();
 
     try {

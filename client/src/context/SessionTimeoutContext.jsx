@@ -55,7 +55,7 @@ export const SessionTimeoutProvider = ({ children }) => {
     const now = Date.now();
     lastRecordedRef.current = now;
     try {
-      localStorage.setItem(STORAGE_KEY_LAST_ACTIVITY, String(now));
+      sessionStorage.setItem(STORAGE_KEY_LAST_ACTIVITY, String(now));
     } catch { }
     setShowWarning(false);
   }, []);
@@ -66,7 +66,7 @@ export const SessionTimeoutProvider = ({ children }) => {
     if (now - lastRecordedRef.current > 1000) {
       lastRecordedRef.current = now;
       try {
-        localStorage.setItem(STORAGE_KEY_LAST_ACTIVITY, String(now));
+        sessionStorage.setItem(STORAGE_KEY_LAST_ACTIVITY, String(now));
       } catch { }
     }
   }, []);
@@ -76,7 +76,7 @@ export const SessionTimeoutProvider = ({ children }) => {
     const now = Date.now();
     lastRecordedRef.current = now;
     try {
-      localStorage.setItem(STORAGE_KEY_LAST_ACTIVITY, String(now));
+      sessionStorage.setItem(STORAGE_KEY_LAST_ACTIVITY, String(now));
     } catch { }
     setShowWarning(false);
     if (timeoutMinutes > 0) {
@@ -105,13 +105,13 @@ export const SessionTimeoutProvider = ({ children }) => {
     });
   }, [logout, navigate, timeoutMinutes]);
 
-  // Reset activity whenever a new user session begins (cross-tab safe)
+  // Reset activity whenever a new user session begins
   useEffect(() => {
     if (user) {
       const now = Date.now();
       lastRecordedRef.current = now;
       try {
-        localStorage.setItem(STORAGE_KEY_LAST_ACTIVITY, String(now));
+        sessionStorage.setItem(STORAGE_KEY_LAST_ACTIVITY, String(now));
       } catch { }
       setShowWarning(false);
     }
@@ -125,7 +125,7 @@ export const SessionTimeoutProvider = ({ children }) => {
     const now = Date.now();
     lastRecordedRef.current = now;
     try {
-      localStorage.setItem(STORAGE_KEY_LAST_ACTIVITY, String(now));
+      sessionStorage.setItem(STORAGE_KEY_LAST_ACTIVITY, String(now));
     } catch { }
 
     const events = ['mousedown', 'mousemove', 'keydown', 'scroll', 'touchstart', 'click'];
@@ -162,7 +162,7 @@ export const SessionTimeoutProvider = ({ children }) => {
     const checkInterval = setInterval(() => {
       let lastActivityTime = lastRecordedRef.current;
       try {
-        const stored = localStorage.getItem(STORAGE_KEY_LAST_ACTIVITY);
+        const stored = sessionStorage.getItem(STORAGE_KEY_LAST_ACTIVITY);
         if (stored) {
           const parsed = parseInt(stored, 10);
           if (!isNaN(parsed) && parsed > lastActivityTime) {

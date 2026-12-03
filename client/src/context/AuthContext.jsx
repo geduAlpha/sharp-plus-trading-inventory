@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import api, { setLoginInProgress } from '../api/axios';
+import api, { setLoginInProgress, getStoredAuth, setStoredAuth, clearStoredAuth } from '../api/axios';
 
 const AuthContext = createContext(null);
 
@@ -307,16 +307,13 @@ export const AuthProvider = ({ children }) => {
       }
       // Sync fresh user custom permissions if session is active
       try {
-        const stored = localStorage.getItem('companyStockAuth');
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (parsed?.token) {
-            const meRes = await api.get('/auth/me');
-            if (meRes.data) {
-              const freshUser = { ...parsed, ...meRes.data, token: parsed.token };
-              setUser(freshUser);
-              localStorage.setItem('companyStockAuth', JSON.stringify(freshUser));
-            }
+        const parsed = getStoredAuth();
+        if (parsed?.token) {
+          const meRes = await api.get('/auth/me');
+          if (meRes.data) {
+            const freshUser = { ...parsed, ...meRes.data, token: parsed.token };
+            setUser(freshUser);
+            setStoredAuth(freshUser);
           }
         }
       } catch (meErr) {
@@ -367,17 +364,17 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     const initAuth = async () => {
       try {
-        const stored = localStorage.getItem('companyStockAuth');
+        // Remove any legacy persistent localStorage tokens so opening the app always requires credentials
+        localStorage.removeItem('companyStockAuth');
+        localStorage.removeItem('companyStockLastActivity');
 
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (parsed?.token) {
-            setUser(parsed);
-          }
+        const parsed = getStoredAuth();
+        if (parsed?.token) {
+          setUser(parsed);
         }
       } catch (err) {
         console.error('Failed to parse auth token:', err);
-        localStorage.removeItem('companyStockAuth');
+        clearStoredAuth();
       } finally {
         await fetchPermissions();
         setLoading(false);
@@ -478,7 +475,7 @@ export const AuthProvider = ({ children }) => {
     // If first arg is an object (legacy usage), store directly
     if (emailOrData && typeof emailOrData === 'object') {
       const userData = emailOrData;
-      localStorage.setItem('companyStockAuth', JSON.stringify(userData));
+      setStoredAuth(userData);
       setUser(userData);
       await fetchPermissions();
       return userData;
@@ -497,10 +494,10 @@ export const AuthProvider = ({ children }) => {
         throw new Error('No token received from server.');
       }
 
-      // Persist and activate session
-      localStorage.setItem('companyStockAuth', JSON.stringify(userData));
+      // Persist in sessionStorage only (so browser close / new tab always prompts login)
+      setStoredAuth(userData);
       // Reset session activity timestamp so the timeout clock starts fresh
-      localStorage.setItem('companyStockLastActivity', String(Date.now()));
+      sessionStorage.setItem('companyStockLastActivity', String(Date.now()));
       setUser(userData);
 
       // Fetch permissions (failure is safe — falls back to defaults/cache)
@@ -513,8 +510,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = (navigate) => {
-    localStorage.removeItem('companyStockAuth');
-    localStorage.removeItem('companyStockLastActivity');
+    clearStoredAuth();
     clearSettingsCache();
     setUser(null);
     setRolePermissions(DEFAULT_PERMISSIONS);
@@ -527,7 +523,7 @@ export const AuthProvider = ({ children }) => {
 
   const updateUser = (updatedData) => {
     const newUser = { ...user, ...updatedData };
-    localStorage.setItem('companyStockAuth', JSON.stringify(newUser));
+    setStoredAuth(newUser);
     setUser(newUser);
   };
 
@@ -963,8 +959,8 @@ export const AuthProvider = ({ children }) => {
       const data = res.data;
       if (data.token) {
         const authData = data.user ? { ...data.user, token: data.token } : data;
-        localStorage.setItem('companyStockAuth', JSON.stringify(authData));
-        localStorage.setItem('companyStockLastActivity', String(Date.now()));
+        setStoredAuth(authData);
+        sessionStorage.setItem('companyStockLastActivity', String(Date.now()));
         setUser(authData);
       }
       if (data.company) {

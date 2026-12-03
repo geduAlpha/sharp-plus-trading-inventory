@@ -51,20 +51,45 @@ const api = axios.create({
 export let loginInProgress = false;
 export const setLoginInProgress = (val) => { loginInProgress = val; };
 
+// ── Per-tab sessionStorage auth helpers (requires fresh login on new tabs/reopen) ─
+export const getStoredAuth = () => {
+  try {
+    const raw = sessionStorage.getItem('companyStockAuth');
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+
+export const setStoredAuth = (userData) => {
+  try {
+    localStorage.removeItem('companyStockAuth');
+    if (userData) {
+      sessionStorage.setItem('companyStockAuth', JSON.stringify(userData));
+    } else {
+      sessionStorage.removeItem('companyStockAuth');
+    }
+  } catch { }
+};
+
+export const clearStoredAuth = () => {
+  try {
+    sessionStorage.removeItem('companyStockAuth');
+    localStorage.removeItem('companyStockAuth');
+    sessionStorage.removeItem('companyStockLastActivity');
+    localStorage.removeItem('companyStockLastActivity');
+  } catch { }
+};
+
 // ── Request interceptor: attach auth token & client timezone offset ─────────
 api.interceptors.request.use((config) => {
   try {
     config.headers['X-Timezone-Offset'] = new Date().getTimezoneOffset();
   } catch { }
 
-  const stored =
-    localStorage.getItem('companyStockAuth') ||
-    localStorage.getItem('companyStockAuth');
-  if (stored) {
-    try {
-      const { token } = JSON.parse(stored);
-      if (token) config.headers.Authorization = `Bearer ${token}`;
-    } catch { }
+  const auth = getStoredAuth();
+  if (auth?.token) {
+    config.headers.Authorization = `Bearer ${auth.token}`;
   }
   return config;
 });
@@ -100,14 +125,10 @@ api.interceptors.response.use(
 
       if (!isSafeEndpoint) {
         // Only auto-logout if there was actually an active session
-        const hadSession =
-          !!localStorage.getItem('companyStockAuth') ||
-          !!localStorage.getItem('companyStockAuth');
+        const hadSession = !!getStoredAuth();
 
         if (hadSession) {
-          localStorage.removeItem('companyStockAuth');
-          localStorage.removeItem('companyStockAuth');
-          localStorage.removeItem('companyStockLastActivity');
+          clearStoredAuth();
 
           // Dispatch a custom event so React (AuthContext) can handle the redirect
           // cleanly via React Router — no hard page reload
