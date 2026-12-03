@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import SearchableSelect from '../components/common/SearchableSelect';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -1005,6 +1005,12 @@ export default function Reports({ defaultTab } = {}) {
   const [expandedBinCardIds, setExpandedBinCardIds] = useState({});
   const [binCardLedgers, setBinCardLedgers] = useState({});
   const [binCardLoadingIds, setBinCardLoadingIds] = useState({});
+  const [stockReportShown, setStockReportShown] = useState(false);
+  const [stockFiltersPending, setStockFiltersPending] = useState(false);
+  const [appliedStockFilters, setAppliedStockFilters] = useState(null);
+  const hasFilterMountedRef = useRef(false);
+  const skipNextHideRef = useRef(false);
+  const catalogLoadedRef = useRef(false);
 
   // Stock Balance view mode: 'detail' (detailed table) vs 'transactions' (time-sequence list) vs 'monthly_summary' (12-month evolution)
   const [balanceViewMode, setBalanceViewMode] = useState('detail');
@@ -1134,9 +1140,13 @@ export default function Reports({ defaultTab } = {}) {
     if (defaultTab) {
       setTab(defaultTab);
       setData(null);
-      if (defaultTab === 'stock_balance' && !from) {
-        setFrom(startOfMonthStr());
-        setTo(todayStr());
+      if (defaultTab === 'stock_balance') {
+        setStockReportShown(false);
+        setStockFiltersPending(false);
+        if (!from) {
+          setFrom(startOfMonthStr());
+          setTo(todayStr());
+        }
       }
     }
   }, [defaultTab]);
@@ -1243,9 +1253,53 @@ export default function Reports({ defaultTab } = {}) {
     gslFilter, storeFilter, articleFilter, removeZeroBalance, transactedArticles, activeArticles, dateCriteria, enquiryDate, selectedMonth,
   ]);
 
+  // Load dropdown catalog options once for Stock Balance filter selectors without displaying report rows yet
   useEffect(() => {
-    load();
-  }, [load]);
+    if (tab !== 'stock_balance' || catalogLoadedRef.current) return;
+    catalogLoadedRef.current = true;
+    api.get('/reports/stock-balance', { params: { activeArticles: 'All' } })
+      .then((res) => {
+        if (res.data?.categories) {
+          setCatalogCategories(prev => Array.from(new Set([...prev, ...res.data.categories.filter(c => c && c !== 'all')])).sort());
+        }
+        if (res.data?.articles && res.data.articles.length > 0) {
+          setCatalogArticles(res.data.articles);
+        }
+        if (res.data?.stores) {
+          setCatalogStores(prev => Array.from(new Set([...prev, ...res.data.stores.filter(s => s && s !== 'all')])));
+        }
+      })
+      .catch(() => {
+        catalogLoadedRef.current = false;
+      });
+  }, [tab]);
+
+  // Auto-load non-Stock-Balance tabs; Stock Balance requires explicit Show click
+  useEffect(() => {
+    if (tab !== 'stock_balance') {
+      load();
+    }
+  }, [tab, load]);
+
+  // Hide results & require Show whenever Stock Balance filter criteria change
+  useEffect(() => {
+    if (!hasFilterMountedRef.current) {
+      hasFilterMountedRef.current = true;
+      return;
+    }
+    if (skipNextHideRef.current) {
+      skipNextHideRef.current = false;
+      return;
+    }
+    setStockReportShown(false);
+    setBinCardLedgers({});
+    if (appliedStockFilters !== null) {
+      setStockFiltersPending(true);
+    }
+  }, [
+    gslFilter, selectedCategory, articleFilter, storeFilter, removeZeroBalance, transactedArticles,
+    activeArticles, dateCriteria, enquiryDate, selectedMonth, from, to, fromTime, toTime, selectedStatus,
+  ]);
 
   // Load dedicated Serial BinCard data with batch hierarchy
   const loadSerialBinCard = useCallback(async () => {
@@ -1300,10 +1354,10 @@ export default function Reports({ defaultTab } = {}) {
   ]);
 
   useEffect(() => {
-    if (tab === 'stock_balance' && stockSubTab === 'serial_bincard') {
+    if (tab === 'stock_balance' && stockSubTab === 'serial_bincard' && stockReportShown) {
       loadSerialBinCard();
     }
-  }, [tab, stockSubTab, loadSerialBinCard]);
+  }, [tab, stockSubTab, stockReportShown, loadSerialBinCard]);
 
   // Set exact calendar month range
   const setMonthRange = (ymStr) => {
@@ -1368,10 +1422,10 @@ export default function Reports({ defaultTab } = {}) {
   }, [summaryYear]);
 
   useEffect(() => {
-    if (tab === 'stock_balance' && balanceViewMode === 'monthly_summary') {
+    if (tab === 'stock_balance' && balanceViewMode === 'monthly_summary' && stockReportShown) {
       loadMonthlyClosing(summaryYear);
     }
-  }, [tab, balanceViewMode, summaryYear, loadMonthlyClosing]);
+  }, [tab, balanceViewMode, summaryYear, stockReportShown, loadMonthlyClosing]);
 
   // Load Time-Sequenced Movement Transactions for Stock Balance Sheet
   const loadBalanceTransactions = useCallback(async (customType, customStatus, customSort, customSearch) => {
@@ -1403,10 +1457,47 @@ export default function Reports({ defaultTab } = {}) {
   }, [from, to, fromTime, toTime, selectedMonth, dateCriteria, enquiryDate, txnTypeFilter, txnStatusFilter, txnSortOrder, txnSearchQuery]);
 
   useEffect(() => {
-    if (tab === 'stock_balance' && balanceViewMode === 'transactions') {
+    if (tab === 'stock_balance' && balanceViewMode === 'transactions' && stockReportShown) {
       loadBalanceTransactions();
     }
-  }, [tab, balanceViewMode, from, to, fromTime, toTime, selectedMonth, txnTypeFilter, txnStatusFilter, txnSortOrder, txnSearchQuery, loadBalanceTransactions]);
+  }, [tab, balanceViewMode, stockReportShown, from, to, fromTime, toTime, selectedMonth, txnTypeFilter, txnStatusFilter, txnSortOrder, txnSearchQuery, loadBalanceTransactions]);
+
+  // Apply selected Stock Balance filters and make report results visible
+  const handleShowStockReport = () => {
+    setAppliedStockFilters({
+      gslFilter,
+      selectedCategory,
+      articleFilter,
+      storeFilter,
+      removeZeroBalance,
+      transactedArticles,
+      activeArticles,
+      dateCriteria,
+      enquiryDate,
+      selectedMonth,
+      from,
+      to,
+      fromTime,
+      toTime,
+      selectedStatus,
+    });
+    setBinCardLedgers({});
+    setExpandedBinCardIds({});
+    setExpandedSummaryCategories({});
+    setExpandedSummaryArticles({});
+    setStockFiltersPending(false);
+    setStockReportShown(true);
+    load();
+    if (stockSubTab === 'serial_bincard') {
+      loadSerialBinCard();
+    }
+    if (balanceViewMode === 'transactions') {
+      loadBalanceTransactions();
+    }
+    if (balanceViewMode === 'monthly_summary') {
+      loadMonthlyClosing(summaryYear);
+    }
+  };
 
   // Open Item Ledger Modal
   const openItemLedger = async (material) => {
@@ -1876,8 +1967,10 @@ export default function Reports({ defaultTab } = {}) {
   const handleSelectBinCardItem = (itemOrId) => {
     const id = typeof itemOrId === 'string' ? itemOrId : itemOrId?._id;
     if (!id) return;
+    skipNextHideRef.current = true;
     setBinCardArticleId(id);
     setArticleFilter(id);
+    setAppliedStockFilters(prev => prev ? { ...prev, articleFilter: id } : prev);
     setExpandedBinCardIds({ [id]: true });
     fetchBinCardLedger(id);
   };
@@ -2039,18 +2132,21 @@ export default function Reports({ defaultTab } = {}) {
   }, [stockSubTab, filteredCategoryStockItems, filteredStockItems, minStockItems, abcItems, deadMovementItems, enquiryDate, expandedBinCardIds, binCardLedgers]);
 
   const handleExportExcel = () => {
+    if (tab === 'stock_balance' && !stockReportShown) return alert('Please select your filters and click Show first to export the report.');
     const { rows, title } = getSubTabExportRows();
     if (!rows.length) return alert('No data to export.');
     exportToExcel(rows, title, stockSubTab);
   };
 
   const handleExportCSV = () => {
+    if (tab === 'stock_balance' && !stockReportShown) return alert('Please select your filters and click Show first to export the report.');
     const { rows, title } = getSubTabExportRows();
     if (!rows.length) return alert('No data to export.');
     exportToCSV(rows, title);
   };
 
   const handleExportPDF = () => {
+    if (tab === 'stock_balance' && !stockReportShown) return alert('Please select your filters and click Show first to export the report.');
     const { rows, title } = getSubTabExportRows();
     if (!rows.length) return alert('No data to export.');
     const cols = Object.keys(rows[0] || {}).map(k => ({ header: k, accessor: k }));
@@ -2267,19 +2363,18 @@ export default function Reports({ defaultTab } = {}) {
             <div className="flex items-center gap-2.5 shrink-0">
               <button
                 type="button"
-                onClick={() => {
-                  load();
-                  if (stockSubTab === 'serial_bincard') {
-                    loadSerialBinCard();
-                  }
-                  if (balanceViewMode === 'transactions') {
-                    loadBalanceTransactions();
-                  }
-                }}
+                onClick={handleShowStockReport}
                 disabled={loading || serialBinCardLoading || balanceTxnsLoading}
-                className="w-18 h-18 sm:w-20 sm:h-20 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white flex flex-col items-center justify-center gap-1 shadow-md hover:shadow-lg transition-all font-bold text-xs cursor-pointer disabled:opacity-70"
-                title="Show Report Data"
+                className={`relative w-18 h-18 sm:w-20 sm:h-20 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white flex flex-col items-center justify-center gap-1 shadow-md hover:shadow-lg transition-all font-bold text-xs cursor-pointer disabled:opacity-70 ${
+                  !stockReportShown ? 'ring-2 ring-amber-400 ring-offset-2' : ''
+                }`}
+                title="Apply selected criteria and Show Report Data"
               >
+                {!stockReportShown && (
+                  <span className="absolute -top-1.5 -right-1.5 px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[9px] font-black uppercase shadow-xs">
+                    {stockFiltersPending ? 'Update' : 'Show'}
+                  </span>
+                )}
                 <BinocularsIcon className={`h-6 w-6 text-white ${loading || balanceTxnsLoading ? 'animate-pulse' : ''}`} />
                 <span className="tracking-wide">Show</span>
               </button>
@@ -2649,7 +2744,7 @@ export default function Reports({ defaultTab } = {}) {
       )}
 
       {/* ── Executive Stock Valuation KPI Cards (Real-time Evaluation) ── */}
-      {tab === 'stock_balance' && data && (
+      {tab === 'stock_balance' && stockReportShown && data && (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
           <div className="rounded-xl bg-white border border-slate-200 p-3 shadow-2xs hover:shadow-xs transition">
             <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 block">Total Evaluated Stock</span>
@@ -2747,7 +2842,7 @@ export default function Reports({ defaultTab } = {}) {
               type="button"
               onClick={() => {
                 setBalanceViewMode('transactions');
-                loadBalanceTransactions();
+                if (stockReportShown) loadBalanceTransactions();
               }}
               className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
                 balanceViewMode === 'transactions'
@@ -2762,7 +2857,7 @@ export default function Reports({ defaultTab } = {}) {
               type="button"
               onClick={() => {
                 setBalanceViewMode('monthly_summary');
-                loadMonthlyClosing(summaryYear);
+                if (stockReportShown) loadMonthlyClosing(summaryYear);
               }}
               className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
                 balanceViewMode === 'monthly_summary'
@@ -2774,6 +2869,42 @@ export default function Reports({ defaultTab } = {}) {
               <Calendar size={13} /> <span>12-Month Evolution</span>
             </button>
           </div>
+        </div>
+      )}
+
+      {/* ── Show-Gated Placeholder Before Clicking Show / After Changing Filters ── */}
+      {tab === 'stock_balance' && !stockReportShown && !loading && (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center shadow-2xs space-y-3">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 border border-blue-200">
+            <BinocularsIcon className="h-6 w-6" />
+          </div>
+          <div className="space-y-1">
+            <h3 className="text-sm font-extrabold text-slate-900">
+              {stockFiltersPending ? 'Filter Selection Changed — Click Show to Update' : 'Select Criteria and Click Show to View Report'}
+            </h3>
+            <p className="text-xs text-slate-500 max-w-xl mx-auto">
+              Selected status: <strong className="text-slate-700">GSL:</strong> {gslFilter} ·{' '}
+              <strong className="text-slate-700">Category:</strong> {selectedCategory === 'all' ? 'All' : selectedCategory} ·{' '}
+              <strong className="text-slate-700">Store:</strong> {storeFilter} ·{' '}
+              <strong className="text-slate-700">Active:</strong> {activeArticles} ·{' '}
+              <strong className="text-slate-700">Date:</strong>{' '}
+              {dateCriteria === 'at_the_day_of'
+                ? `At The Day Of (${enquiryDate})`
+                : dateCriteria === 'month'
+                ? `Month (${selectedMonth})`
+                : dateCriteria === 'all'
+                ? 'All Time'
+                : `${from || 'Start'} to ${to || 'End'}`}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleShowStockReport}
+            className="inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 text-xs font-bold shadow-sm transition cursor-pointer"
+          >
+            <BinocularsIcon className="h-4 w-4 text-white" />
+            <span>{stockFiltersPending ? 'Apply & Show Updated Balance' : 'Show Balance'}</span>
+          </button>
         </div>
       )}
 
@@ -2840,7 +2971,7 @@ export default function Reports({ defaultTab } = {}) {
       {/* ════════════════════════════════════════════════════════════════
           STOCK BALANCE SUB-TABS & DATA TABLES
       ════════════════════════════════════════════════════════════════ */}
-      {!loading && tab === 'stock_balance' && balanceViewMode === 'detail' && data && (
+      {!loading && tab === 'stock_balance' && stockReportShown && balanceViewMode === 'detail' && data && (
         <div className="space-y-3">
           {/* Table Toolbar Header: Reframed Modern ERP Banner */}
           <div className="rounded-2xl border border-slate-200/90 bg-white p-3 sm:px-5 sm:py-3.5 shadow-xs flex flex-wrap items-center justify-between gap-3">
@@ -4305,7 +4436,7 @@ export default function Reports({ defaultTab } = {}) {
       {/* ════════════════════════════════════════════════════════════════
           STOCK BALANCE MOVEMENTS TIME-SEQUENCE TRANSACTIONS VIEW (h:m:s)
       ════════════════════════════════════════════════════════════════ */}
-      {!loading && tab === 'stock_balance' && balanceViewMode === 'transactions' && (
+      {!loading && tab === 'stock_balance' && stockReportShown && balanceViewMode === 'transactions' && (
         <div className="space-y-4">
           {/* Top KPI & Workflow Status Check Audit Cards */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
@@ -4766,7 +4897,7 @@ export default function Reports({ defaultTab } = {}) {
       {/* ════════════════════════════════════════════════════════════════
           12-MONTH STOCK CLOSING EVOLUTION VIEW
       ════════════════════════════════════════════════════════════════ */}
-      {!loading && tab === 'stock_balance' && balanceViewMode === 'monthly_summary' && (
+      {!loading && tab === 'stock_balance' && stockReportShown && balanceViewMode === 'monthly_summary' && (
         <div className="space-y-4">
           {monthlyClosingLoading && (
             <div className="py-16 text-center text-sm text-ink-400">
