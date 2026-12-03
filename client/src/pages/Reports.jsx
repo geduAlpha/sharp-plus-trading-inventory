@@ -1026,24 +1026,36 @@ export default function Reports({ defaultTab } = {}) {
     if (!materialId) return;
     setBinCardLoadingIds(prev => ({ ...prev, [materialId]: true }));
     try {
-      const res = await api.get(`/reports/stock-balance/ledger/${materialId}`, {
-        params: {
-          from: dateCriteria === 'at_the_day_of' || dateCriteria === 'all' ? undefined : (from || undefined),
-          to: dateCriteria === 'all' ? undefined : (dateCriteria === 'at_the_day_of' ? enquiryDate : (to || undefined)),
-          fromTime: fromTime || undefined,
-          toTime: toTime || undefined,
-          dateCriteria,
-          enquiryDate,
-          store: storeFilter && storeFilter !== 'all' ? storeFilter : undefined,
-        },
-      });
+      const params = {
+        dateCriteria,
+        enquiryDate,
+      };
+      if (dateCriteria === 'range') {
+        if (from) params.from = from;
+        if (to) params.to = to;
+      } else if (dateCriteria === 'month') {
+        params.month = selectedMonth;
+      } else if (dateCriteria === 'at_the_day_of') {
+        params.from = enquiryDate;
+        params.to = enquiryDate;
+      } else if (dateCriteria === 'as_of_date') {
+        params.to = enquiryDate;
+      }
+      if (fromTime) params.fromTime = fromTime;
+      if (toTime) {
+        params.toTime = toTime;
+        params.enquiryTime = toTime;
+      }
+      if (storeFilter && storeFilter !== 'all') params.store = storeFilter;
+
+      const res = await api.get(`/reports/stock-balance/ledger/${materialId}`, { params });
       setBinCardLedgers(prev => ({ ...prev, [materialId]: res.data }));
     } catch (err) {
       console.error('Failed to load BinCard item ledger', err);
     } finally {
       setBinCardLoadingIds(prev => ({ ...prev, [materialId]: false }));
     }
-  }, [dateCriteria, enquiryDate, from, to, fromTime, toTime, storeFilter]);
+  }, [dateCriteria, enquiryDate, selectedMonth, from, to, fromTime, toTime, storeFilter]);
 
   const toggleBinCardRow = (item) => {
     const id = item?._id;
@@ -1401,16 +1413,27 @@ export default function Reports({ defaultTab } = {}) {
     setLedgerLoading(true);
     setLedgerData(null);
     try {
-      const res = await api.get(`/reports/stock-balance/ledger/${material._id}`, {
-        params: {
-          from: dateCriteria === 'at_the_day_of' ? enquiryDate : (from || undefined),
-          to: dateCriteria === 'at_the_day_of' ? enquiryDate : (to || undefined),
-          fromTime: fromTime || undefined,
-          toTime: toTime || undefined,
-          dateCriteria,
-          enquiryDate,
-        },
-      });
+      const params = {
+        dateCriteria,
+        enquiryDate,
+      };
+      if (dateCriteria === 'range') {
+        if (from) params.from = from;
+        if (to) params.to = to;
+      } else if (dateCriteria === 'month') {
+        params.month = selectedMonth;
+      } else if (dateCriteria === 'at_the_day_of') {
+        params.from = enquiryDate;
+        params.to = enquiryDate;
+      } else if (dateCriteria === 'as_of_date') {
+        params.to = enquiryDate;
+      }
+      if (fromTime) params.fromTime = fromTime;
+      if (toTime) {
+        params.toTime = toTime;
+        params.enquiryTime = toTime;
+      }
+      const res = await api.get(`/reports/stock-balance/ledger/${material._id}`, { params });
       setLedgerData(res.data);
     } catch (err) {
       console.error('Failed to load item ledger', err);
@@ -1728,7 +1751,7 @@ export default function Reports({ defaultTab } = {}) {
         if (expandedBinCardIds[id]) fetchBinCardLedger(id);
       });
     }
-  }, [tab, stockSubTab, dateCriteria, enquiryDate, from, to, fromTime, toTime, storeFilter, fetchBinCardLedger]);
+  }, [tab, stockSubTab, dateCriteria, enquiryDate, selectedMonth, from, to, fromTime, toTime, storeFilter, fetchBinCardLedger]);
 
   const handleSelectBinCardItem = (itemOrId) => {
     const id = typeof itemOrId === 'string' ? itemOrId : itemOrId?._id;

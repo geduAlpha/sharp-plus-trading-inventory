@@ -34,6 +34,9 @@ const canonicalVt = (t) => {
   return vt;
 };
 
+const OUT_VOUCHER_TYPES = ['disposal', 'neg_adjustment', 'sales_import', 'cash_sale', 'credit_sale', 'cash_sales', 'credit_sales'];
+const isOutTxn = (txn, vt) => OUT_VOUCHER_TYPES.includes(vt) || txn?.type === 'out';
+
 // ── GET /api/reports/daily ────────────────────────────────────────────
 const getDailyReport = asyncHandler(async (req, res) => {
   const { start, end, dateStr } = dayRange(req.query.date, req);
@@ -361,7 +364,7 @@ const getStockBalanceReport = asyncHandler(async (req, res) => {
   for (const txn of transactions) {
     const txnDate = new Date(txn.date);
     const vt = canonicalVt(txn);
-    const isOut = ['disposal', 'neg_adjustment', 'sales_import'].includes(vt) || txn.type === 'out';
+    const isOut = isOutTxn(txn, vt);
 
     const items = txn.items && txn.items.length > 0
       ? txn.items
@@ -577,14 +580,19 @@ const VOUCHER_NAME_MAP = {
 // ── GET /api/reports/stock-balance/ledger/:materialId ─────────────────
 const getItemStockLedger = asyncHandler(async (req, res) => {
   const { materialId } = req.params;
-  let { from, to, dateCriteria, enquiryDate, fromTime, toTime, enquiryTime, asOfTime, time } = req.query;
+  let { from, to, month, dateCriteria, enquiryDate, fromTime, toTime, enquiryTime, asOfTime, time } = req.query;
 
   const tzOffset = getClientTimezoneOffset(req);
   const now = new Date();
   const effectiveFromTime = fromTime || req.query.startTime || null;
   const effectiveToTime = toTime || enquiryTime || asOfTime || time || null;
 
-  if (dateCriteria === 'all') {
+  if (month && /^\d{4}-\d{2}$/.test(month)) {
+    const [y, m] = month.split('-').map(Number);
+    const lastDay = new Date(y, m, 0, 23, 59, 59, 999);
+    from = `${y}-${String(m).padStart(2, '0')}-01`;
+    to = `${y}-${String(m).padStart(2, '0')}-${String(lastDay.getDate()).padStart(2, '0')}`;
+  } else if (dateCriteria === 'all') {
     from = null;
     to = null;
   } else if (dateCriteria === 'at_the_day_of' || dateCriteria === 'as_of_date' || (enquiryDate && !from && !to)) {
@@ -603,17 +611,13 @@ const getItemStockLedger = asyncHandler(async (req, res) => {
     status: { $nin: ['voided', 'deleted'] },
     isVoided: { $ne: true },
     deletedAt: null,
-    $or: [
-      { material: materialId },
-      { 'items.material': materialId },
+    $and: [
+      { $or: [{ status: { $in: ['approved', 'posted'] } }, { stockApplied: true }] },
+      { $or: [{ material: materialId }, { 'items.material': materialId }] },
     ],
   };
-  // Query cumulative history up to `to` so running balance accounts for prior movements
-  const df = buildRangeFilter(null, to, req, null, effectiveToTime);
-  if (df) filter.date = df;
 
-  const startBoundary = from ? parseDateBoundary(from, 'start', tzOffset, effectiveFromTime) : null;
-
+  // Fetch all applied movements for this item so post-period deltas & unlogged initial stock reconcile cleanly with Stock Balance End Balance
   const transactions = await StockTransaction.find(filter)
     .populate('supplier', 'name')
     .populate('performedBy', 'name role')
@@ -623,13 +627,16 @@ const getItemStockLedger = asyncHandler(async (req, res) => {
     .sort({ date: 1, createdAt: 1 })
     .lean();
 
-  let runningStock = 0;
-  let openingStock = 0;
-  const ledgerEntries = [];
+  const startBoundary = from ? parseDateBoundary(from, 'start', tzOffset, effectiveFromTime) : null;
+  const endBoundary = to ? parseDateBoundary(to, 'end', tzOffset, effectiveToTime) : null;
+
+  let postPeriodNetChange = 0;
+  let txnsUpToEndNet = 0;
+  const upToEndRows = [];
 
   for (const txn of transactions) {
     const vt = canonicalVt(txn);
-    const isOut = ['disposal', 'neg_adjustment', 'sales_import', 'cash_sale', 'credit_sale'].includes(vt) || txn.type === 'out';
+    const isOut = isOutTxn(txn, vt);
     const txnDateObj = new Date(txn.date || txn.createdAt);
 
     const items = txn.items?.length
@@ -638,53 +645,120 @@ const getItemStockLedger = asyncHandler(async (req, res) => {
 
     for (const item of items) {
       const qty = Number(item.quantity || 0);
-      const unitCost = Number(item.unitCost ?? material.unitCost ?? 0);
-      const totalCost = Number(item.totalCost ?? (unitCost * qty) ?? 0);
+      if (qty === 0) continue;
 
       const inQty = isOut ? 0 : qty;
       const outQty = isOut ? qty : 0;
-      runningStock += (inQty - outQty);
 
-      if (startBoundary && txnDateObj < startBoundary) {
-        openingStock = runningStock;
+      if (endBoundary && txnDateObj > endBoundary) {
+        postPeriodNetChange += isOut ? qty : -qty;
         continue;
       }
 
-      const consignee =
-        txn.supplier?.name ||
-        txn.customerName ||
-        txn.employeeName ||
-        (txn.consigneeUnit && txn.consigneeUnit.toLowerCase() !== 'main store' ? txn.consigneeUnit : '') ||
-        '';
-
-      ledgerEntries.push({
-        txnId: txn._id,
-        date: txn.date || txn.createdAt,
-        createdAt: txn.createdAt,
-        voucherType: vt,
-        voucherName: VOUCHER_NAME_MAP[vt] || vt,
-        voucherNo: txn.voucherNo || '—',
-        consignee,
-        supplier: txn.supplier?.name || '—',
-        reason: txn.reason || txn.reference || txn.notes || '—',
-        inQty,
-        outQty,
-        unitCost,
-        totalCost,
-        balanceAfter: Number(runningStock.toFixed(4)),
-        status: txn.status || 'pending',
-        checkedBy: txn.checkedBy?.name || '',
-        approvedBy: txn.approvedBy?.name || '',
-        postedBy: txn.postedBy?.name || '',
-        performedBy: txn.performedBy?.name || '—',
-      });
+      txnsUpToEndNet += (inQty - outQty);
+      upToEndRows.push({ txn, item, vt, qty, inQty, outQty, txnDateObj });
     }
+  }
+
+  const currentStock = Number(material.currentStock || 0);
+  const targetEndBalance = (endBoundary && endBoundary < now)
+    ? Number((currentStock + postPeriodNetChange).toFixed(4))
+    : Number(currentStock.toFixed(4));
+
+  // Any initial/unlogged seed balance so running balance always terminates at targetEndBalance (End Balance)
+  const unloggedInitialStock = Number((targetEndBalance - txnsUpToEndNet).toFixed(4));
+
+  let runningStock = unloggedInitialStock;
+  let openingStock = unloggedInitialStock;
+  let openingRowInserted = false;
+  const ledgerEntries = [];
+
+  const pushOpeningRow = (bal, refDate) => {
+    openingRowInserted = true;
+    const rounded = Number(bal.toFixed(4));
+    ledgerEntries.push({
+      txnId: null,
+      isOpeningRow: true,
+      date: refDate,
+      createdAt: refDate,
+      voucherType: 'opening_balance',
+      voucherName: 'Opening Balance',
+      voucherNo: 'OPENING-BAL',
+      consignee: material.storeLocation || 'Main Store',
+      supplier: '—',
+      reason: 'Opening / Initial Stock Balance',
+      inQty: rounded > 0 ? rounded : 0,
+      outQty: rounded < 0 ? Math.abs(rounded) : 0,
+      unitCost: Number(material.unitCost || 0),
+      totalCost: Number((Math.abs(rounded) * Number(material.unitCost || 0)).toFixed(2)),
+      balanceAfter: rounded,
+      status: 'posted',
+      checkedBy: '',
+      approvedBy: '',
+      postedBy: '',
+      performedBy: 'System',
+    });
+  };
+
+  if (!startBoundary && Math.abs(unloggedInitialStock) > 0.0001) {
+    pushOpeningRow(unloggedInitialStock, material.createdAt || upToEndRows[0]?.txnDateObj || now);
+  }
+
+  for (const { txn, item, vt, qty, inQty, outQty, txnDateObj } of upToEndRows) {
+    runningStock += (inQty - outQty);
+
+    if (startBoundary && txnDateObj < startBoundary) {
+      openingStock = Number(runningStock.toFixed(4));
+      continue;
+    }
+
+    if (startBoundary && !openingRowInserted && Math.abs(openingStock) > 0.0001) {
+      pushOpeningRow(openingStock, startBoundary);
+    } else if (startBoundary && !openingRowInserted) {
+      openingRowInserted = true;
+    }
+
+    const unitCost = Number(item.unitCost ?? material.unitCost ?? 0);
+    const totalCost = Number(item.totalCost ?? (unitCost * qty) ?? 0);
+    const consignee =
+      txn.supplier?.name ||
+      txn.customerName ||
+      txn.employeeName ||
+      (txn.consigneeUnit && txn.consigneeUnit.toLowerCase() !== 'main store' ? txn.consigneeUnit : '') ||
+      '';
+
+    ledgerEntries.push({
+      txnId: txn._id,
+      date: txn.date || txn.createdAt,
+      createdAt: txn.createdAt,
+      voucherType: vt,
+      voucherName: VOUCHER_NAME_MAP[vt] || vt,
+      voucherNo: txn.voucherNo || '—',
+      consignee,
+      supplier: txn.supplier?.name || '—',
+      reason: txn.reason || txn.reference || txn.notes || '—',
+      inQty,
+      outQty,
+      unitCost,
+      totalCost,
+      balanceAfter: Number(runningStock.toFixed(4)),
+      status: txn.status || 'pending',
+      checkedBy: txn.checkedBy?.name || '',
+      approvedBy: txn.approvedBy?.name || '',
+      postedBy: txn.postedBy?.name || '',
+      performedBy: txn.performedBy?.name || '—',
+    });
+  }
+
+  // If date range has no transactions inside the window, still show carried opening balance when non-zero
+  if (startBoundary && !openingRowInserted && Math.abs(openingStock) > 0.0001) {
+    pushOpeningRow(openingStock, startBoundary);
   }
 
   res.json({
     material,
     openingStock: Number(openingStock.toFixed(4)),
-    closingStock: Number(runningStock.toFixed(4)),
+    closingStock: targetEndBalance,
     count: ledgerEntries.length,
     ledger: ledgerEntries,
   });
@@ -1034,11 +1108,14 @@ const getSerialBinCardReport = asyncHandler(async (req, res) => {
   } else if (dateCriteria === 'range' && (from || to)) {
     if (from) startDate = parseDateBoundary(from, 'start', tzOffset, effectiveFromTime);
     if (to) endDate = parseDateBoundary(to, 'end', tzOffset, effectiveToTime);
-  } else if (dateCriteria === 'as_of_date') {
+  } else if (dateCriteria === 'all') {
+    startDate = null;
+    endDate = null;
+  } else if (dateCriteria === 'as_of_date' || dateCriteria === 'at_the_day_of') {
+    startDate = null;
     endDate = parseDateBoundary(effectiveEnquiryDate, 'end', tzOffset, effectiveToTime);
   } else {
-    // at_the_day_of / default: single day full boundary with optional time filter
-    startDate = parseDateBoundary(effectiveEnquiryDate, 'start', tzOffset, effectiveFromTime);
+    startDate = null;
     endDate = parseDateBoundary(effectiveEnquiryDate, 'end', tzOffset, effectiveToTime);
   }
 
@@ -1101,22 +1178,20 @@ const getSerialBinCardReport = asyncHandler(async (req, res) => {
   materials.forEach(m => {
     materialMap[m._id.toString()] = {
       material: m,
+      postPeriodNetChange: 0,
+      txnsUpToEndNet: 0,
+      rawEntries: [],
       batches: {}, // batchNumber -> { batchNumber, totalDebit, totalCredit, runningBalance, transactions: [] }
     };
   });
 
-  // Query transactions up to endDate
+  // Fetch all applied transactions so post-period delta & unlogged initial stock anchor Serial BinCard to Stock Balance End Balance
   const txnQuery = {
     $or: [{ status: { $in: ['approved', 'posted'] } }, { stockApplied: true }],
     status: { $nin: ['voided', 'deleted'] },
     isVoided: { $ne: true },
     deletedAt: null,
   };
-  if (startDate && endDate) {
-    txnQuery.date = { $gte: startDate, $lte: endDate };
-  } else if (endDate) {
-    txnQuery.date = { $lte: endDate };
-  }
 
   const transactions = await StockTransaction.find(txnQuery)
     .populate('supplier', 'name tin contactPerson phone')
@@ -1155,9 +1230,10 @@ const getSerialBinCardReport = asyncHandler(async (req, res) => {
 
   for (const txn of transactions) {
     const vt = canonicalVt(txn);
-    const isOut = ['disposal', 'neg_adjustment', 'sales_import', 'cash_sale', 'credit_sale', 'cash_sales', 'credit_sales'].includes(vt) || txn.type === 'out';
+    const isOut = isOutTxn(txn, vt);
     const consignee = txn.supplier?.name || txn.customerName || txn.employeeName || txn.consigneeUnit || txn.reason || txn.storeLocation || 'Main Store';
     const txnDate = txn.date || txn.createdAt;
+    const txnDateObj = new Date(txnDate);
     const score = getScore(txn.status);
 
     const items = txn.items && txn.items.length > 0
@@ -1183,9 +1259,11 @@ const getSerialBinCardReport = asyncHandler(async (req, res) => {
       const debitQty = isOut ? 0 : qty;
       const creditQty = isOut ? qty : 0;
 
-      // Determine batch number:
-      // If a physical batch or serial number is specifically assigned, group under that batch.
-      // Otherwise, group under the article's main stock batch so running balance tracks continuously!
+      if (endDate && txnDateObj > endDate) {
+        entry.postPeriodNetChange += isOut ? qty : -qty;
+        continue;
+      }
+
       let batchNumber = '';
       if (item.batchNumber && String(item.batchNumber).trim()) {
         batchNumber = String(item.batchNumber).trim();
@@ -1195,75 +1273,23 @@ const getSerialBinCardReport = asyncHandler(async (req, res) => {
         batchNumber = entry.material.code ? 'BN-' + String(entry.material.code).trim() : 'BN-MAIN';
       }
 
-      if (!entry.batches[batchNumber]) {
-        // Detect initial available opening balance for this article batch
-        const initialBal = Number((entry.material.openingBalance !== undefined && entry.material.openingBalance !== null)
-          ? entry.material.openingBalance
-          : (entry.material.currentStock || 0));
-
-        entry.batches[batchNumber] = {
-          batchNumber,
-          totalDebit: 0,
-          totalCredit: 0,
-          runningBalance: initialBal,
-          firstDate: txnDate,
-          transactions: initialBal !== 0 ? [
-            {
-              txnId: entry.material._id,
-              voucher: 'OPENING-BAL',
-              voucherType: 'Opening Balance',
-              consignee: entry.material.storeLocation || 'Main Store',
-              date: entry.material.createdAt || txnDate,
-              unitAmount: Number(entry.material.unitCost || 0),
-              openingBalance: initialBal,
-              availableStock: initialBal,
-              debitQuantity: initialBal > 0 ? initialBal : 0,
-              creditQuantity: initialBal < 0 ? Math.abs(initialBal) : 0,
-              deductedQuantity: 0,
-              balance: initialBal,
-              lastBalance: initialBal,
-              stockBalance: initialBal,
-              score: '100% (Verified)',
-              batchNumber,
-              articleCode: entry.material.code || '',
-              articleName: entry.material.name || '',
-              enquiryDate: effectiveEnquiryDate,
-            }
-          ] : [],
-        };
-      }
-
-      const batchObj = entry.batches[batchNumber];
-      const detectedAvailableStock = batchObj.runningBalance;
-      batchObj.runningBalance = Number((batchObj.runningBalance + debitQty - creditQty).toFixed(4));
-      batchObj.totalDebit = Number((batchObj.totalDebit + debitQty).toFixed(4));
-      batchObj.totalCredit = Number((batchObj.totalCredit + creditQty).toFixed(4));
-
-      batchObj.transactions.push({
-        txnId: txn._id,
-        voucher: txn.voucherNo || ('TXN-' + txn._id.toString().slice(-6).toUpperCase()),
-        voucherType: VOUCHER_LABELS[vt] || vt,
+      entry.txnsUpToEndNet += (debitQty - creditQty);
+      entry.rawEntries.push({
+        txn,
+        vt,
         consignee,
-        date: txnDate,
-        unitAmount: Number(unitAmount.toFixed(2)),
-        openingBalance: Number(detectedAvailableStock.toFixed(4)),
-        availableStock: Number(detectedAvailableStock.toFixed(4)),
-        debitQuantity: debitQty,
-        creditQuantity: creditQty,
-        deductedQuantity: creditQty,
-        balance: batchObj.runningBalance,
-        lastBalance: batchObj.runningBalance,
-        stockBalance: batchObj.runningBalance,
+        txnDate,
+        txnDateObj,
         score,
+        unitAmount,
+        debitQty,
+        creditQty,
         batchNumber,
-        articleCode: entry.material.code || '',
-        articleName: entry.material.name || '',
-        enquiryDate: effectiveEnquiryDate,
       });
     }
   }
 
-  // Construct final articles list
+  // Construct final articles list anchored to exact closingStock per article
   const articleList = [];
   let grandTotalBalance = 0;
   let grandTotalDebit = 0;
@@ -1272,36 +1298,145 @@ const getSerialBinCardReport = asyncHandler(async (req, res) => {
   for (const mId of materialIds) {
     const entry = materialMap[mId];
     const m = entry.material;
-    const batchKeys = Object.keys(entry.batches);
+    const currentStock = Number(m.currentStock || 0);
+    const targetEndBalance = (endDate && endDate < now)
+      ? Number((currentStock + entry.postPeriodNetChange).toFixed(4))
+      : Number(currentStock.toFixed(4));
+    const unloggedInitialStock = Number((targetEndBalance - entry.txnsUpToEndNet).toFixed(4));
 
-    // If no transactions were found but article has currentStock > 0, provide opening batch
-    if (batchKeys.length === 0 && Number(m.currentStock || 0) > 0) {
-      const initBatch = 'BN-INIT';
-      const bal = Number(Number(m.currentStock).toFixed(4));
-      entry.batches[initBatch] = {
-        batchNumber: initBatch,
-        totalDebit: bal,
-        totalCredit: 0,
-        runningBalance: bal,
-        firstDate: m.createdAt || new Date(),
-        transactions: [
-          {
+    const defaultBatchNumber = m.code ? 'BN-' + String(m.code).trim() : 'BN-MAIN';
+    const primaryBatch = entry.rawEntries[0]?.batchNumber || defaultBatchNumber;
+
+    const ensureBatch = (batchNumber, refDate) => {
+      if (!entry.batches[batchNumber]) {
+        const seedBal = batchNumber === primaryBatch ? unloggedInitialStock : 0;
+        entry.batches[batchNumber] = {
+          batchNumber,
+          totalDebit: 0,
+          totalCredit: 0,
+          runningBalance: seedBal,
+          openingAtStart: seedBal,
+          openingRowAdded: false,
+          firstDate: refDate,
+          transactions: [],
+        };
+        if (!startDate && Math.abs(seedBal) > 0.0001) {
+          entry.batches[batchNumber].openingRowAdded = true;
+          entry.batches[batchNumber].totalDebit = seedBal > 0 ? seedBal : 0;
+          entry.batches[batchNumber].totalCredit = seedBal < 0 ? Math.abs(seedBal) : 0;
+          entry.batches[batchNumber].transactions.push({
             txnId: m._id,
             voucher: 'OPENING-BAL',
             voucherType: 'Opening Balance',
             consignee: m.storeLocation || 'Main Store',
-            date: m.createdAt || new Date(),
+            date: m.createdAt || refDate,
             unitAmount: Number(m.unitCost || 0),
-            debitQuantity: bal,
-            creditQuantity: 0,
-            balance: bal,
+            openingBalance: 0,
+            availableStock: seedBal,
+            debitQuantity: seedBal > 0 ? seedBal : 0,
+            creditQuantity: seedBal < 0 ? Math.abs(seedBal) : 0,
+            deductedQuantity: 0,
+            balance: seedBal,
+            lastBalance: seedBal,
+            stockBalance: seedBal,
             score: '100% (Verified)',
-            batchNumber: initBatch,
+            batchNumber,
+            articleCode: m.code || '',
+            articleName: m.name || '',
             enquiryDate: effectiveEnquiryDate,
-          },
-        ],
-      };
-      batchKeys.push(initBatch);
+          });
+        }
+      }
+      return entry.batches[batchNumber];
+    };
+
+    for (const r of entry.rawEntries) {
+      const batchObj = ensureBatch(r.batchNumber, r.txnDate);
+      const preTxnBal = batchObj.runningBalance;
+      batchObj.runningBalance = Number((batchObj.runningBalance + r.debitQty - r.creditQty).toFixed(4));
+
+      if (startDate && r.txnDateObj < startDate) {
+        batchObj.openingAtStart = batchObj.runningBalance;
+        continue;
+      }
+
+      if (startDate && !batchObj.openingRowAdded && Math.abs(batchObj.openingAtStart) > 0.0001) {
+        batchObj.openingRowAdded = true;
+        const initBal = batchObj.openingAtStart;
+        batchObj.totalDebit = Number((batchObj.totalDebit + (initBal > 0 ? initBal : 0)).toFixed(4));
+        batchObj.totalCredit = Number((batchObj.totalCredit + (initBal < 0 ? Math.abs(initBal) : 0)).toFixed(4));
+        batchObj.transactions.push({
+          txnId: m._id,
+          voucher: 'OPENING-BAL',
+          voucherType: 'Opening Balance',
+          consignee: m.storeLocation || 'Main Store',
+          date: startDate,
+          unitAmount: Number(m.unitCost || 0),
+          openingBalance: initBal,
+          availableStock: initBal,
+          debitQuantity: initBal > 0 ? initBal : 0,
+          creditQuantity: initBal < 0 ? Math.abs(initBal) : 0,
+          deductedQuantity: 0,
+          balance: initBal,
+          lastBalance: initBal,
+          stockBalance: initBal,
+          score: '100% (Verified)',
+          batchNumber: r.batchNumber,
+          articleCode: m.code || '',
+          articleName: m.name || '',
+          enquiryDate: effectiveEnquiryDate,
+        });
+      } else if (startDate && !batchObj.openingRowAdded) {
+        batchObj.openingRowAdded = true;
+      }
+
+      batchObj.totalDebit = Number((batchObj.totalDebit + r.debitQty).toFixed(4));
+      batchObj.totalCredit = Number((batchObj.totalCredit + r.creditQty).toFixed(4));
+
+      batchObj.transactions.push({
+        txnId: r.txn._id,
+        voucher: r.txn.voucherNo || ('TXN-' + r.txn._id.toString().slice(-6).toUpperCase()),
+        voucherType: VOUCHER_LABELS[r.vt] || r.vt,
+        consignee: r.consignee,
+        date: r.txnDate,
+        unitAmount: Number(r.unitAmount.toFixed(2)),
+        openingBalance: Number(preTxnBal.toFixed(4)),
+        availableStock: Number(preTxnBal.toFixed(4)),
+        debitQuantity: r.debitQty,
+        creditQuantity: r.creditQty,
+        deductedQuantity: r.creditQty,
+        balance: batchObj.runningBalance,
+        lastBalance: batchObj.runningBalance,
+        stockBalance: batchObj.runningBalance,
+        score: r.score,
+        batchNumber: r.batchNumber,
+        articleCode: m.code || '',
+        articleName: m.name || '',
+        enquiryDate: effectiveEnquiryDate,
+      });
+    }
+
+    const batchKeys = Object.keys(entry.batches);
+    if (batchKeys.length === 0 && Math.abs(targetEndBalance) > 0.0001) {
+      ensureBatch(primaryBatch, m.createdAt || new Date());
+      if (startDate && !entry.batches[primaryBatch].openingRowAdded) {
+        entry.batches[primaryBatch].openingRowAdded = true;
+        entry.batches[primaryBatch].transactions.push({
+          txnId: m._id,
+          voucher: 'OPENING-BAL',
+          voucherType: 'Opening Balance',
+          consignee: m.storeLocation || 'Main Store',
+          date: m.createdAt || startDate,
+          unitAmount: Number(m.unitCost || 0),
+          debitQuantity: targetEndBalance > 0 ? targetEndBalance : 0,
+          creditQuantity: targetEndBalance < 0 ? Math.abs(targetEndBalance) : 0,
+          balance: targetEndBalance,
+          score: '100% (Verified)',
+          batchNumber: primaryBatch,
+          enquiryDate: effectiveEnquiryDate,
+        });
+      }
+      batchKeys.push(primaryBatch);
     }
 
     const batches = batchKeys.map(k => {
