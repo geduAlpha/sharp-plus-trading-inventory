@@ -978,7 +978,8 @@ export const openA4PrintWindow = (sale, config = {}) => {
   const cleanMrc = String(sale?.mrc || config.machineNo || 'SPM00000189').replace(/^MRC\s*No\.?:?\s*/i, '').trim() || 'SPM00000189';
   const fsNo = `FS No: ${cleanFsDigits}`;
   const dateStr = formatFiscalDate(sale?.date);
-  const tin = config.tinNumber || '0089234125';
+  const tin = config.tinNumber || '—';
+  const vatNo = config.vatNumber || '—';
   const orgName = (config.companyLines || []).join(' ') || 'Sharp Plus Trading PLC';
   const address = `${config.addressLine1 || 'Addis Ababa, Bole'}, ${config.addressLine2 || 'Commercial Center'}`;
   const phone = config.phone || '+251 91 100 0111';
@@ -1355,7 +1356,7 @@ export const openA4PrintWindow = (sale, config = {}) => {
                 </div>
                 <div style="display: flex; justify-content: space-between; font-weight: 700;">
                   <span>VAT:</span>
-                  <span class="font-mono">${tin}</span>
+                  <span class="font-mono">${vatNo}</span>
                 </div>
               </div>
               <div class="voucher-title">${isCredit ? 'Credit Sales Voucher' : 'Cash Sales Voucher'}</div>

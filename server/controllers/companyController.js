@@ -79,6 +79,7 @@ const ensureDefaultCompany = async () => {
       city: setting.city || 'Addis Ababa',
       country: setting.country || 'Ethiopia',
       tinNumber: setting.tinNumber || '',
+      vatNumber: setting.vatNumber || '',
       currency: setting.currency || 'ETB',
       currencySymbol: setting.currencySymbol || 'ETB',
       taxRate: setting.taxRate || 15,
@@ -177,6 +178,7 @@ const createCompany = asyncHandler(async (req, res) => {
     city,
     country,
     tinNumber,
+    vatNumber,
     currency,
     currencySymbol,
     taxRate,
@@ -272,7 +274,7 @@ const updateCompany = asyncHandler(async (req, res) => {
 
   const fields = [
     'name', 'tradeName', 'systemEmail', 'phone', 'address', 'city',
-    'country', 'tinNumber', 'currency', 'currencySymbol', 'logo', 'notes',
+    'country', 'tinNumber', 'vatNumber', 'currency', 'currencySymbol', 'logo', 'notes',
     'ownerName', 'ownerEmail', 'ownerPhone', 'accessNotes',
   ];
 
@@ -503,6 +505,7 @@ const registerCompanyFromSettings = asyncHandler(async (req, res) => {
     city,
     country,
     tinNumber,
+    vatNumber,
     currency,
     currencySymbol,
     taxRate,
@@ -555,6 +558,7 @@ const registerCompanyFromSettings = asyncHandler(async (req, res) => {
     city: city ? String(city).trim() : 'Addis Ababa',
     country: country ? String(country).trim() : 'Ethiopia',
     tinNumber: cleanTin,
+    vatNumber: vatNumber ? String(vatNumber).trim() : '',
     currency: currency ? String(currency).trim() : 'ETB',
     currencySymbol: currencySymbol ? String(currencySymbol).trim() : (currency || 'ETB'),
     taxRate: taxRate !== undefined && taxRate !== '' ? Number(taxRate) : 15,
@@ -629,6 +633,7 @@ const registerCompanyFromSettings = asyncHandler(async (req, res) => {
     setting.companyName = company.name;
     setting.tradeName = company.tradeName;
     setting.tinNumber = cleanTin;
+    setting.vatNumber = company.vatNumber || '';
     setting.systemEmail = company.systemEmail;
     setting.phone = company.phone;
     setting.address = company.address || setting.address;

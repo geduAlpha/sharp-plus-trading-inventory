@@ -10,6 +10,7 @@ const companySchema = new mongoose.Schema(
     city: { type: String, trim: true, default: 'Addis Ababa' },
     country: { type: String, trim: true, default: 'Ethiopia' },
     tinNumber: { type: String, trim: true, default: '', index: true },
+    vatNumber: { type: String, trim: true, default: '' },
     currency: { type: String, trim: true, default: 'ETB' },
     currencySymbol: { type: String, trim: true, default: 'ETB' },
     taxRate: { type: Number, default: 15 },

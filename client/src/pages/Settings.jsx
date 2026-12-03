@@ -451,6 +451,7 @@ export default function Settings() {
     companyName: 'Sharp Plus',
     tradeName: '',
     tinNumber: '',
+    vatNumber: '',
     systemEmail: 'info@Sharp Plus.com',
     phone: '+251 911 000 111',
     address: 'Addis Ababa, Ethiopia',
@@ -715,6 +716,7 @@ export default function Settings() {
     companyName: '',
     tradeName: '',
     tinNumber: '',
+    vatNumber: '',
     systemEmail: '',
     phone: '',
     address: '',
@@ -784,6 +786,7 @@ export default function Settings() {
           companyName: res.data.company.name || prev.companyName,
           tradeName: res.data.company.tradeName || prev.tradeName,
           tinNumber: res.data.company.tinNumber || prev.tinNumber,
+          vatNumber: res.data.company.vatNumber || prev.vatNumber,
           systemEmail: res.data.company.systemEmail || prev.systemEmail,
           phone: res.data.company.phone || prev.phone,
           address: res.data.company.address || prev.address,
@@ -806,6 +809,7 @@ export default function Settings() {
         companyName: '',
         tradeName: '',
         tinNumber: '',
+        vatNumber: '',
         systemEmail: '',
         phone: '',
         address: '',
@@ -2716,6 +2720,22 @@ export default function Settings() {
                       onChange={(e) => setSystemForm({ ...systemForm, tinNumber: e.target.value })}
                       className="w-full rounded-xl border border-ink-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-blue-500"
                       placeholder="e.g. 0012345678"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-ink-700 mb-1">
+                    VAT Registration Number (Separate from TIN)
+                  </label>
+                  <div className="relative">
+                    <FileBadge2 size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-300" />
+                    <input
+                      type="text"
+                      value={systemForm.vatNumber || ''}
+                      onChange={(e) => setSystemForm({ ...systemForm, vatNumber: e.target.value })}
+                      className="w-full rounded-xl border border-ink-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-blue-500"
+                      placeholder="e.g. 1023580012"
                     />
                   </div>
                 </div>
@@ -5896,6 +5916,19 @@ export default function Settings() {
                       onChange={(e) => setCompRegForm({ ...compRegForm, tinNumber: e.target.value })}
                       placeholder="e.g. 0001234567"
                       className="w-full rounded-xl border-2 border-indigo-200 bg-indigo-50/30 px-3 py-2 text-xs font-mono font-bold text-ink-900 outline-none focus:border-indigo-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-ink-700 mb-1">
+                      VAT Registration Number (Separate from TIN)
+                    </label>
+                    <input
+                      type="text"
+                      value={compRegForm.vatNumber || ''}
+                      onChange={(e) => setCompRegForm({ ...compRegForm, vatNumber: e.target.value })}
+                      placeholder="e.g. 1023580012"
+                      className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-mono outline-none focus:border-blue-500"
                     />
                   </div>
 

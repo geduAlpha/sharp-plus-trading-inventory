@@ -52,6 +52,7 @@ export default function ThermalBillModal({ open, onClose, sale }) {
   // Configuration fields synced with registered company profile and active sale
   const [config, setConfig] = useState(() => ({
     tinNumber: companyInfo?.tinNumber || '0089234125',
+    vatNumber: companyInfo?.vatNumber || companyInfo?.vat || '',
     companyLines: companyInfo?.companyName
       ? Array.from(
           new Map(
@@ -78,6 +79,8 @@ export default function ThermalBillModal({ open, onClose, sale }) {
       const defaultTax = sale.taxRate !== undefined ? Number(sale.taxRate) : (companyInfo?.taxRate || 15);
       setConfig((prev) => ({
         ...prev,
+        tinNumber: companyInfo?.tinNumber || prev.tinNumber || '',
+        vatNumber: companyInfo?.vatNumber || companyInfo?.vat || prev.vatNumber || '',
         taxRate: defaultTax,
         operator: user?.name || prev.operator || 'System Operator',
         fsNo: sale.fsNo || prev.fsNo || '',
@@ -441,6 +444,7 @@ export default function ThermalBillModal({ open, onClose, sale }) {
                       type="button"
                       onClick={() => setConfig({
                         tinNumber: companyInfo?.tinNumber || '0089234125',
+                        vatNumber: companyInfo?.vatNumber || companyInfo?.vat || '',
                         companyLines: companyInfo?.companyName ? [companyInfo.companyName] : ['SHARP PLUS TRADING PLC'],
                         addressLine1: companyInfo?.address || 'ADDIS ABABA, BOLE',
                         addressLine2: companyInfo?.city || 'COMMERCIAL CENTER',
@@ -464,6 +468,16 @@ export default function ThermalBillModal({ open, onClose, sale }) {
                         type="text"
                         value={config.tinNumber}
                         onChange={(e) => setConfig({ ...config, tinNumber: e.target.value })}
+                        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono outline-none focus:border-blue-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-slate-400 block mb-0.5">VAT Registration No.</label>
+                      <input
+                        type="text"
+                        value={config.vatNumber || ''}
+                        placeholder="Separate VAT Reg. No."
+                        onChange={(e) => setConfig({ ...config, vatNumber: e.target.value })}
                         className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono outline-none focus:border-blue-500"
                       />
                     </div>
@@ -823,11 +837,11 @@ export default function ThermalBillModal({ open, onClose, sale }) {
                         </div>
                         <div className="flex justify-between font-bold text-slate-950 pt-0.5">
                           <span>TIN:</span>
-                          <span className="font-mono">{config.tinNumber || companyInfo?.tinNumber || '0002032519'}</span>
+                          <span className="font-mono">{config.tinNumber || companyInfo?.tinNumber || '—'}</span>
                         </div>
                         <div className="flex justify-between font-bold text-slate-950">
                           <span>VAT:</span>
-                          <span className="font-mono">{companyInfo?.vatNumber || companyInfo?.vat || config.tinNumber || '1023580012'}</span>
+                          <span className="font-mono">{config.vatNumber || companyInfo?.vatNumber || companyInfo?.vat || '—'}</span>
                         </div>
                       </div>
 

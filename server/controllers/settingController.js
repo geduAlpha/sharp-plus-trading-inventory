@@ -164,7 +164,7 @@ const updateSettings = asyncHandler(async (req, res) => {
 
   const stringFields = [
     'companyName', 'tradeName', 'systemEmail', 'phone', 'address',
-    'city', 'country', 'tinNumber', 'website', 'companyLogo',
+    'city', 'country', 'tinNumber', 'vatNumber', 'website', 'companyLogo',
     'ownerName', 'ownerEmail', 'ownerPhone', 'notes',
     'rawMaterialPriceAdjustType',
   ];
@@ -489,6 +489,7 @@ const getPublicCompanyProfile = asyncHandler(async (req, res) => {
       taxRate: 15,
       companyLogo: '',
       tinNumber: '',
+      vatNumber: '',
       isConfigured: false,
     });
   }
@@ -504,6 +505,7 @@ const getPublicCompanyProfile = asyncHandler(async (req, res) => {
     currencySymbol: settings.currencySymbol || 'ETB',
     companyLogo: settings.companyLogo || '',
     tinNumber: settings.tinNumber || '',
+    vatNumber: settings.vatNumber || '',
     taxRate: settings.taxRate !== undefined ? settings.taxRate : 15,
     ownerName: settings.ownerName || '',
     isConfigured: settings.isConfigured || false,
