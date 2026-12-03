@@ -95,6 +95,12 @@ const DEFAULT_ROLE_PERMISSIONS = {
 
 const settingSchema = new mongoose.Schema(
   {
+    company: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Company',
+      default: null,
+      index: true,
+    },
     companyName: { type: String, default: 'Sharp Plus' },
     systemEmail: { type: String, default: 'info@Sharp Plus.com' },
     phone: { type: String, default: '+251 911 000 111' },

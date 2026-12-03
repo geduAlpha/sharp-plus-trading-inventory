@@ -728,21 +728,29 @@ export const ThemeSidebarProvider = ({ children }) => {
     }
   }, [user, fetchSettings]);
 
-  // Real-time synchronization for Theme, Sidebar and Module Licensing
+  // Real-time company-scoped synchronization for Theme, Sidebar and Module Licensing
   useEffect(() => {
+    const activeCompanyId = user?.company ? String(user.company) : null;
     let bc = null;
     try {
       if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
         bc = new BroadcastChannel('sharp_plus_sync');
         bc.onmessage = (event) => {
           if (event.data?.type === 'SETTINGS_CHANGED' || event.data?.type === 'PERMISSIONS_CHANGED') {
+            if (event.data?.companyId && activeCompanyId && String(event.data.companyId) !== activeCompanyId) {
+              return;
+            }
             fetchSettings();
           }
         };
       }
     } catch (e) {}
 
-    const handleCustomSync = () => {
+    const handleCustomSync = (e) => {
+      const incomingCompanyId = e?.detail?.companyId || e?.detail?.company;
+      if (incomingCompanyId && activeCompanyId && String(incomingCompanyId) !== activeCompanyId) {
+        return;
+      }
       fetchSettings();
     };
     window.addEventListener('settings:updated', handleCustomSync);
@@ -760,24 +768,38 @@ export const ThemeSidebarProvider = ({ children }) => {
     };
   }, [user, fetchSettings]);
 
-  // Toggle a system module (salesMarketing, accounting, etc.)
-  const toggleModule = async (moduleKey, enabled) => {
+  const broadcastCompanySettingsUpdate = (payloadData, targetCompanyId = null) => {
+    const companyId =
+      targetCompanyId ||
+      payloadData?.companyId ||
+      (typeof payloadData?.company === 'string' ? payloadData.company : payloadData?.company?._id) ||
+      (user?.company ? String(user.company) : null);
     try {
-      const res = await api.put('/settings', {
-        modulesEnabled: { [moduleKey]: enabled },
-      });
-      const updatedModules = res.data?.modulesEnabled || { ...modulesEnabled, [moduleKey]: enabled };
-      setModulesEnabled(updatedModules);
-      localStorage.setItem('sharp_plus_modules_enabled', JSON.stringify(updatedModules));
+      if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+        const bc = new BroadcastChannel('sharp_plus_sync');
+        bc.postMessage({ type: 'SETTINGS_CHANGED', companyId, timestamp: Date.now() });
+        bc.close();
+      }
+    } catch (e) {}
+    window.dispatchEvent(new CustomEvent('settings:updated', { detail: { ...(payloadData || {}), companyId } }));
+  };
 
-      try {
-        if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
-          const bc = new BroadcastChannel('sharp_plus_sync');
-          bc.postMessage({ type: 'SETTINGS_CHANGED', timestamp: Date.now() });
-          bc.close();
-        }
-      } catch (e) {}
-      window.dispatchEvent(new CustomEvent('settings:updated', { detail: res.data }));
+  // Toggle a system module (salesMarketing, accounting, etc.) scoped to a company
+  const toggleModule = async (moduleKey, enabled, targetCompanyId = null) => {
+    try {
+      const payload = {
+        modulesEnabled: { [moduleKey]: enabled },
+      };
+      if (targetCompanyId) payload.companyId = targetCompanyId;
+      const res = await api.put('/settings', payload);
+      const isOwnCompany = !targetCompanyId || !user?.company || String(targetCompanyId) === String(user.company);
+      const updatedModules = res.data?.modulesEnabled || { ...modulesEnabled, [moduleKey]: enabled };
+      if (isOwnCompany) {
+        setModulesEnabled(updatedModules);
+        localStorage.setItem('sharp_plus_modules_enabled', JSON.stringify(updatedModules));
+      }
+
+      broadcastCompanySettingsUpdate(res.data, targetCompanyId);
 
       return { success: true, data: res.data };
     } catch (err) {
@@ -786,35 +808,40 @@ export const ThemeSidebarProvider = ({ children }) => {
     }
   };
 
-  // Save changes to database
-  const saveThemeAndSidebar = async (newTheme, newSidebar) => {
+  // Save changes to database (company-scoped and propagated immediately)
+  const saveThemeAndSidebar = async (newTheme, newSidebar, targetCompanyId = null) => {
     setSaving(true);
     try {
       const payload = {};
       if (newTheme) payload.themeConfig = newTheme;
       if (newSidebar) payload.sidebarConfig = newSidebar;
+      if (targetCompanyId) payload.companyId = targetCompanyId;
 
       const res = await api.put('/settings', payload);
+      const isOwnCompany = !targetCompanyId || !user?.company || String(targetCompanyId) === String(user.company);
 
-      if (res.data?.themeConfig) {
-        setThemeConfig(res.data.themeConfig);
-        localStorage.setItem('sharp_plus_theme_config', JSON.stringify(res.data.themeConfig));
-      } else if (newTheme) {
-        setThemeConfig(newTheme);
-        localStorage.setItem('sharp_plus_theme_config', JSON.stringify(newTheme));
+      if (isOwnCompany) {
+        if (res.data?.themeConfig) {
+          setThemeConfig(res.data.themeConfig);
+          localStorage.setItem('sharp_plus_theme_config', JSON.stringify(res.data.themeConfig));
+        } else if (newTheme) {
+          setThemeConfig(newTheme);
+          localStorage.setItem('sharp_plus_theme_config', JSON.stringify(newTheme));
+        }
+
+        if (res.data?.sidebarConfig) {
+          setSidebarConfig(res.data.sidebarConfig);
+          localStorage.setItem('sharp_plus_sidebar_config', JSON.stringify(res.data.sidebarConfig));
+        } else if (newSidebar) {
+          setSidebarConfig(newSidebar);
+          localStorage.setItem('sharp_plus_sidebar_config', JSON.stringify(newSidebar));
+        }
       }
 
-      if (res.data?.sidebarConfig) {
-        setSidebarConfig(res.data.sidebarConfig);
-        localStorage.setItem('sharp_plus_sidebar_config', JSON.stringify(res.data.sidebarConfig));
-      } else if (newSidebar) {
-        setSidebarConfig(newSidebar);
-        localStorage.setItem('sharp_plus_sidebar_config', JSON.stringify(newSidebar));
-      }
-
-      // Clear live preview once saved
+      // Clear live preview once saved & propagate to active sessions of that company
       setPreviewTheme(null);
       setPreviewSidebar(null);
+      broadcastCompanySettingsUpdate(res.data, targetCompanyId);
       return { success: true, data: res.data };
     } catch (err) {
       console.error('[ThemeSidebar] Error saving theme/sidebar:', err);

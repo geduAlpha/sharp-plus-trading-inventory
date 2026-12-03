@@ -131,25 +131,43 @@ const DEFAULT_ROLE_PERMISSIONS = {
   },
 };
 
-let cachedSettings = null;
-let lastSettingsFetch = 0;
+const settingsCacheByCompany = new Map();
 
-const getCachedRolePermissions = async () => {
+const getCachedSettingsForCompany = async (companyId = null) => {
+  const key = companyId ? String(companyId) : 'default';
   const now = Date.now();
-  if (!cachedSettings || now - lastSettingsFetch > 5000) {
+  const hit = settingsCacheByCompany.get(key);
+  if (!hit || now - hit.ts > 5000) {
     try {
-      cachedSettings = await Setting.findOne();
-      lastSettingsFetch = now;
+      let setting = null;
+      if (companyId) {
+        setting = await Setting.findOne({ company: companyId });
+      }
+      if (!setting) {
+        setting = await Setting.findOne();
+      }
+      settingsCacheByCompany.set(key, { data: setting, ts: now });
+      return setting;
     } catch (err) {
       console.error('Error fetching settings in authMiddleware:', err);
+      return hit?.data || null;
     }
   }
-  return cachedSettings?.rolePermissions || DEFAULT_ROLE_PERMISSIONS;
+  return hit.data;
 };
 
-const clearSettingsCache = () => {
-  cachedSettings = null;
-  lastSettingsFetch = 0;
+const getCachedRolePermissions = async (companyId = null) => {
+  const setting = await getCachedSettingsForCompany(companyId);
+  return setting?.rolePermissions || DEFAULT_ROLE_PERMISSIONS;
+};
+
+const clearSettingsCache = (companyId = null) => {
+  if (companyId) {
+    settingsCacheByCompany.delete(String(companyId));
+    settingsCacheByCompany.delete('default');
+  } else {
+    settingsCacheByCompany.clear();
+  }
 };
 
 /**
@@ -158,11 +176,12 @@ const clearSettingsCache = () => {
  * @param {String} capability - Module or workflow key (e.g., 'items', 'recordGoods')
  * @param {String} [action] - Specific action ('view'/'read', 'create', 'edit'/'update', 'delete', 'void', 'approve', 'export', 'restore', 'manageAccess')
  */
-const hasPermission = async (userOrRole, capability, action) => {
+const hasPermission = async (userOrRole, capability, action, companyId = null) => {
   if (!userOrRole) return false;
 
   let role = typeof userOrRole === 'string' ? userOrRole : userOrRole.role;
   let customPermissions = typeof userOrRole === 'object' ? userOrRole.customPermissions : null;
+  const companyScope = companyId || (typeof userOrRole === 'object' ? userOrRole.company : null);
 
   // Developer role has 100% unrestricted owner access over everything
   if (role === 'developer') return true;
@@ -226,9 +245,10 @@ const hasPermission = async (userOrRole, capability, action) => {
     }
   }
 
-  // 1.6 Enforce Centralized Module Licensing & Activation on backend APIs
-  if (cachedSettings?.modulesEnabled && role !== 'developer') {
-    const modules = cachedSettings.modulesEnabled;
+  // 1.6 Enforce Centralized Company-Scoped Module Licensing & Activation on backend APIs
+  const companySettings = await getCachedSettingsForCompany(companyScope);
+  if (companySettings?.modulesEnabled && role !== 'developer') {
+    const modules = companySettings.modulesEnabled;
     for (const cap of capAliases) {
       if (modules.salesMarketing === false && ['salesMarketing', 'cashSales', 'creditSales', 'subsystem', 'pos'].includes(cap)) {
         return false;
@@ -239,14 +259,14 @@ const hasPermission = async (userOrRole, capability, action) => {
       if (modules.accounting === false && ['accounting', 'finance', 'overhead_expenses', 'expenses', 'analytics'].includes(cap)) {
         return false;
       }
-      if ((modules.digitalMenu === false || cachedSettings.digitalMenuEnabled === false) && cap === 'digitalMenu') {
+      if ((modules.digitalMenu === false || companySettings.digitalMenuEnabled === false) && cap === 'digitalMenu') {
         return false;
       }
     }
   }
 
-  // 2. Global Role Permissions
-  const rolePermissions = await getCachedRolePermissions();
+  // 2. Company Role Permissions
+  const rolePermissions = companySettings?.rolePermissions || DEFAULT_ROLE_PERMISSIONS;
 
   const isVoidOrDelete =
     capability === 'voidTransactions' ||
@@ -260,7 +280,7 @@ const hasPermission = async (userOrRole, capability, action) => {
   if (role === 'admin') {
     // Admin access must be given by the System Developer/Owner to delete/void
     if (isVoidOrDelete) {
-      const hasVoidAdminAuth = Boolean(cachedSettings?.allowAdminVoidDelete || rolePermissions?.voidTransactions?.admin);
+      const hasVoidAdminAuth = Boolean(companySettings?.allowAdminVoidDelete || rolePermissions?.voidTransactions?.admin);
       if (!hasVoidAdminAuth) return false;
     }
 
@@ -305,6 +325,32 @@ const hasPermission = async (userOrRole, capability, action) => {
       for (const r of effectiveRoles) {
         if (rolePermissions[cap][r] !== undefined) {
           return Boolean(rolePermissions[cap][r]);
+        }
+      }
+    }
+  }
+
+  // Fallback to DEFAULT_ROLE_PERMISSIONS when a newer module capability key wasn't saved yet in company rolePermissions
+  if (action) {
+    for (const cap of capAliases) {
+      if (DEFAULT_ROLE_PERMISSIONS?.[cap]) {
+        for (const ak of actionKeys) {
+          if (DEFAULT_ROLE_PERMISSIONS[cap][ak]) {
+            for (const r of effectiveRoles) {
+              if (DEFAULT_ROLE_PERMISSIONS[cap][ak][r] !== undefined) {
+                return Boolean(DEFAULT_ROLE_PERMISSIONS[cap][ak][r]);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  for (const cap of capAliases) {
+    if (DEFAULT_ROLE_PERMISSIONS?.[cap]) {
+      for (const r of effectiveRoles) {
+        if (DEFAULT_ROLE_PERMISSIONS[cap][r] !== undefined) {
+          return Boolean(DEFAULT_ROLE_PERMISSIONS[cap][r]);
         }
       }
     }

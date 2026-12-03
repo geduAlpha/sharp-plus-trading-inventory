@@ -1,26 +1,38 @@
 const Setting = require('../models/Setting');
 
-let cachedModules = null;
-let lastFetch = 0;
+const modulesCacheByCompany = new Map();
 
-const getCachedModules = async () => {
+const getCachedModules = async (companyId = null) => {
+  const key = companyId ? String(companyId) : 'default';
   const now = Date.now();
-  if (!cachedModules || now - lastFetch > 5000) {
+  const hit = modulesCacheByCompany.get(key);
+  if (!hit || now - hit.ts > 5000) {
     try {
-      const setting = await Setting.findOne().select('modulesEnabled');
-      cachedModules = setting?.modulesEnabled || { salesMarketing: true, accounting: true };
-      lastFetch = now;
+      let setting = null;
+      if (companyId) {
+        setting = await Setting.findOne({ company: companyId }).select('modulesEnabled');
+      }
+      if (!setting) {
+        setting = await Setting.findOne().select('modulesEnabled');
+      }
+      const modules = setting?.modulesEnabled || { salesMarketing: true, accounting: true };
+      modulesCacheByCompany.set(key, { data: modules, ts: now });
+      return modules;
     } catch (err) {
       console.error('[moduleGateMiddleware] Error reading modules:', err.message);
-      cachedModules = { salesMarketing: true, accounting: true };
+      return hit?.data || { salesMarketing: true, accounting: true };
     }
   }
-  return cachedModules;
+  return hit.data;
 };
 
-const clearModulesCache = () => {
-  cachedModules = null;
-  lastFetch = 0;
+const clearModulesCache = (companyId = null) => {
+  if (companyId) {
+    modulesCacheByCompany.delete(String(companyId));
+    modulesCacheByCompany.delete('default');
+  } else {
+    modulesCacheByCompany.clear();
+  }
 };
 
 /**
@@ -34,7 +46,7 @@ const checkModuleEnabled = (moduleKey) => {
       return next();
     }
 
-    const modules = await getCachedModules();
+    const modules = await getCachedModules(req.user?.company || null);
     const isEnabled = modules && modules[moduleKey] !== false;
 
     if (!isEnabled) {

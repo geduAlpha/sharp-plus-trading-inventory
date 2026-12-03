@@ -531,6 +531,9 @@ export default function Settings() {
   const [systemSuccess, setSystemSuccess] = useState('');
   const [systemError, setSystemError] = useState('');
   const [hasUnsavedPerms, setHasUnsavedPerms] = useState(false);
+  const [selectedSettingsCompanyId, setSelectedSettingsCompanyId] = useState(() =>
+    user?.company ? String(user.company) : ''
+  );
   const settingsLoadedRef = useRef(false);
 
   // Selected User Access Control state
@@ -589,22 +592,28 @@ export default function Settings() {
     }
   }, [user]);
 
-  // Load system settings (guarded against overwriting unsaved user edits)
   useEffect(() => {
-    if (user && !settingsLoadedRef.current) {
+    if (user && (!settingsLoadedRef.current || user.role === 'developer')) {
       setSystemLoading(true);
+      const params =
+        user.role === 'developer' && selectedSettingsCompanyId
+          ? { companyId: selectedSettingsCompanyId }
+          : undefined;
       api
-        .get('/settings')
+        .get('/settings', { params })
         .then((res) => {
           if (res.data) {
             settingsLoadedRef.current = true;
             setSystemForm((prev) => ({ ...prev, ...res.data }));
+            if (user.role === 'developer' && !selectedSettingsCompanyId && res.data.companyId) {
+              setSelectedSettingsCompanyId(String(res.data.companyId));
+            }
           }
         })
         .catch((err) => console.error('Failed to load settings', err))
         .finally(() => setSystemLoading(false));
     }
-  }, [user?._id]);
+  }, [user?._id, user?.role, selectedSettingsCompanyId]);
 
   // Load Telegram subscribers (admin only)
   const loadTgSubscribers = () => {
@@ -693,15 +702,24 @@ export default function Settings() {
     setSystemSuccess('');
     setDirectCommStatus(null);
     try {
-      const saveRes = await api.put('/settings', systemForm);
+      const targetCompanyId =
+        user?.role === 'developer' && selectedSettingsCompanyId
+          ? selectedSettingsCompanyId
+          : user?.company || systemForm.companyId || null;
+      const payload =
+        user?.role === 'developer' && selectedSettingsCompanyId
+          ? { ...systemForm, companyId: selectedSettingsCompanyId }
+          : systemForm;
+      const saveRes = await api.put('/settings', payload);
       setSystemForm((prev) => ({ ...prev, ...saveRes.data }));
       const dc = saveRes.data?.directCommunication || null;
       setDirectCommStatus(dc);
       setHasUnsavedPerms(false);
+      await refreshPermissions(saveRes.data, targetCompanyId);
       setSystemSuccess(
         dc?.connected
           ? `✓ Integrated & Connected Directly! ${dc.message} (${dc.durationMs}ms)`
-          : `✓ Third-Party API settings saved & registered. ${dc?.message || 'Waiting for remote ERP endpoint to respond.'}`
+          : `✓ Third-Party API settings saved & registered for this company only. ${dc?.message || 'Waiting for remote ERP endpoint to respond.'}`
       );
       setTimeout(() => setSystemSuccess(''), 7000);
     } catch (err) {
@@ -759,10 +777,10 @@ export default function Settings() {
   }, [user?.role]);
 
   useEffect(() => {
-    if (currentTab === 'company_register') {
-      loadRegisteredCompanies(tinSearchQuery);
+    if (currentTab === 'company_register' || user?.role === 'developer') {
+      loadRegisteredCompanies(currentTab === 'company_register' ? tinSearchQuery : '');
     }
-  }, [currentTab, loadRegisteredCompanies]);
+  }, [currentTab, user?.role, loadRegisteredCompanies]);
 
   const handleCompanyRegisterSubmit = async (e) => {
     e.preventDefault();
@@ -1086,26 +1104,32 @@ export default function Settings() {
     setSystemSuccess('');
     setSystemError('');
     try {
-      const res = await api.put('/settings', systemForm);
+      const targetCompanyId =
+        user?.role === 'developer' && selectedSettingsCompanyId
+          ? selectedSettingsCompanyId
+          : user?.company || systemForm.companyId || null;
+      const payload =
+        user?.role === 'developer' && selectedSettingsCompanyId
+          ? { ...systemForm, companyId: selectedSettingsCompanyId }
+          : systemForm;
+      const res = await api.put('/settings', payload);
       setSystemForm((prev) => ({ ...prev, ...res.data }));
       if (res.data?.directCommunication) {
         setDirectCommStatus(res.data.directCommunication);
       }
       setHasUnsavedPerms(false);
       settingsLoadedRef.current = true;
-      if (updateCompanyInfo) {
+      const isOwnCompany = !targetCompanyId || !user?.company || String(targetCompanyId) === String(user.company);
+      if (isOwnCompany && updateCompanyInfo) {
         updateCompanyInfo(res.data);
       }
-      if (res.data?.rolePermissions || res.data?.navVisibility) {
-        await refreshPermissions(res.data);
-      } else {
-        await refreshPermissions();
-      }
+      await refreshPermissions(res.data, targetCompanyId);
       const dcMsg = res.data?.directCommunication?.attempted
         ? ` Direct API status: ${res.data.directCommunication.message}.`
         : '';
+      const companyLabel = res.data?.companyName ? ` for "${res.data.companyName}"` : '';
       setSystemSuccess(
-        `✓ Settings saved successfully!${dcMsg} All changes are active immediately across sessions.`
+        `✓ Settings saved${companyLabel}!${dcMsg} Updates applied immediately to this company's active sessions.`
       );
       setTimeout(() => setSystemSuccess(''), 7000);
     } catch (err) {
@@ -1996,8 +2020,12 @@ export default function Settings() {
 
   // ── Developer / Owner Controls Handlers (Matching Screenshots) ──
   const handleDevModuleToggle = async (moduleKey, newValue) => {
+    const targetCompanyId =
+      user?.role === 'developer' && selectedSettingsCompanyId
+        ? selectedSettingsCompanyId
+        : user?.company || systemForm.companyId || null;
     if (toggleModule) {
-      toggleModule(moduleKey, newValue);
+      toggleModule(moduleKey, newValue, targetCompanyId);
     }
     setSystemForm((prev) => {
       const updatedModules = { ...(prev.modulesEnabled || {}), [moduleKey]: newValue };
@@ -2012,15 +2040,16 @@ export default function Settings() {
       const payload = {
         modulesEnabled: { [moduleKey]: newValue },
       };
+      if (targetCompanyId) payload.companyId = targetCompanyId;
       if (moduleKey === 'digitalMenu') {
         payload.digitalMenuEnabled = newValue;
       }
       const res = await api.put('/settings', payload);
       if (res.data) {
         setSystemForm((prev) => ({ ...prev, ...res.data }));
-        await refreshPermissions(res.data);
+        await refreshPermissions(res.data, targetCompanyId);
       }
-      setSystemSuccess(`Module "${moduleKey}" licensing status updated successfully.`);
+      setSystemSuccess(`Module "${moduleKey}" licensing status updated for this company.`);
       setTimeout(() => setSystemSuccess(''), 3000);
     } catch (err) {
       setSystemError(err.response?.data?.message || 'Failed to update module licensing status.');
@@ -2029,12 +2058,18 @@ export default function Settings() {
   };
 
   const handleDevAdminThemeToggle = async (newValue) => {
+    const targetCompanyId =
+      user?.role === 'developer' && selectedSettingsCompanyId
+        ? selectedSettingsCompanyId
+        : user?.company || systemForm.companyId || null;
     setSystemForm((prev) => ({ ...prev, allowAdminThemeCustomization: newValue }));
     try {
-      const res = await api.put('/settings', { allowAdminThemeCustomization: newValue });
+      const payload = { allowAdminThemeCustomization: newValue };
+      if (targetCompanyId) payload.companyId = targetCompanyId;
+      const res = await api.put('/settings', payload);
       if (res.data) {
         setSystemForm((prev) => ({ ...prev, ...res.data }));
-        await refreshPermissions(res.data);
+        await refreshPermissions(res.data, targetCompanyId);
       }
       setSystemSuccess(`Company Admin Theme & Icon Customization set to ${newValue ? 'ALLOWED (VISIBLE TO ADMIN)' : 'RESTRICTED / HIDDEN'}.`);
       setTimeout(() => setSystemSuccess(''), 3000);
@@ -2182,6 +2217,29 @@ export default function Settings() {
         </div>
 
         <div className="flex items-center gap-3 self-start sm:self-center flex-wrap">
+          {/* Developer-Only Target Company Selector (isolates updates to chosen company) */}
+          {user?.role === 'developer' && registeredCompanies.length > 0 && (
+            <div className="flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50/70 pl-2.5 pr-1 py-0.5 text-xs">
+              <Building2 size={13} className="text-indigo-600 shrink-0" />
+              <span className="text-[11px] font-bold text-indigo-800 whitespace-nowrap">Company:</span>
+              <SearchableSelect
+                value={selectedSettingsCompanyId}
+                onChange={(e) => {
+                  setHasUnsavedPerms(false);
+                  setSelectedSettingsCompanyId(e.target.value);
+                }}
+                searchPlaceholder="Search company..."
+                className="w-44 h-7 rounded-full border border-indigo-200 bg-white px-2.5 text-[11px] font-bold text-indigo-900 outline-none"
+              >
+                {registeredCompanies.map((c) => (
+                  <option key={c._id} value={c._id}>
+                    {c.name} {c.tinNumber ? `(${c.tinNumber})` : ''}
+                  </option>
+                ))}
+              </SearchableSelect>
+            </div>
+          )}
+
           {/* Real-Time Functional Save Badge (Header Location) */}
           {hasUnsavedPerms && (
             <button

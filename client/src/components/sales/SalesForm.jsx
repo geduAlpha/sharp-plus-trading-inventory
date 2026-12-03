@@ -271,6 +271,12 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
   }, [loadSettings, loadCustomers, loadMaterials]);
 
   useEffect(() => {
+    const handleSettingsUpdated = () => loadSettings();
+    window.addEventListener('settings:updated', handleSettingsUpdated);
+    return () => window.removeEventListener('settings:updated', handleSettingsUpdated);
+  }, [loadSettings]);
+
+  useEffect(() => {
     loadRecentSales();
     if (!editingSale) {
       fetchNextVoucherNo(salesMode);

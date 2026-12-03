@@ -253,6 +253,11 @@ export const DEFAULT_COMPANY_INFO = {
 const clearSettingsCache = () => {
   localStorage.removeItem('companyStockPermissions');
   localStorage.removeItem('companyStockNavVisibility');
+  localStorage.removeItem('companyModulesEnabled');
+  localStorage.removeItem('companyProfileInfo');
+  localStorage.removeItem('sharp_plus_theme_config');
+  localStorage.removeItem('sharp_plus_sidebar_config');
+  localStorage.removeItem('sharp_plus_modules_enabled');
 };
 
 export const AuthProvider = ({ children }) => {
@@ -278,33 +283,74 @@ export const AuthProvider = ({ children }) => {
       return DEFAULT_COMPANY_INFO;
     }
   });
+  const [companySettings, setCompanySettings] = useState(null);
 
   // loading stays true until BOTH the user AND the server settings are resolved
   const [loading, setLoading] = useState(true);
 
+  const applySettingsSnapshot = useCallback((data) => {
+    if (!data || typeof data !== 'object') return;
+    if (data.rolePermissions) {
+      setRolePermissions(data.rolePermissions);
+      localStorage.setItem('companyStockPermissions', JSON.stringify(data.rolePermissions));
+    }
+    if (data.navVisibility) {
+      setNavVisibility(data.navVisibility);
+      localStorage.setItem('companyStockNavVisibility', JSON.stringify(data.navVisibility));
+    }
+    if (data.allowAdminManagePermissions !== undefined) {
+      setAllowAdminManagePermissions(Boolean(data.allowAdminManagePermissions));
+    }
+    if (data.allowAdminVoidDelete !== undefined) {
+      setAllowAdminVoidDelete(Boolean(data.allowAdminVoidDelete));
+    }
+    if (data.allowAdminThemeCustomization !== undefined) {
+      setAllowAdminThemeCustomization(Boolean(data.allowAdminThemeCustomization));
+    }
+    if (data.modulesEnabled && typeof data.modulesEnabled === 'object') {
+      setModulesEnabled(data.modulesEnabled);
+      localStorage.setItem('companyModulesEnabled', JSON.stringify(data.modulesEnabled));
+    }
+    setCompanySettings((prev) => ({ ...(prev || {}), ...data }));
+    if (data.companyName || data.tinNumber !== undefined || data.companyId || data.company) {
+      const info = {
+        companyId: data.companyId || (typeof data.company === 'string' ? data.company : data.company?._id) || null,
+        companyName: data.companyName || 'Sharp Plus',
+        tradeName: data.tradeName || data.companyName || 'Sharp Plus',
+        systemEmail: data.systemEmail || '',
+        phone: data.phone || '',
+        address: data.address || '',
+        city: data.city || 'Addis Ababa',
+        country: data.country || 'Ethiopia',
+        currency: data.currency || 'ETB',
+        currencySymbol: data.currencySymbol || data.currency || 'ETB',
+        companyLogo: data.companyLogo || '/logo.png',
+        tinNumber: data.tinNumber || '',
+        vatNumber: data.vatNumber || '',
+        taxRate: data.taxRate !== undefined ? data.taxRate : 15,
+        ownerName: data.ownerName || '',
+        ownerEmail: data.ownerEmail || '',
+        ownerPhone: data.ownerPhone || '',
+        isConfigured: Boolean(data.isConfigured),
+        registeredAt: data.registeredAt,
+      };
+      setCompanyInfo(info);
+      localStorage.setItem('companyProfileInfo', JSON.stringify(info));
+    }
+  }, []);
+
   const fetchPermissions = useCallback(async () => {
     try {
+      const auth = getStoredAuth();
+      if (!auth?.token) {
+        const pubRes = await api.get('/settings/public');
+        if (pubRes.data) applySettingsSnapshot(pubRes.data);
+        return pubRes.data;
+      }
+
       const res = await api.get('/settings');
-      if (res.data?.rolePermissions) {
-        setRolePermissions(res.data.rolePermissions);
-        localStorage.setItem('companyStockPermissions', JSON.stringify(res.data.rolePermissions));
-      }
-      if (res.data?.navVisibility) {
-        setNavVisibility(res.data.navVisibility);
-        localStorage.setItem('companyStockNavVisibility', JSON.stringify(res.data.navVisibility));
-      }
-      if (res.data?.allowAdminManagePermissions !== undefined) {
-        setAllowAdminManagePermissions(Boolean(res.data.allowAdminManagePermissions));
-      }
-      if (res.data?.allowAdminVoidDelete !== undefined) {
-        setAllowAdminVoidDelete(Boolean(res.data.allowAdminVoidDelete));
-      }
-      if (res.data?.allowAdminThemeCustomization !== undefined) {
-        setAllowAdminThemeCustomization(Boolean(res.data.allowAdminThemeCustomization));
-      }
-      if (res.data?.modulesEnabled && typeof res.data.modulesEnabled === 'object') {
-        setModulesEnabled(res.data.modulesEnabled);
-        localStorage.setItem('companyModulesEnabled', JSON.stringify(res.data.modulesEnabled));
+      if (res.data) {
+        applySettingsSnapshot(res.data);
       }
       // Sync fresh user custom permissions if session is active
       try {
@@ -319,30 +365,6 @@ export const AuthProvider = ({ children }) => {
         }
       } catch (meErr) {
         // Silent fallback to existing user session
-      }
-      if (res.data) {
-        const info = {
-          companyName: res.data.companyName || 'Sharp Plus',
-          tradeName: res.data.tradeName || res.data.companyName || 'Sharp Plus',
-          systemEmail: res.data.systemEmail || '',
-          phone: res.data.phone || '',
-          address: res.data.address || '',
-          city: res.data.city || 'Addis Ababa',
-          country: res.data.country || 'Ethiopia',
-          currency: res.data.currency || 'ETB',
-          currencySymbol: res.data.currencySymbol || res.data.currency || 'ETB',
-          companyLogo: res.data.companyLogo || '/logo.png',
-          tinNumber: res.data.tinNumber || '',
-          vatNumber: res.data.vatNumber || '',
-          taxRate: res.data.taxRate !== undefined ? res.data.taxRate : 15,
-          ownerName: res.data.ownerName || '',
-          ownerEmail: res.data.ownerEmail || '',
-          ownerPhone: res.data.ownerPhone || '',
-          isConfigured: Boolean(res.data.isConfigured),
-          registeredAt: res.data.registeredAt,
-        };
-        setCompanyInfo(info);
-        localStorage.setItem('companyProfileInfo', JSON.stringify(info));
       }
       return res.data;
     } catch (err) {
@@ -361,7 +383,7 @@ export const AuthProvider = ({ children }) => {
       }
       return null;
     }
-  }, []);
+  }, [applySettingsSnapshot]);
 
   useEffect(() => {
     const initAuth = async () => {
@@ -412,13 +434,18 @@ export const AuthProvider = ({ children }) => {
   // Real-time synchronization across browser tabs and background polling:
   // Ensures changes made by System Developer / Owner apply everywhere immediately!
   useEffect(() => {
-    // 1. BroadcastChannel across all browser tabs for instant 0ms sync
+    const currentCompanyId = user?.company ? String(user.company) : (companyInfo?.companyId ? String(companyInfo.companyId) : null);
+
+    // 1. BroadcastChannel across all browser tabs for instant 0ms company-scoped sync
     let bc = null;
     try {
       if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
         bc = new BroadcastChannel('sharp_plus_sync');
         bc.onmessage = (event) => {
           if (event.data?.type === 'SETTINGS_CHANGED' || event.data?.type === 'PERMISSIONS_CHANGED') {
+            if (event.data?.companyId && currentCompanyId && String(event.data.companyId) !== currentCompanyId) {
+              return;
+            }
             fetchPermissions();
           }
         };
@@ -442,8 +469,16 @@ export const AuthProvider = ({ children }) => {
     window.addEventListener('storage', handleStorageChange);
 
     // 3. Custom event dispatched within the same window
-    const handleCustomSettingsUpdated = () => {
-      fetchPermissions();
+    const handleCustomSettingsUpdated = (e) => {
+      const incomingCompanyId = e?.detail?.companyId || e?.detail?.company;
+      if (incomingCompanyId && currentCompanyId && String(incomingCompanyId) !== currentCompanyId) {
+        return;
+      }
+      if (e?.detail && (e.detail.rolePermissions || e.detail.companyName || e.detail.modulesEnabled)) {
+        applySettingsSnapshot(e.detail);
+      } else {
+        fetchPermissions();
+      }
     };
     window.addEventListener('settings:updated', handleCustomSettingsUpdated);
 
@@ -453,8 +488,8 @@ export const AuthProvider = ({ children }) => {
     };
     window.addEventListener('focus', handleFocus);
 
-    // 5. Periodic background polling every 10 seconds so all users (cashier, storekeeper, manager, etc.)
-    // receive Developer/Owner changes in near real-time without requiring a page reload.
+    // 5. Periodic background polling every 10 seconds so all users in this company
+    // receive Admin/Developer changes in near real-time without requiring a page reload.
     const pollTimer = setInterval(() => {
       fetchPermissions();
     }, 10000);
@@ -466,7 +501,7 @@ export const AuthProvider = ({ children }) => {
       window.removeEventListener('focus', handleFocus);
       clearInterval(pollTimer);
     };
-  }, [fetchPermissions]);
+  }, [fetchPermissions, applySettingsSnapshot, user?.company, companyInfo?.companyId]);
 
   /**
    * Login can be called two ways:
@@ -915,42 +950,39 @@ export const AuthProvider = ({ children }) => {
     return can(navKey, 'view') || can(navKey);
   };
 
-  const refreshPermissions = async (newSettings) => {
+  const refreshPermissions = async (newSettings, targetCompanyId = null) => {
+    const activeCompanyId = user?.company ? String(user.company) : (companyInfo?.companyId ? String(companyInfo.companyId) : null);
+    const resolvedTargetId =
+      targetCompanyId ||
+      newSettings?.companyId ||
+      (typeof newSettings?.company === 'string' ? newSettings.company : newSettings?.company?._id) ||
+      activeCompanyId;
+    const isSameCompany = !resolvedTargetId || !activeCompanyId || String(resolvedTargetId) === String(activeCompanyId);
+
     let result = null;
     if (newSettings) {
-      const rp = newSettings.rolePermissions ?? newSettings;
-      const nv = newSettings.navVisibility ?? null;
-      const me = newSettings.modulesEnabled ?? null;
-
-      setRolePermissions(rp);
-      localStorage.setItem('companyStockPermissions', JSON.stringify(rp));
-
-      if (nv) {
-        setNavVisibility(nv);
-        localStorage.setItem('companyStockNavVisibility', JSON.stringify(nv));
-      }
-      if (me) {
-        setModulesEnabled(me);
-        localStorage.setItem('companyModulesEnabled', JSON.stringify(me));
-      }
-      if (newSettings.allowAdminThemeCustomization !== undefined) {
-        setAllowAdminThemeCustomization(Boolean(newSettings.allowAdminThemeCustomization));
+      if (isSameCompany) {
+        applySettingsSnapshot(newSettings);
       }
       result = newSettings;
-    } else {
+    } else if (isSameCompany) {
       result = await fetchPermissions();
     }
 
-    // Broadcast across tabs and local windows immediately
+    // Broadcast across tabs and local windows scoped strictly to target company
     try {
       if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
         const bc = new BroadcastChannel('sharp_plus_sync');
-        bc.postMessage({ type: 'PERMISSIONS_CHANGED', timestamp: Date.now() });
+        bc.postMessage({ type: 'PERMISSIONS_CHANGED', companyId: resolvedTargetId || null, timestamp: Date.now() });
         bc.close();
       }
     } catch { }
 
-    window.dispatchEvent(new CustomEvent('settings:updated', { detail: result }));
+    window.dispatchEvent(
+      new CustomEvent('settings:updated', {
+        detail: { ...(result || {}), companyId: resolvedTargetId || null },
+      })
+    );
     return result;
   };
 
@@ -1010,6 +1042,7 @@ export const AuthProvider = ({ children }) => {
         allowAdminVoidDelete,
         allowAdminThemeCustomization,
         companyInfo,
+        companySettings,
         setCompanyInfo,
         updateCompanyInfo,
         registerCompany,

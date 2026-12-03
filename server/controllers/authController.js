@@ -691,13 +691,11 @@ const registerCompany = asyncHandler(async (req, res) => {
   if (tinNumber) user.tinNumber = tinNumber.trim();
   await user.save();
 
-  // 2. Capture and update the Company Profile in Setting
-  const Setting = require('../models/Setting');
+  // 2. Capture and update ONLY this Company's Setting
   const { clearSettingsCache } = require('../middleware/authMiddleware');
-  let settings = await Setting.findOne();
-  if (!settings) {
-    settings = new Setting();
-  }
+  const { clearModulesCache } = require('../middleware/moduleGateMiddleware');
+  const { getOrCreateCompanySetting, buildModulesEnabledFromCompany } = require('../utils/companySettings');
+  let settings = await getOrCreateCompanySetting(company._id);
 
   settings.companyName = cleanCompanyName;
   settings.tradeName = tradeName ? tradeName.trim() : cleanCompanyName;
@@ -740,28 +738,12 @@ const registerCompany = asyncHandler(async (req, res) => {
     }
   }
 
-  settings.modulesEnabled = {
-    ...(settings.modulesEnabled || {}),
-    dashboard: true,
-    items: true,
-    stockMovements: true,
-    stockRequests: true,
-    salesMarketing: true,
-    purchases: true,
-    adjustments: true,
-    accounting: true,
-    reports: true,
-    staff: true,
-    digitalMenu: true,
-  };
+  settings.modulesEnabled = buildModulesEnabledFromCompany(company.allowedModules || {});
   settings.markModified('modulesEnabled');
 
   await settings.save();
-  if (clearSettingsCache) clearSettingsCache();
-  try {
-    const { clearModulesCache } = require('../middleware/moduleGateMiddleware');
-    clearModulesCache();
-  } catch {}
+  clearSettingsCache(company._id);
+  clearModulesCache(company._id);
 
   let issuedApiKey = null;
   try {

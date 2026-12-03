@@ -313,10 +313,41 @@ const updateCompany = asyncHandler(async (req, res) => {
 
   const updated = await company.save();
 
-  // If company name was updated, update users cached companyName
+  // If company name or profile fields were updated, sync isolated Setting document & users for this company only
+  const { getOrCreateCompanySetting, buildModulesEnabledFromCompany } = require('../utils/companySettings');
+  const { clearSettingsCache } = require('../middleware/authMiddleware');
+  const { clearModulesCache } = require('../middleware/moduleGateMiddleware');
+
   if (req.body.name) {
     await User.updateMany({ company: company._id }, { $set: { companyName: updated.name } });
   }
+
+  try {
+    const companySetting = await getOrCreateCompanySetting(company._id);
+    companySetting.companyName = updated.name;
+    companySetting.tradeName = updated.tradeName || updated.name;
+    companySetting.systemEmail = updated.systemEmail || companySetting.systemEmail;
+    companySetting.phone = updated.phone || companySetting.phone;
+    companySetting.address = updated.address || companySetting.address;
+    companySetting.city = updated.city || companySetting.city;
+    companySetting.country = updated.country || companySetting.country;
+    companySetting.tinNumber = updated.tinNumber || companySetting.tinNumber;
+    companySetting.vatNumber = updated.vatNumber !== undefined ? updated.vatNumber : companySetting.vatNumber;
+    companySetting.currency = updated.currency || companySetting.currency;
+    companySetting.currencySymbol = updated.currencySymbol || companySetting.currencySymbol;
+    companySetting.taxRate = updated.taxRate !== undefined ? updated.taxRate : companySetting.taxRate;
+    if (updated.logo) companySetting.companyLogo = updated.logo;
+    if (req.body.allowedModules && typeof req.body.allowedModules === 'object') {
+      companySetting.modulesEnabled = buildModulesEnabledFromCompany(updated.allowedModules);
+      companySetting.markModified('modulesEnabled');
+    }
+    await companySetting.save();
+  } catch (syncErr) {
+    console.warn('[updateCompany] Could not sync company setting:', syncErr.message);
+  }
+
+  clearSettingsCache(company._id);
+  clearModulesCache(company._id);
 
   res.json(updated);
 });
@@ -608,46 +639,37 @@ const registerCompanyFromSettings = asyncHandler(async (req, res) => {
   company.ownerUser = owner._id;
   await company.save();
 
-  // 3. Ensure ALL system modules are unlocked in Setting & optionally activate company profile
+  // 3. Provision isolated Setting document for this newly registered company ONLY
   const { clearSettingsCache } = require('../middleware/authMiddleware');
-  let setting = await Setting.findOne();
-  if (!setting) setting = new Setting();
+  const { clearModulesCache } = require('../middleware/moduleGateMiddleware');
+  const { getOrCreateCompanySetting, buildModulesEnabledFromCompany } = require('../utils/companySettings');
+  let setting = await getOrCreateCompanySetting(company._id);
 
-  setting.modulesEnabled = {
-    ...(setting.modulesEnabled || {}),
-    dashboard: true,
-    items: true,
-    stockMovements: true,
-    stockRequests: true,
-    salesMarketing: true,
-    purchases: true,
-    adjustments: true,
-    accounting: true,
-    reports: true,
-    staff: true,
-    digitalMenu: true,
-  };
+  setting.modulesEnabled = buildModulesEnabledFromCompany(company.allowedModules || {});
+  setting.companyName = company.name;
+  setting.tradeName = company.tradeName;
+  setting.tinNumber = cleanTin;
+  setting.vatNumber = company.vatNumber || '';
+  setting.systemEmail = company.systemEmail;
+  setting.phone = company.phone;
+  setting.address = company.address || setting.address;
+  setting.city = company.city;
+  setting.country = company.country;
+  setting.currency = company.currency;
+  setting.currencySymbol = company.currencySymbol;
+  setting.taxRate = company.taxRate;
+  setting.ownerName = company.ownerName;
+  setting.ownerEmail = company.ownerEmail;
+  setting.ownerPhone = company.ownerPhone;
+  if (company.logo) setting.companyLogo = company.logo;
+  setting.isConfigured = true;
+  setting.registeredAt = new Date();
   setting.markModified('modulesEnabled');
 
-  if (applyAsActiveProfile) {
-    setting.companyName = company.name;
-    setting.tradeName = company.tradeName;
-    setting.tinNumber = cleanTin;
-    setting.vatNumber = company.vatNumber || '';
-    setting.systemEmail = company.systemEmail;
-    setting.phone = company.phone;
-    setting.address = company.address || setting.address;
-    setting.city = company.city;
-    setting.country = company.country;
-    setting.currency = company.currency;
-    setting.currencySymbol = company.currencySymbol;
-    setting.taxRate = company.taxRate;
-    setting.ownerName = company.ownerName;
-    setting.ownerEmail = company.ownerEmail;
-    setting.ownerPhone = company.ownerPhone;
-    if (company.logo) setting.companyLogo = company.logo;
-    setting.isConfigured = true;
-    setting.registeredAt = new Date();
+  if (applyAsActiveProfile && req.user && req.user.role === 'developer') {
+    await User.findByIdAndUpdate(req.user._id, {
+      $set: { company: company._id, companyName: company.name, tinNumber: cleanTin },
+    }).catch(() => {});
   }
 
   if (!Array.isArray(setting.auditLogs)) setting.auditLogs = [];
@@ -660,11 +682,8 @@ const registerCompanyFromSettings = asyncHandler(async (req, res) => {
     timestamp: new Date(),
   });
   await setting.save();
-  clearSettingsCache();
-  try {
-    const { clearModulesCache } = require('../middleware/moduleGateMiddleware');
-    clearModulesCache();
-  } catch {}
+  clearSettingsCache(company._id);
+  clearModulesCache(company._id);
 
   // 4. Provision TIN-bound API Key for this customer
   const issuedApiKey = await provisionCompanyApiKey(company, req.user);

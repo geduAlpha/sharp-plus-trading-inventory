@@ -2,146 +2,109 @@ const asyncHandler = require('express-async-handler');
 const Setting = require('../models/Setting');
 const { DEFAULT_THEME_CONFIG, DEFAULT_SIDEBAR_CONFIG } = Setting;
 const { clearSettingsCache, DEFAULT_ROLE_PERMISSIONS } = require('../middleware/authMiddleware');
+const {
+  FULL_DEFAULT_NAV_VISIBILITY: DEFAULT_NAV_VISIBILITY,
+  DEFAULT_EXTERNAL_API_CONFIG,
+  resolveTargetCompanyId,
+  getOrCreateCompanySetting,
+  syncCompanyProfileFromSetting,
+} = require('../utils/companySettings');
 const tg = require('../utils/telegramNotifier');
 
-const DEFAULT_NAV_VISIBILITY = {
-  dashboard: { cashier: true, storekeeper: true, manager: true, admin: true },
-  Items: { cashier: true, storekeeper: true, manager: true, admin: true },
-  items: { cashier: true, storekeeper: true, manager: true, admin: true },
-  rawMaterials: { cashier: true, storekeeper: true, manager: true, admin: true },
-  raw_materials: { cashier: true, storekeeper: true, manager: true, admin: true },
-  products: { cashier: true, storekeeper: true, manager: true, admin: true },
-  salesMarketing: { cashier: true, storekeeper: true, manager: true, admin: true },
-  cashSales: { cashier: true, storekeeper: true, manager: true, admin: true },
-  creditSales: { cashier: true, storekeeper: true, manager: true, admin: true },
-  subsystem_cash_sales: { cashier: true, storekeeper: true, manager: true, admin: true },
-  subsystem_pos_ordering: { cashier: true, storekeeper: true, manager: true, admin: true },
-  stockMovements: { cashier: true, storekeeper: true, manager: true, admin: true },
-  stock_movements: { cashier: true, storekeeper: true, manager: true, admin: true },
-  suppliers: { cashier: false, storekeeper: false, manager: true, admin: true },
-  consumption: { cashier: false, storekeeper: true, manager: true, admin: true },
-  reports: { cashier: false, storekeeper: false, manager: true, admin: true },
-  analytics: { cashier: false, storekeeper: false, manager: true, admin: true },
-  staffAccounts: { cashier: false, storekeeper: false, manager: false, admin: true },
-};
-
-// @desc   Get system settings (creates default if none exists)
+// @desc   Get company-scoped system settings (creates isolated default if none exists)
 // @route  GET /api/settings
 // @access Private
 const getSettings = asyncHandler(async (req, res) => {
-  let settings = await Setting.findOne();
-  if (!settings) {
-    settings = await Setting.create({
-      companyName: 'Sharp Plus',
-      systemEmail: 'info@Sharp Plus.com',
-      phone: '+251 911 000 111',
-      address: 'Addis Ababa, Ethiopia',
-      currency: 'ETB',
-      currencySymbol: 'ETB',
-      lowStockThresholdDefault: 15,
-      taxRate: 15,
-      autoGenerateVoucherNo: true,
-      allowNegativeStock: false,
-      rolePermissions: DEFAULT_ROLE_PERMISSIONS,
-      navVisibility: DEFAULT_NAV_VISIBILITY,
-      themeConfig: DEFAULT_THEME_CONFIG,
-      sidebarConfig: DEFAULT_SIDEBAR_CONFIG,
-      modulesEnabled: { salesMarketing: true, accounting: true },
-      auditLogs: [],
-    });
+  const requestedCompanyId = req.query.companyId || req.headers['x-company-id'] || null;
+  if (
+    requestedCompanyId &&
+    req.user?.role !== 'developer' &&
+    String(requestedCompanyId) !== String(req.user?.company || '')
+  ) {
+    res.status(403);
+    throw new Error('Access denied: You can only view settings for your assigned company.');
+  }
+
+  const targetCompanyId = await resolveTargetCompanyId(req.user, requestedCompanyId);
+  const settings = await getOrCreateCompanySetting(targetCompanyId, DEFAULT_ROLE_PERMISSIONS);
+
+  let modified = false;
+  if (!settings.rolePermissions) {
+    settings.rolePermissions = DEFAULT_ROLE_PERMISSIONS;
+    settings.markModified('rolePermissions');
+    modified = true;
+  }
+  if (!settings.navVisibility) {
+    settings.navVisibility = DEFAULT_NAV_VISIBILITY;
+    settings.markModified('navVisibility');
+    modified = true;
   } else {
-    let modified = false;
-    if (!settings.rolePermissions) {
-      settings.rolePermissions = DEFAULT_ROLE_PERMISSIONS;
-      settings.markModified('rolePermissions');
-      modified = true;
-    }
-    if (!settings.navVisibility) {
-      settings.navVisibility = DEFAULT_NAV_VISIBILITY;
-      settings.markModified('navVisibility');
-      modified = true;
-    } else {
-      // Ensure cashier and standard roles are populated on all nav sections if missing
-      for (const [navKey, val] of Object.entries(DEFAULT_NAV_VISIBILITY)) {
-        if (!settings.navVisibility[navKey]) {
-          settings.navVisibility[navKey] = { ...val };
-          settings.markModified('navVisibility');
-          modified = true;
-        } else if (settings.navVisibility[navKey].cashier === undefined) {
-          settings.navVisibility[navKey].cashier = val.cashier;
-          settings.markModified('navVisibility');
-          modified = true;
-        }
+    for (const [navKey, val] of Object.entries(DEFAULT_NAV_VISIBILITY)) {
+      if (!settings.navVisibility[navKey]) {
+        settings.navVisibility[navKey] = { ...val };
+        settings.markModified('navVisibility');
+        modified = true;
+      } else if (settings.navVisibility[navKey].cashier === undefined) {
+        settings.navVisibility[navKey].cashier = val.cashier;
+        settings.markModified('navVisibility');
+        modified = true;
       }
     }
-    if (!settings.themeConfig || Object.keys(settings.themeConfig).length === 0) {
-      settings.themeConfig = DEFAULT_THEME_CONFIG;
-      settings.markModified('themeConfig');
-      modified = true;
-    }
-    if (!settings.sidebarConfig || !Array.isArray(settings.sidebarConfig) || settings.sidebarConfig.length === 0) {
-      settings.sidebarConfig = DEFAULT_SIDEBAR_CONFIG;
-      settings.markModified('sidebarConfig');
-      modified = true;
-    }
-    if (!settings.modulesEnabled || typeof settings.modulesEnabled !== 'object') {
-      settings.modulesEnabled = { salesMarketing: true, accounting: true };
-      settings.markModified('modulesEnabled');
-      modified = true;
-    }
-    if (!Array.isArray(settings.auditLogs)) {
-      settings.auditLogs = [];
-      settings.markModified('auditLogs');
-      modified = true;
-    }
-    if (!settings.externalApiConfig || typeof settings.externalApiConfig !== 'object') {
-      settings.externalApiConfig = {
-        enabled: true,
-        apiBasePath: '/api/external/v1',
-        authHeaderName: 'X-API-Key',
-        defaultFormat: 'json',
-        rateLimitPerMinute: 120,
-        allowedIps: '',
-        exposeStockBalance: true,
-        exposeTransactions: true,
-        exposeSalesAudit: true,
-        exposeReports: true,
-        thirdPartyName: '',
-        thirdPartyPlatform: 'generic_rest',
-        thirdPartyBaseUrl: '',
-        thirdPartyAuthType: 'api_key',
-        thirdPartyAuthHeader: 'X-API-Key',
-        thirdPartyApiKey: '',
-        thirdPartySecretKey: '',
-        webhookCallbackUrl: '',
-        webhookSigningSecret: '',
-        autoSyncEnabled: false,
-        syncIntervalMinutes: 15,
-      };
-      settings.markModified('externalApiConfig');
-      modified = true;
-    }
-    if (modified) await settings.save();
   }
+  if (!settings.themeConfig || Object.keys(settings.themeConfig).length === 0) {
+    settings.themeConfig = DEFAULT_THEME_CONFIG;
+    settings.markModified('themeConfig');
+    modified = true;
+  }
+  if (!settings.sidebarConfig || !Array.isArray(settings.sidebarConfig) || settings.sidebarConfig.length === 0) {
+    settings.sidebarConfig = DEFAULT_SIDEBAR_CONFIG;
+    settings.markModified('sidebarConfig');
+    modified = true;
+  }
+  if (!settings.modulesEnabled || typeof settings.modulesEnabled !== 'object') {
+    settings.modulesEnabled = { salesMarketing: true, accounting: true };
+    settings.markModified('modulesEnabled');
+    modified = true;
+  }
+  if (!Array.isArray(settings.auditLogs)) {
+    settings.auditLogs = [];
+    settings.markModified('auditLogs');
+    modified = true;
+  }
+  if (!settings.externalApiConfig || typeof settings.externalApiConfig !== 'object') {
+    settings.externalApiConfig = { ...DEFAULT_EXTERNAL_API_CONFIG };
+    settings.markModified('externalApiConfig');
+    modified = true;
+  }
+  if (modified) await settings.save();
 
-  // Only System Developer and System Admin can view Third-Party API credentials
+  // Only System Developer and System Admin can view Third-Party API credentials and audit logs
   const isDevOrAdmin = req.user?.role === 'developer' || req.user?.role === 'admin';
+  const obj = settings.toObject();
+  obj.companyId = targetCompanyId || (settings.company ? String(settings.company) : null);
   if (!isDevOrAdmin) {
-    const safeObj = settings.toObject();
-    delete safeObj.externalApiConfig;
-    return res.json(safeObj);
+    delete obj.externalApiConfig;
+    delete obj.auditLogs;
   }
-  res.json(settings);
+  res.json(obj);
 });
 
-// @desc   Update system settings
+// @desc   Update company-scoped system settings (Admin/Developer only, isolated to target company)
 // @route  PUT /api/settings
-// @access Private/Admin
+// @access Private/Admin or Developer
 const updateSettings = asyncHandler(async (req, res) => {
-  let settings = await Setting.findOne();
-  if (!settings) {
-    settings = new Setting();
+  const requestedCompanyId = req.body.companyId || req.query.companyId || req.headers['x-company-id'] || null;
+  if (
+    requestedCompanyId &&
+    req.user?.role !== 'developer' &&
+    String(requestedCompanyId) !== String(req.user?.company || '')
+  ) {
+    res.status(403);
+    throw new Error('Access denied: You can only modify settings for your assigned company.');
   }
+
+  const targetCompanyId = await resolveTargetCompanyId(req.user, requestedCompanyId);
+  const settings = await getOrCreateCompanySetting(targetCompanyId, DEFAULT_ROLE_PERMISSIONS);
 
   // Restrict developer-exclusive controls (module licensing, delegation toggles) exclusively to System Owner/Developer
   const isDevExclusiveUpdate =
@@ -269,7 +232,7 @@ const updateSettings = asyncHandler(async (req, res) => {
   if (req.body.rolePermissions !== undefined && typeof req.body.rolePermissions === 'object') {
     settings.rolePermissions = req.body.rolePermissions;
     settings.markModified('rolePermissions');
-    clearSettingsCache();
+    clearSettingsCache(targetCompanyId);
 
     settings.auditLogs.unshift({
       action: 'ROLE_PERMISSIONS_UPDATED',
@@ -295,7 +258,7 @@ const updateSettings = asyncHandler(async (req, res) => {
   if (req.body.navVisibility !== undefined && typeof req.body.navVisibility === 'object') {
     settings.navVisibility = req.body.navVisibility;
     settings.markModified('navVisibility');
-    clearSettingsCache();
+    clearSettingsCache(targetCompanyId);
     if (!Array.isArray(settings.auditLogs)) settings.auditLogs = [];
     settings.auditLogs.unshift({
       action: 'NAV_VISIBILITY_UPDATED',
@@ -332,7 +295,7 @@ const updateSettings = asyncHandler(async (req, res) => {
 
     try {
       const { clearModulesCache } = require('../middleware/moduleGateMiddleware');
-      clearModulesCache();
+      clearModulesCache(targetCompanyId);
     } catch { }
   }
 
@@ -402,10 +365,11 @@ const updateSettings = asyncHandler(async (req, res) => {
   }
 
   const updated = await settings.save();
-  clearSettingsCache();
+  await syncCompanyProfileFromSetting(targetCompanyId, updated);
+  clearSettingsCache(targetCompanyId);
   try {
     const { clearModulesCache } = require('../middleware/moduleGateMiddleware');
-    clearModulesCache();
+    clearModulesCache(targetCompanyId);
   } catch { }
 
   let directCommunication = null;
@@ -427,6 +391,7 @@ const updateSettings = asyncHandler(async (req, res) => {
   }
 
   const out = updated.toObject();
+  out.companyId = targetCompanyId || (updated.company ? String(updated.company) : null);
   if (directCommunication) {
     out.directCommunication = directCommunication;
   }
@@ -474,7 +439,21 @@ const applyProductPriceAdjustment = asyncHandler(async (req, res) => {
 // @route  GET /api/settings/public
 // @access Public
 const getPublicCompanyProfile = asyncHandler(async (req, res) => {
-  let settings = await Setting.findOne();
+  let settings = null;
+  if (req.query.companyId) {
+    settings = await Setting.findOne({ company: req.query.companyId });
+  } else if (req.query.tinNumber) {
+    settings = await Setting.findOne({ tinNumber: String(req.query.tinNumber).trim() });
+  }
+  if (!settings) {
+    const defaultCompanyId = await resolveTargetCompanyId(null);
+    if (defaultCompanyId) {
+      settings = await Setting.findOne({ company: defaultCompanyId });
+    }
+  }
+  if (!settings) {
+    settings = await Setting.findOne();
+  }
   if (!settings) {
     return res.json({
       companyName: 'Sharp Plus',
