@@ -100,6 +100,20 @@ const VOUCHER_LABELS = {
   sales_import: 'Sales Import',
 };
 
+const BINCARD_VOUCHER_NAMES = {
+  cash_grv: 'Cash Goods Receiving Voucher',
+  credit_grv: 'Credit Goods Receiving Voucher',
+  disposal: 'Goods Disposal',
+  neg_adjustment: 'Negative Stock Adjustment Voucher',
+  pos_adjustment: 'Positive Stock Adjustment Voucher',
+  psav: 'Positive Stock Adjustment Voucher',
+  nsav: 'Negative Stock Adjustment Voucher',
+  fresh_bazaar: 'Fresh Bazaar GRV',
+  sales_import: 'Sales Import',
+  cash_sale: 'Cash Sale',
+  credit_sale: 'Credit Sale',
+};
+
 const todayStr = () => getLocalDateString(new Date());
 
 const startOfMonthStr = () => getStartOfMonthString(new Date());
@@ -986,6 +1000,9 @@ export default function Reports({ defaultTab } = {}) {
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [copied, setCopied] = useState(false);
   const [binCardArticleId, setBinCardArticleId] = useState('');
+  const [expandedBinCardIds, setExpandedBinCardIds] = useState({});
+  const [binCardLedgers, setBinCardLedgers] = useState({});
+  const [binCardLoadingIds, setBinCardLoadingIds] = useState({});
 
   // Stock Balance view mode: 'detail' (detailed table) vs 'transactions' (time-sequence list) vs 'monthly_summary' (12-month evolution)
   const [balanceViewMode, setBalanceViewMode] = useState('detail');
@@ -1005,6 +1022,45 @@ export default function Reports({ defaultTab } = {}) {
   const [binCardSelected, setBinCardSelected] = useState(new Set());
   const [serialBinCardSelected, setSerialBinCardSelected] = useState(new Set());
 
+  const fetchBinCardLedger = useCallback(async (materialId) => {
+    if (!materialId) return;
+    setBinCardLoadingIds(prev => ({ ...prev, [materialId]: true }));
+    try {
+      const res = await api.get(`/reports/stock-balance/ledger/${materialId}`, {
+        params: {
+          from: dateCriteria === 'at_the_day_of' || dateCriteria === 'all' ? undefined : (from || undefined),
+          to: dateCriteria === 'all' ? undefined : (dateCriteria === 'at_the_day_of' ? enquiryDate : (to || undefined)),
+          fromTime: fromTime || undefined,
+          toTime: toTime || undefined,
+          dateCriteria,
+          enquiryDate,
+          store: storeFilter && storeFilter !== 'all' ? storeFilter : undefined,
+        },
+      });
+      setBinCardLedgers(prev => ({ ...prev, [materialId]: res.data }));
+    } catch (err) {
+      console.error('Failed to load BinCard item ledger', err);
+    } finally {
+      setBinCardLoadingIds(prev => ({ ...prev, [materialId]: false }));
+    }
+  }, [dateCriteria, enquiryDate, from, to, fromTime, toTime, storeFilter]);
+
+  const toggleBinCardRow = (item) => {
+    const id = item?._id;
+    if (!id) return;
+    const isExpanded = !!expandedBinCardIds[id];
+    if (isExpanded) {
+      setExpandedBinCardIds(prev => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    } else {
+      setExpandedBinCardIds(prev => ({ ...prev, [id]: true }));
+      fetchBinCardLedger(id);
+    }
+  };
+
   // Void single transaction from any report sub-menu
   const handleVoidTxn = async (txn) => {
     const vNo = txn.voucherNo || txn._id?.slice(-6) || 'voucher';
@@ -1018,6 +1074,9 @@ export default function Reports({ defaultTab } = {}) {
       if (selectedLedgerMaterial) {
         openItemLedger(selectedLedgerMaterial);
       }
+      Object.keys(expandedBinCardIds).forEach(id => {
+        if (expandedBinCardIds[id]) fetchBinCardLedger(id);
+      });
       if (stockSubTab === 'serial_bincard') {
         loadSerialBinCard();
       }
@@ -1040,6 +1099,9 @@ export default function Reports({ defaultTab } = {}) {
       if (selectedLedgerMaterial) {
         openItemLedger(selectedLedgerMaterial);
       }
+      Object.keys(expandedBinCardIds).forEach(id => {
+        if (expandedBinCardIds[id]) fetchBinCardLedger(id);
+      });
       if (stockSubTab === 'serial_bincard') {
         loadSerialBinCard();
       }
@@ -1658,23 +1720,23 @@ export default function Reports({ defaultTab } = {}) {
     return filteredStockItems.filter(item => Number(item.totalOutQty || 0) === 0);
   }, [filteredStockItems]);
 
-  // Auto-select first article for BinCard tab
+  // Refresh expanded BinCard detail ledgers when date or store filters change
   useEffect(() => {
+    setBinCardLedgers({});
     if (tab === 'stock_balance' && stockSubTab === 'bincard') {
-      if (!binCardArticleId && filteredStockItems.length > 0) {
-        setBinCardArticleId(filteredStockItems[0]._id);
-        openItemLedger(filteredStockItems[0]);
-      }
+      Object.keys(expandedBinCardIds).forEach(id => {
+        if (expandedBinCardIds[id]) fetchBinCardLedger(id);
+      });
     }
-  }, [tab, stockSubTab, binCardArticleId, filteredStockItems]);
+  }, [tab, stockSubTab, dateCriteria, enquiryDate, from, to, fromTime, toTime, storeFilter, fetchBinCardLedger]);
 
   const handleSelectBinCardItem = (itemOrId) => {
     const id = typeof itemOrId === 'string' ? itemOrId : itemOrId?._id;
+    if (!id) return;
     setBinCardArticleId(id);
-    const target = (data?.items || []).find(i => i._id === id);
-    if (target) {
-      openItemLedger(target);
-    }
+    setArticleFilter(id);
+    setExpandedBinCardIds({ [id]: true });
+    fetchBinCardLedger(id);
   };
 
   // Sub-tab export data builder
@@ -1762,6 +1824,39 @@ export default function Reports({ defaultTab } = {}) {
         });
       });
       rows = serialRows;
+    } else if (stockSubTab === 'bincard') {
+      title = 'BinCard_Report';
+      const detailRows = [];
+      filteredStockItems.forEach(item => {
+        if (expandedBinCardIds[item._id] && binCardLedgers[item._id]?.ledger?.length) {
+          binCardLedgers[item._id].ledger.forEach(r => {
+            detailRows.push({
+              'ARTICLE CODE': item.code || '—',
+              'ARTICLE NAME': item.name,
+              'OUM': item.unit || 'Pcs',
+              'END BALANCE': Number(item.closingStock || 0).toFixed(2),
+              'VOUCHER CODE': r.voucherNo || '—',
+              'CONSIGNEE': r.consignee || '',
+              'VOUCHER NAME': r.voucherName || BINCARD_VOUCHER_NAMES[r.voucherType] || VOUCHER_LABELS[r.voucherType] || r.voucherType,
+              'DATE': r.date ? new Date(r.date).toLocaleDateString('en-US') : '—',
+              'UNIT AMOUNT': Number(r.unitCost || 0).toFixed(2),
+              'DEBIT QUANTITY': r.inQty > 0 ? Number(r.inQty).toFixed(2) : '',
+              'CREDIT QUANTITY': r.outQty > 0 ? Number(r.outQty).toFixed(2) : '',
+              'BALANCE': Number(r.balanceAfter || 0).toFixed(2),
+            });
+          });
+        }
+      });
+      if (detailRows.length > 0) {
+        rows = detailRows;
+      } else {
+        rows = filteredStockItems.map(m => ({
+          'ARTICLE CODE': m.code || '—',
+          'ARTICLE NAME': m.name,
+          'OUM': m.unit || 'Pcs',
+          'END BALANCE': Number(m.closingStock || 0).toFixed(2),
+        }));
+      }
     } else if (stockSubTab === 'bincard_summary') {
       title = 'BinCard_Summary_Report';
       rows = filteredStockItems.map(m => ({
@@ -1798,7 +1893,7 @@ export default function Reports({ defaultTab } = {}) {
       }));
     }
     return { rows, title: `${title}_${enquiryDate || todayStr()}` };
-  }, [stockSubTab, filteredStockItems, minStockItems, abcItems, deadMovementItems, enquiryDate]);
+  }, [stockSubTab, filteredStockItems, minStockItems, abcItems, deadMovementItems, enquiryDate, expandedBinCardIds, binCardLedgers]);
 
   const handleExportExcel = () => {
     const { rows, title } = getSubTabExportRows();
@@ -3262,175 +3357,219 @@ export default function Reports({ defaultTab } = {}) {
           )}
 
           {/* ══════════════════════════════════════════════════════════════
-              SUB-TAB 3: BINCARD (ITEM LEDGER)
+              SUB-TAB 3: BINCARD (EXPANDABLE MASTER-DETAIL ITEM LEDGER)
           ══════════════════════════════════════════════════════════════ */}
           {stockSubTab === 'bincard' && (
-            <div className="space-y-3">
-              {/* Article Selector Row */}
-              <div className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-xs flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-extrabold text-slate-800">Select Article:</span>
-                  <SearchableSelect
-                    value={binCardArticleId}
-                    onChange={e => {
-                      const sel = filteredStockItems.find(i => String(i._id) === String(e.target.value));
-                      if (sel) handleSelectBinCardItem(sel);
-                    }}
-                    className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800 outline-none focus:border-blue-500 font-semibold"
-                  >
-                    <option value="">-- Choose an article to inspect ledger --</option>
-                    {filteredStockItems.map(i => (
-                      <option key={i._id} value={i._id}>
-                        {i.code ? `${i.code} - ` : ''}{i.name} ({i.unit})
-                      </option>
-                    ))}
-                  </SearchableSelect>
-                </div>
-
-                {selectedLedgerMaterial && (
-                  <div className="flex items-center gap-3 text-xs">
-                    <span className="text-slate-500 font-medium">Current Stock: <strong className="text-slate-900 font-bold">{selectedLedgerMaterial.currentStock} {selectedLedgerMaterial.unit}</strong></span>
-                    <span className="text-slate-500 font-medium">Unit Cost: <strong className="text-slate-900 font-bold">{(selectedLedgerMaterial.unitCost || 0).toFixed(2)} ETB</strong></span>
+            <div className="space-y-2">
+              {binCardSelected.size > 0 && (
+                <div className="flex items-center justify-between rounded-xl bg-rose-50 border border-rose-200 px-4 py-2 text-rose-800 text-xs font-semibold">
+                  <span>{binCardSelected.size} movement(s) selected</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setBinCardSelected(new Set())}
+                      className="px-2.5 py-1 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-rose-700 transition cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleBulkVoidTxns(Array.from(binCardSelected), () => {
+                        setBinCardSelected(new Set());
+                        Object.keys(expandedBinCardIds).forEach(id => {
+                          if (expandedBinCardIds[id]) fetchBinCardLedger(id);
+                        });
+                      })}
+                      className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer"
+                    >
+                      <Ban size={13} /> Void Selected ({binCardSelected.size})
+                    </button>
                   </div>
-                )}
-              </div>
-
-              {ledgerLoading && (
-                <div className="py-12 text-center text-xs text-slate-400">
-                  <RefreshCw className="animate-spin h-5 w-5 mx-auto mb-2 text-blue-600" />
-                  Loading Item Ledger…
                 </div>
               )}
 
-              {!ledgerLoading && !ledgerData && (
-                <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center text-xs text-slate-400">
-                  Select an article above or click "Ledger" on any item in the inventory tables to load its running ledger.
-                </div>
-              )}
+              <div className="overflow-x-auto border border-slate-300 bg-white shadow-2xs">
+                <table className="min-w-full text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-slate-200/80 text-slate-800 border-b border-slate-300">
+                      <th className="w-10 px-2 py-2 border-r border-slate-200/80 text-center"></th>
+                      <th className="px-3 py-2 border-r border-slate-200/80 text-left font-bold">Article Code</th>
+                      <th className="px-3 py-2 border-r border-slate-200/80 text-left font-bold">Article Name</th>
+                      <th className="px-3 py-2 border-r border-slate-200/80 text-left font-bold">OUM</th>
+                      <th className="px-3 py-2 text-right font-bold">End Balance</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredStockItems.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="px-4 py-10 text-center text-slate-400">
+                          No articles found matching the selected filters.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredStockItems.map((item, idx) => {
+                        const isExpanded = !!expandedBinCardIds[item._id];
+                        const isLoadingItem = !!binCardLoadingIds[item._id];
+                        const itemLedger = binCardLedgers[item._id]?.ledger || [];
+                        const unitSum = itemLedger.reduce((s, r) => s + Number(r.unitCost || 0), 0);
+                        const avgUnitAmount = itemLedger.length > 0 ? unitSum / itemLedger.length : 0;
+                        const debitSum = itemLedger.reduce((s, r) => s + Number(r.inQty || 0), 0);
+                        const creditSum = itemLedger.reduce((s, r) => s + Number(r.outQty || 0), 0);
 
-              {!ledgerLoading && ledgerData && (
-                <div className="space-y-2">
-                  {binCardSelected.size > 0 && (
-                    <div className="flex items-center justify-between rounded-xl bg-rose-50 border border-rose-200 px-4 py-2 text-rose-800 text-xs font-semibold animate-fadeIn">
-                      <span>{binCardSelected.size} movement(s) selected</span>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setBinCardSelected(new Set())}
-                          className="px-2.5 py-1 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-rose-700 transition cursor-pointer"
-                        >
-                          Clear
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleBulkVoidTxns(Array.from(binCardSelected), () => {
-                            setBinCardSelected(new Set());
-                            if (selectedLedgerMaterial) openItemLedger(selectedLedgerMaterial);
-                          })}
-                          className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer"
-                        >
-                          <Ban size={13} /> Void Selected ({binCardSelected.size})
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                  <div className="overflow-x-auto rounded-2xl border border-slate-200/90 bg-white shadow-xs">
-                    <table className="min-w-full text-xs divide-y divide-slate-200">
-                      <thead className="bg-slate-100/95 text-slate-800 font-extrabold uppercase tracking-wider text-[11px] border-b border-slate-200">
-                        <tr>
-                          <th className="px-3 py-3 text-center w-8">
-                            <input
-                              type="checkbox"
-                              aria-label="Select all movements"
-                              checked={ledgerData.ledger?.length > 0 && ledgerData.ledger.every(r => binCardSelected.has(r.txnId))}
-                              onChange={(e) => {
-                                const next = new Set(binCardSelected);
-                                if (e.target.checked) {
-                                  ledgerData.ledger?.forEach(r => { if (r.txnId) next.add(r.txnId); });
-                                } else {
-                                  ledgerData.ledger?.forEach(r => { if (r.txnId) next.delete(r.txnId); });
-                                }
-                                setBinCardSelected(next);
-                              }}
-                              className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-                            />
-                          </th>
-                          <th className="px-4 py-3 text-left font-extrabold text-slate-800">DATE & TIME</th>
-                          <th className="px-3.5 py-3 text-left font-extrabold text-slate-800">VOUCHER #</th>
-                          <th className="px-3.5 py-3 text-left font-extrabold text-slate-800">TYPE</th>
-                          <th className="px-4 py-3 text-left font-extrabold text-slate-800">PARTY / REASON</th>
-                          <th className="px-4 py-3 text-right font-extrabold text-emerald-800 bg-emerald-50/50">IN (+)</th>
-                          <th className="px-4 py-3 text-right font-extrabold text-rose-800 bg-rose-50/50">OUT (−)</th>
-                          <th className="px-4 py-3 text-right font-extrabold text-blue-900 bg-blue-50/50">BALANCE</th>
-                          <th className="px-3.5 py-3 text-center font-extrabold text-slate-800">STATUS</th>
-                          <th className="px-3.5 py-3 text-left font-extrabold text-slate-800">HANDLED BY</th>
-                          <th className="px-3 py-3 text-center font-extrabold text-slate-800">ACTIONS</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {ledgerData.ledger?.length === 0 ? (
-                          <tr>
-                            <td colSpan={11} className="px-4 py-8 text-center text-slate-400">
-                              No ledger movements recorded for this material in the selected period.
-                            </td>
-                          </tr>
-                        ) : (
-                          ledgerData.ledger?.map((row, idx) => (
-                            <tr key={row.txnId || idx} className="hover:bg-slate-50/80 transition">
-                              <td className="px-3 py-2.5 text-center" onClick={(e) => e.stopPropagation()}>
-                                <input
-                                  type="checkbox"
-                                  aria-label="Select movement"
-                                  checked={binCardSelected.has(row.txnId)}
-                                  onChange={(e) => {
-                                    const next = new Set(binCardSelected);
-                                    if (e.target.checked) {
-                                      if (row.txnId) next.add(row.txnId);
-                                    } else {
-                                      if (row.txnId) next.delete(row.txnId);
-                                    }
-                                    setBinCardSelected(next);
+                        return (
+                          <React.Fragment key={item._id || idx}>
+                            <tr
+                              className={`border-b border-slate-200 transition cursor-pointer ${
+                                isExpanded ? 'bg-slate-50/90' : 'bg-white hover:bg-slate-50/70'
+                              }`}
+                              onClick={() => toggleBinCardRow(item)}
+                            >
+                              <td className="px-2 py-1.5 border-r border-slate-200 text-center">
+                                <button
+                                  type="button"
+                                  aria-label={isExpanded ? 'Collapse Bin Card Detail' : 'Expand Bin Card Detail'}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleBinCardRow(item);
                                   }}
-                                  className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-                                />
+                                  className="inline-flex items-center justify-center w-4.5 h-4.5 rounded-[2px] border border-slate-400 bg-white hover:bg-slate-100 text-slate-700 cursor-pointer"
+                                  title={isExpanded ? 'Collapse detail transactions' : 'Expand detail transactions'}
+                                >
+                                  {isExpanded ? <Minus size={11} strokeWidth={2.5} /> : <Plus size={11} strokeWidth={2.5} />}
+                                </button>
                               </td>
-                              <td className="px-4 py-2.5 text-slate-700 font-medium whitespace-nowrap">{formatDateTime(row.date)}</td>
-                              <td className="px-3.5 py-2.5 font-mono font-bold text-slate-900">{row.voucherNo}</td>
-                              <td className="px-3.5 py-2.5 text-slate-700">{VOUCHER_LABELS[row.voucherType] || row.voucherType}</td>
-                              <td className="px-4 py-2.5 text-slate-600 truncate max-w-xs">{row.supplier !== '—' ? row.supplier : row.reason}</td>
-                              <td className="px-4 py-2.5 text-right font-mono font-bold text-emerald-700 bg-emerald-50/20 tabular-nums">
-                                {row.inQty > 0 ? `+${row.inQty}` : '—'}
+                              <td className="px-3 py-1.5 border-r border-slate-200 text-slate-700 whitespace-nowrap">
+                                {item.code || '—'}
                               </td>
-                              <td className="px-4 py-2.5 text-right font-mono font-bold text-rose-700 bg-rose-50/20 tabular-nums">
-                                {row.outQty > 0 ? `−${row.outQty}` : '—'}
+                              <td className="px-3 py-1.5 border-r border-slate-200 text-slate-800">
+                                {item.name}
                               </td>
-                              <td className="px-4 py-2.5 text-right font-mono font-black text-blue-900 bg-blue-50/20 tabular-nums">
-                                {row.balanceAfter}
+                              <td className="px-3 py-1.5 border-r border-slate-200 text-slate-700 whitespace-nowrap">
+                                {item.unit || 'Pcs'}
                               </td>
-                              <td className="px-3.5 py-2.5 text-center">
-                                <WorkflowBadge status={row.status} />
-                              </td>
-                              <td className="px-3.5 py-2.5 text-slate-600">{row.performedBy}</td>
-                              <td className="px-3 py-2.5 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                                {row.txnId && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleVoidTxn({ _id: row.txnId, voucherNo: row.voucherNo })}
-                                    className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
-                                    title="Void unwanted movement & reverse stock"
-                                  >
-                                    <Ban size={14} />
-                                  </button>
-                                )}
+                              <td className="px-3 py-1.5 text-right text-slate-800 tabular-nums font-medium">
+                                {Number(item.closingStock || 0).toLocaleString(undefined, {
+                                  minimumFractionDigits: 2,
+                                  maximumFractionDigits: 2,
+                                })}
                               </td>
                             </tr>
-                          ))
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
+
+                            {isExpanded && (
+                              <tr className="bg-white border-b border-slate-300">
+                                <td colSpan={5} className="pl-7 pr-3 py-2 bg-slate-50/50">
+                                  {/* Detail Tab Strip */}
+                                  <div className="flex items-end">
+                                    <span className="inline-block bg-white border border-b-0 border-slate-300 px-3 py-1 text-xs font-semibold text-slate-800">
+                                      Bin Card Detail
+                                    </span>
+                                  </div>
+
+                                  <div className="border border-slate-300 bg-white overflow-x-auto">
+                                    {isLoadingItem ? (
+                                      <div className="py-6 text-center text-xs text-slate-400">
+                                        <RefreshCw className="animate-spin h-4 w-4 inline-block mr-1.5 text-blue-600" />
+                                        Loading Bin Card Detail…
+                                      </div>
+                                    ) : (
+                                      <table className="min-w-full text-xs border-collapse">
+                                        <thead>
+                                          <tr className="bg-slate-200/80 text-slate-800 border-b border-slate-300">
+                                            <th className="px-2.5 py-1.5 border-r border-slate-300/70 text-left font-semibold">Voucher Code</th>
+                                            <th className="px-2.5 py-1.5 border-r border-slate-300/70 text-left font-semibold">Consignee</th>
+                                            <th className="px-2.5 py-1.5 border-r border-slate-300/70 text-left font-semibold">Voucher Name</th>
+                                            <th className="px-2.5 py-1.5 border-r border-slate-300/70 text-left font-semibold">Date</th>
+                                            <th className="px-2.5 py-1.5 border-r border-slate-300/70 text-right font-semibold">Unit Amount</th>
+                                            <th className="px-2.5 py-1.5 border-r border-slate-300/70 text-right font-semibold">Debit Quantity</th>
+                                            <th className="px-2.5 py-1.5 border-r border-slate-300/70 text-right font-semibold">Credit Quantity</th>
+                                            <th className="px-2.5 py-1.5 text-right font-semibold">Balance</th>
+                                          </tr>
+                                        </thead>
+                                        <tbody>
+                                          {itemLedger.length === 0 ? (
+                                            <tr>
+                                              <td colSpan={8} className="px-4 py-6 text-center text-slate-400">
+                                                No transactions recorded for this item in the selected period.
+                                              </td>
+                                            </tr>
+                                          ) : (
+                                            itemLedger.map((row, rIdx) => (
+                                              <tr key={row.txnId || rIdx} className="border-b border-slate-200/80 hover:bg-blue-50/40 transition">
+                                                <td className="px-2.5 py-1 border-r border-slate-200/70 text-slate-800 whitespace-nowrap">
+                                                  {row.voucherNo || '—'}
+                                                </td>
+                                                <td className="px-2.5 py-1 border-r border-slate-200/70 text-slate-700 whitespace-nowrap">
+                                                  {row.consignee || ''}
+                                                </td>
+                                                <td className="px-2.5 py-1 border-r border-slate-200/70 text-slate-800 whitespace-nowrap">
+                                                  {row.voucherName || BINCARD_VOUCHER_NAMES[row.voucherType] || VOUCHER_LABELS[row.voucherType] || row.voucherType}
+                                                </td>
+                                                <td
+                                                  className="px-2.5 py-1 border-r border-slate-200/70 text-slate-700 whitespace-nowrap tabular-nums"
+                                                  title={formatDateTime(row.date)}
+                                                >
+                                                  {row.date ? new Date(row.date).toLocaleDateString('en-US') : '—'}
+                                                </td>
+                                                <td className="px-2.5 py-1 border-r border-slate-200/70 text-right text-slate-800 tabular-nums">
+                                                  {Number(row.unitCost || 0).toFixed(2)}
+                                                </td>
+                                                <td className="px-2.5 py-1 border-r border-slate-200/70 text-right text-slate-800 tabular-nums">
+                                                  {row.inQty > 0
+                                                    ? (Number.isInteger(Number(row.inQty)) ? Number(row.inQty) : Number(row.inQty).toFixed(2))
+                                                    : ''}
+                                                </td>
+                                                <td className="px-2.5 py-1 border-r border-slate-200/70 text-right text-slate-800 tabular-nums">
+                                                  {row.outQty > 0
+                                                    ? (Number.isInteger(Number(row.outQty)) ? Number(row.outQty) : Number(row.outQty).toFixed(2))
+                                                    : ''}
+                                                </td>
+                                                <td className="px-2.5 py-1 text-right text-slate-900 tabular-nums">
+                                                  {Number(row.balanceAfter || 0).toFixed(2)}
+                                                </td>
+                                              </tr>
+                                            ))
+                                          )}
+                                        </tbody>
+                                        {itemLedger.length > 0 && (
+                                          <tfoot>
+                                            <tr className="bg-slate-200/70 border-t border-slate-300 font-semibold text-slate-800">
+                                              <td colSpan={4} className="px-2.5 py-1.5 border-r border-slate-200/70"></td>
+                                              <td className="px-2.5 py-1.5 border-r border-slate-200/70 text-right tabular-nums whitespace-nowrap">
+                                                Avg: {avgUnitAmount.toFixed(2)}
+                                              </td>
+                                              <td className="px-2.5 py-1.5 border-r border-slate-200/70 text-right tabular-nums whitespace-nowrap">
+                                                Sum: {debitSum.toFixed(2)}
+                                              </td>
+                                              <td className="px-2.5 py-1.5 border-r border-slate-200/70 text-right tabular-nums whitespace-nowrap">
+                                                Sum: {creditSum.toFixed(2)}
+                                              </td>
+                                              <td className="px-2.5 py-1.5"></td>
+                                            </tr>
+                                          </tfoot>
+                                        )}
+                                      </table>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
+                        );
+                      })
+                    )}
+                  </tbody>
+                  <tfoot>
+                    <tr className="bg-slate-200/80 border-t border-slate-300">
+                      <td className="px-2 py-1.5 border-r border-slate-200/70"></td>
+                      <td colSpan={4} className="px-2 py-1.5">
+                        <span className="inline-block bg-white border border-slate-300 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+                          {filteredStockItems.length} Article(s).
+                        </span>
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
             </div>
           )}
 

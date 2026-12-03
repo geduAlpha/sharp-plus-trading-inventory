@@ -560,6 +560,20 @@ const getStockBalanceReport = asyncHandler(async (req, res) => {
   });
 });
 
+const VOUCHER_NAME_MAP = {
+  cash_grv: 'Cash Goods Receiving Voucher',
+  credit_grv: 'Credit Goods Receiving Voucher',
+  disposal: 'Goods Disposal',
+  neg_adjustment: 'Negative Stock Adjustment Voucher',
+  pos_adjustment: 'Positive Stock Adjustment Voucher',
+  psav: 'Positive Stock Adjustment Voucher',
+  nsav: 'Negative Stock Adjustment Voucher',
+  fresh_bazaar: 'Fresh Bazaar GRV',
+  sales_import: 'Sales Import',
+  cash_sale: 'Cash Sale',
+  credit_sale: 'Credit Sale',
+};
+
 // ── GET /api/reports/stock-balance/ledger/:materialId ─────────────────
 const getItemStockLedger = asyncHandler(async (req, res) => {
   const { materialId } = req.params;
@@ -570,9 +584,12 @@ const getItemStockLedger = asyncHandler(async (req, res) => {
   const effectiveFromTime = fromTime || req.query.startTime || null;
   const effectiveToTime = toTime || enquiryTime || asOfTime || time || null;
 
-  if (dateCriteria === 'at_the_day_of' || (enquiryDate && !from && !to)) {
+  if (dateCriteria === 'all') {
+    from = null;
+    to = null;
+  } else if (dateCriteria === 'at_the_day_of' || dateCriteria === 'as_of_date' || (enquiryDate && !from && !to)) {
     const target = enquiryDate || to || from || formatLocalDate(now, tzOffset);
-    from = target;
+    from = null;
     to = target;
   }
 
@@ -591,8 +608,11 @@ const getItemStockLedger = asyncHandler(async (req, res) => {
       { 'items.material': materialId },
     ],
   };
-  const df = rangeFilter(from, to, req, effectiveFromTime, effectiveToTime);
+  // Query cumulative history up to `to` so running balance accounts for prior movements
+  const df = buildRangeFilter(null, to, req, null, effectiveToTime);
   if (df) filter.date = df;
+
+  const startBoundary = from ? parseDateBoundary(from, 'start', tzOffset, effectiveFromTime) : null;
 
   const transactions = await StockTransaction.find(filter)
     .populate('supplier', 'name')
@@ -604,11 +624,13 @@ const getItemStockLedger = asyncHandler(async (req, res) => {
     .lean();
 
   let runningStock = 0;
+  let openingStock = 0;
   const ledgerEntries = [];
 
   for (const txn of transactions) {
     const vt = canonicalVt(txn);
-    const isOut = ['disposal', 'neg_adjustment', 'sales_import'].includes(vt) || txn.type === 'out';
+    const isOut = ['disposal', 'neg_adjustment', 'sales_import', 'cash_sale', 'credit_sale'].includes(vt) || txn.type === 'out';
+    const txnDateObj = new Date(txn.date || txn.createdAt);
 
     const items = txn.items?.length
       ? txn.items.filter(i => i.material?.toString() === materialId.toString())
@@ -616,19 +638,33 @@ const getItemStockLedger = asyncHandler(async (req, res) => {
 
     for (const item of items) {
       const qty = Number(item.quantity || 0);
-      const unitCost = Number(item.unitCost || material.unitCost || 0);
-      const totalCost = Number(item.totalCost || (unitCost * qty) || 0);
+      const unitCost = Number(item.unitCost ?? material.unitCost ?? 0);
+      const totalCost = Number(item.totalCost ?? (unitCost * qty) ?? 0);
 
       const inQty = isOut ? 0 : qty;
       const outQty = isOut ? qty : 0;
       runningStock += (inQty - outQty);
+
+      if (startBoundary && txnDateObj < startBoundary) {
+        openingStock = runningStock;
+        continue;
+      }
+
+      const consignee =
+        txn.supplier?.name ||
+        txn.customerName ||
+        txn.employeeName ||
+        (txn.consigneeUnit && txn.consigneeUnit.toLowerCase() !== 'main store' ? txn.consigneeUnit : '') ||
+        '';
 
       ledgerEntries.push({
         txnId: txn._id,
         date: txn.date || txn.createdAt,
         createdAt: txn.createdAt,
         voucherType: vt,
+        voucherName: VOUCHER_NAME_MAP[vt] || vt,
         voucherNo: txn.voucherNo || '—',
+        consignee,
         supplier: txn.supplier?.name || '—',
         reason: txn.reason || txn.reference || txn.notes || '—',
         inQty,
@@ -647,6 +683,8 @@ const getItemStockLedger = asyncHandler(async (req, res) => {
 
   res.json({
     material,
+    openingStock: Number(openingStock.toFixed(4)),
+    closingStock: Number(runningStock.toFixed(4)),
     count: ledgerEntries.length,
     ledger: ledgerEntries,
   });
