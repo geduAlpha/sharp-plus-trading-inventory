@@ -241,7 +241,7 @@ const getStockBalanceReport = asyncHandler(async (req, res) => {
     selectedMonthLabel = firstDay.toLocaleString('en-US', { month: 'long', year: 'numeric' });
   } else if (dateCriteria === 'at_the_day_of') {
     const targetDate = enquiryDate || to || from || formatLocalDate(now, tzOffset);
-    from = targetDate;
+    from = null;
     to = targetDate;
   } else if (dateCriteria === 'as_of_date') {
     if (enquiryDate) {

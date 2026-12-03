@@ -987,7 +987,7 @@ export default function Reports({ defaultTab } = {}) {
   const [gslFilter, setGslFilter] = useState('Item');
   const [storeFilter, setStoreFilter] = useState('Main store');
   const [articleFilter, setArticleFilter] = useState('all');
-  const [removeZeroBalance, setRemoveZeroBalance] = useState(true);
+  const [removeZeroBalance, setRemoveZeroBalance] = useState(false);
   const [transactedArticles, setTransactedArticles] = useState(false);
   const [activeArticles, setActiveArticles] = useState('A'); // 'A' | 'All' | 'I'
   const [serialBinCardData, setSerialBinCardData] = useState(null);
@@ -995,6 +995,8 @@ export default function Reports({ defaultTab } = {}) {
   const [expandedArticles, setExpandedArticles] = useState({});
   const [expandedBatches, setExpandedBatches] = useState({});
   const [expandedCategories, setExpandedCategories] = useState({});
+  const [expandedSummaryCategories, setExpandedSummaryCategories] = useState({});
+  const [expandedSummaryArticles, setExpandedSummaryArticles] = useState({});
   const [dateCriteria, setDateCriteria] = useState('at_the_day_of'); // 'at_the_day_of' | 'range' | 'month' | 'all'
   const [enquiryDate, setEnquiryDate] = useState(todayStr());
   const [showExportMenu, setShowExportMenu] = useState(false);
@@ -1196,7 +1198,6 @@ export default function Reports({ defaultTab } = {}) {
         params.transactedArticles = transactedArticles;
         if (gslFilter && gslFilter !== 'all') params.gsl = gslFilter;
         if (storeFilter && storeFilter !== 'all') params.store = storeFilter;
-        if (articleFilter && articleFilter !== 'all') params.article = articleFilter;
         if (selectedCategory && selectedCategory !== 'all') params.category = selectedCategory;
         if (selectedStatus && selectedStatus !== 'all') params.status = selectedStatus;
         if (stockSearch.trim()) params.search = stockSearch.trim();
@@ -1563,7 +1564,8 @@ export default function Reports({ defaultTab } = {}) {
   }, [rawArticlesList]);
 
   // ── Client-side filtered items for Stock Balance tabs ─────────────────
-  const filteredStockItems = useMemo(() => {
+  // Category-level filtered list (ignores single Article selector so BinCard Summary always shows selected category totals & items)
+  const filteredCategoryStockItems = useMemo(() => {
     if (!data?.items) return [];
     let list = [...data.items];
 
@@ -1580,11 +1582,6 @@ export default function Reports({ defaultTab } = {}) {
     // Category filter
     if (selectedCategory && selectedCategory !== 'all') {
       list = list.filter(item => (item.category || 'General').toLowerCase() === selectedCategory.toLowerCase());
-    }
-
-    // Specific Article filter
-    if (articleFilter && articleFilter !== 'all') {
-      list = list.filter(item => item._id === articleFilter || item.code === articleFilter);
     }
 
     // Transacted articles filter
@@ -1622,12 +1619,17 @@ export default function Reports({ defaultTab } = {}) {
     gslFilter,
     storeFilter,
     selectedCategory,
-    articleFilter,
     transactedArticles,
     stockSearch,
     removeZeroBalance,
     activeArticles,
   ]);
+
+  // Article-scoped list for single-item / Stock Only / BinCard tabs
+  const filteredStockItems = useMemo(() => {
+    if (!articleFilter || articleFilter === 'all') return filteredCategoryStockItems;
+    return filteredCategoryStockItems.filter(item => item._id === articleFilter || item.code === articleFilter);
+  }, [filteredCategoryStockItems, articleFilter]);
 
   // ── Executive Stock Valuation Summary KPI Calculation ────────────────
   const stockEvaluationSummary = useMemo(() => {
@@ -1650,10 +1652,10 @@ export default function Reports({ defaultTab } = {}) {
     };
   }, [filteredStockItems]);
 
-  // ── Category Grouped Items for BinCard Summary (matching reference image) ──
-  const categoryGroupedStock = useMemo(() => {
+  // ── Category Grouped Items Helper ──────────────────────────────────────
+  const buildCategoryGroups = (itemsList) => {
     const groups = {};
-    filteredStockItems.forEach(item => {
+    itemsList.forEach(item => {
       const cat = (item.category && item.category.trim()) ? item.category.trim() : 'General';
       if (!groups[cat]) groups[cat] = [];
       groups[cat].push(item);
@@ -1681,7 +1683,125 @@ export default function Reports({ defaultTab } = {}) {
         totalOutwardVal,
       };
     });
-  }, [filteredStockItems]);
+  };
+
+  // Category groups for Stock Only (respects article filter if chosen)
+  const categoryGroupedStock = useMemo(() => buildCategoryGroups(filteredStockItems), [filteredStockItems]);
+
+  // Category groups for BinCard Summary (always shows full selected category balances, not limited to a single selected article)
+  const binCardSummaryGroups = useMemo(() => buildCategoryGroups(filteredCategoryStockItems), [filteredCategoryStockItems]);
+
+  const binCardSummaryTotals = useMemo(() => ({
+    beginning: filteredCategoryStockItems.reduce((s, i) => s + (Number(i.openingStock) || 0), 0),
+    totalIn: filteredCategoryStockItems.reduce((s, i) => s + (Number(i.totalInQty) || 0), 0),
+    totalOut: filteredCategoryStockItems.reduce((s, i) => s + (Number(i.totalOutQty) || 0), 0),
+    balance: filteredCategoryStockItems.reduce((s, i) => s + (Number(i.closingStock) || 0), 0),
+  }), [filteredCategoryStockItems]);
+
+  const renderBinCardDetailPanel = (item) => {
+    const isLoadingItem = !!binCardLoadingIds[item._id];
+    const itemLedger = binCardLedgers[item._id]?.ledger || [];
+    const unitSum = itemLedger.reduce((s, r) => s + Number(r.unitCost || 0), 0);
+    const avgUnitAmount = itemLedger.length > 0 ? unitSum / itemLedger.length : 0;
+    const debitSum = itemLedger.reduce((s, r) => s + Number(r.inQty || 0), 0);
+    const creditSum = itemLedger.reduce((s, r) => s + Number(r.outQty || 0), 0);
+
+    return (
+      <>
+        <div className="flex items-end">
+          <span className="inline-block bg-white border border-b-0 border-slate-300 px-3 py-1 text-xs font-semibold text-slate-800">
+            Bin Card Detail
+          </span>
+        </div>
+
+        <div className="border border-slate-300 bg-white overflow-x-auto">
+          {isLoadingItem ? (
+            <div className="py-6 text-center text-xs text-slate-400">
+              <RefreshCw className="animate-spin h-4 w-4 inline-block mr-1.5 text-blue-600" />
+              Loading Bin Card Detail…
+            </div>
+          ) : (
+            <table className="min-w-full text-xs border-collapse">
+              <thead>
+                <tr className="bg-slate-200/80 text-slate-800 border-b border-slate-300">
+                  <th className="px-2.5 py-1.5 border-r border-slate-300/70 text-left font-semibold">Voucher Code</th>
+                  <th className="px-2.5 py-1.5 border-r border-slate-300/70 text-left font-semibold">Consignee</th>
+                  <th className="px-2.5 py-1.5 border-r border-slate-300/70 text-left font-semibold">Voucher Name</th>
+                  <th className="px-2.5 py-1.5 border-r border-slate-300/70 text-left font-semibold">Date</th>
+                  <th className="px-2.5 py-1.5 border-r border-slate-300/70 text-right font-semibold">Unit Amount</th>
+                  <th className="px-2.5 py-1.5 border-r border-slate-300/70 text-right font-semibold">Debit Quantity</th>
+                  <th className="px-2.5 py-1.5 border-r border-slate-300/70 text-right font-semibold">Credit Quantity</th>
+                  <th className="px-2.5 py-1.5 text-right font-semibold">Balance</th>
+                </tr>
+              </thead>
+              <tbody>
+                {itemLedger.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="px-4 py-6 text-center text-slate-400">
+                      No transactions recorded for this item in the selected period.
+                    </td>
+                  </tr>
+                ) : (
+                  itemLedger.map((row, rIdx) => (
+                    <tr key={row.txnId || `${rIdx}-${row.voucherNo}`} className="border-b border-slate-200/80 hover:bg-blue-50/40 transition">
+                      <td className="px-2.5 py-1 border-r border-slate-200/70 text-slate-800 whitespace-nowrap">
+                        {row.voucherNo || '—'}
+                      </td>
+                      <td className="px-2.5 py-1 border-r border-slate-200/70 text-slate-700 whitespace-nowrap">
+                        {row.consignee || ''}
+                      </td>
+                      <td className="px-2.5 py-1 border-r border-slate-200/70 text-slate-800 whitespace-nowrap">
+                        {row.voucherName || BINCARD_VOUCHER_NAMES[row.voucherType] || VOUCHER_LABELS[row.voucherType] || row.voucherType}
+                      </td>
+                      <td
+                        className="px-2.5 py-1 border-r border-slate-200/70 text-slate-700 whitespace-nowrap tabular-nums"
+                        title={formatDateTime(row.date)}
+                      >
+                        {row.date ? new Date(row.date).toLocaleDateString('en-US') : '—'}
+                      </td>
+                      <td className="px-2.5 py-1 border-r border-slate-200/70 text-right text-slate-800 tabular-nums">
+                        {Number(row.unitCost || 0).toFixed(2)}
+                      </td>
+                      <td className="px-2.5 py-1 border-r border-slate-200/70 text-right text-slate-800 tabular-nums">
+                        {row.inQty > 0
+                          ? (Number.isInteger(Number(row.inQty)) ? Number(row.inQty) : Number(row.inQty).toFixed(2))
+                          : ''}
+                      </td>
+                      <td className="px-2.5 py-1 border-r border-slate-200/70 text-right text-slate-800 tabular-nums">
+                        {row.outQty > 0
+                          ? (Number.isInteger(Number(row.outQty)) ? Number(row.outQty) : Number(row.outQty).toFixed(2))
+                          : ''}
+                      </td>
+                      <td className="px-2.5 py-1 text-right text-slate-900 tabular-nums">
+                        {Number(row.balanceAfter || 0).toFixed(2)}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+              {itemLedger.length > 0 && (
+                <tfoot>
+                  <tr className="bg-slate-200/70 border-t border-slate-300 font-semibold text-slate-800">
+                    <td colSpan={4} className="px-2.5 py-1.5 border-r border-slate-200/70"></td>
+                    <td className="px-2.5 py-1.5 border-r border-slate-200/70 text-right tabular-nums whitespace-nowrap">
+                      Avg: {avgUnitAmount.toFixed(2)}
+                    </td>
+                    <td className="px-2.5 py-1.5 border-r border-slate-200/70 text-right tabular-nums whitespace-nowrap">
+                      Sum: {debitSum.toFixed(2)}
+                    </td>
+                    <td className="px-2.5 py-1.5 border-r border-slate-200/70 text-right tabular-nums whitespace-nowrap">
+                      Sum: {creditSum.toFixed(2)}
+                    </td>
+                    <td className="px-2.5 py-1.5"></td>
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          )}
+        </div>
+      </>
+    );
+  };
 
   // ── Filtered Serial BinCard articles with batch search ────────────────
   const filteredSerialArticles = useMemo(() => {
@@ -1882,14 +2002,14 @@ export default function Reports({ defaultTab } = {}) {
       }
     } else if (stockSubTab === 'bincard_summary') {
       title = 'BinCard_Summary_Report';
-      rows = filteredStockItems.map(m => ({
+      rows = filteredCategoryStockItems.map(m => ({
         'ARTICLE CODE': m.code || '—',
         'ARTICLE NAME': m.name,
         'UOM': m.unit,
         'CATEGORY': m.category,
-        'OPENING': Number(m.openingStock || 0).toFixed(2),
-        'INWARD': Number(m.totalInQty || 0).toFixed(2),
-        'OUTWARD': Number(m.totalOutQty || 0).toFixed(2),
+        'BEGINNING': Number(m.openingStock || 0).toFixed(2),
+        'TOTAL IN': Number(m.totalInQty || 0).toFixed(2),
+        'TOTAL OUT': Number(m.totalOutQty || 0).toFixed(2),
         'BALANCE': Number(m.closingStock || 0).toFixed(2),
       }));
     } else if (stockSubTab === 'dead_movement') {
@@ -1916,7 +2036,7 @@ export default function Reports({ defaultTab } = {}) {
       }));
     }
     return { rows, title: `${title}_${enquiryDate || todayStr()}` };
-  }, [stockSubTab, filteredStockItems, minStockItems, abcItems, deadMovementItems, enquiryDate, expandedBinCardIds, binCardLedgers]);
+  }, [stockSubTab, filteredCategoryStockItems, filteredStockItems, minStockItems, abcItems, deadMovementItems, enquiryDate, expandedBinCardIds, binCardLedgers]);
 
   const handleExportExcel = () => {
     const { rows, title } = getSubTabExportRows();
@@ -3198,183 +3318,162 @@ export default function Reports({ defaultTab } = {}) {
           )}
 
           {/* ══════════════════════════════════════════════════════════════
-              SUB-TAB 2: BINCARD SUMMARY (CATEGORY GROUPED MATCHING SCREENSHOT)
+              SUB-TAB 2: BINCARD SUMMARY (CATEGORY GROUPED SUMMARY & DETAIL)
           ══════════════════════════════════════════════════════════════ */}
           {stockSubTab === 'bincard_summary' && (
-            <div className="space-y-3">
-              {/* Category Expand/Collapse All Toolbar */}
+            <div className="space-y-2">
+              {/* Compact Category Expand/Collapse Toolbar */}
               <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => {
                       const allOpen = {};
-                      categoryGroupedStock.forEach(g => { allOpen[g.category] = true; });
-                      setExpandedCategories(allOpen);
+                      binCardSummaryGroups.forEach(g => { allOpen[g.category] = true; });
+                      setExpandedSummaryCategories(allOpen);
                     }}
-                    className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
+                    className="px-2.5 py-1 text-xs font-semibold rounded border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition cursor-pointer"
                   >
-                    + Expand All Categories
+                    + Expand All
                   </button>
                   <button
                     type="button"
                     onClick={() => {
-                      const allClosed = {};
-                      categoryGroupedStock.forEach(g => { allClosed[g.category] = false; });
-                      setExpandedCategories(allClosed);
+                      setExpandedSummaryCategories({});
+                      setExpandedSummaryArticles({});
                     }}
-                    className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
+                    className="px-2.5 py-1 text-xs font-semibold rounded border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition cursor-pointer"
                   >
                     − Collapse All
                   </button>
                 </div>
-                <div className="text-xs text-slate-500 font-medium flex items-center gap-2">
-                  <span>{categoryGroupedStock.length} Categories · {filteredStockItems.length} Articles</span>
-                  <span className="text-blue-700 font-bold font-mono">
-                    Total Valuation: ETB {stockEvaluationSummary.totalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
+                <div className="text-xs text-slate-500 font-medium">
+                  {binCardSummaryGroups.length} Categor{binCardSummaryGroups.length === 1 ? 'y' : 'ies'} · {filteredCategoryStockItems.length} Article(s)
                 </div>
               </div>
 
-              {/* Category Grouped Sections Matching Screenshot */}
-              <div className="space-y-2">
-                {categoryGroupedStock.length === 0 ? (
-                  <div className="rounded-xl border border-slate-200 bg-white p-12 text-center text-slate-400 text-xs">
-                    No articles found matching the current criteria.
-                  </div>
-                ) : (
-                  categoryGroupedStock.map((grp) => {
-                    const isExpanded = expandedCategories[grp.category] !== false;
-                    return (
-                      <div key={grp.category} className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-xs">
-                        {/* Category Header Bar (Solid Blue banner matching screenshot) */}
-                        <div
-                          onClick={() => setExpandedCategories(prev => ({ ...prev, [grp.category]: !isExpanded }))}
-                          className="w-full bg-[#245a95] hover:bg-[#1d4b7d] text-white px-4 py-2.5 flex items-center justify-between cursor-pointer transition select-none"
-                        >
-                          <div className="flex items-center gap-2.5">
-                            <span className="flex h-5 w-5 items-center justify-center rounded bg-white/20 text-white text-xs font-bold">
-                              {isExpanded ? '▼' : '▶'}
-                            </span>
-                            <span className="text-xs font-extrabold tracking-wide text-amber-200 uppercase">Category: {grp.category}</span>
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/15 text-white border border-white/20">
-                              {grp.items.length} item{grp.items.length !== 1 ? 's' : ''}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-4 text-xs font-semibold opacity-95 font-mono">
-                            <span className="text-slate-200">Balance: <strong className="text-white font-bold">{grp.totalBalance.toFixed(2)}</strong></span>
-                            <span className="text-amber-200 font-bold">Valuation: ETB {grp.totalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                          </div>
-                        </div>
+              <div className="overflow-x-auto border border-slate-300 bg-white shadow-2xs">
+                <table className="min-w-full text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-slate-200/80 text-slate-800 border-b border-slate-300">
+                      <th className="px-3 py-2 border-r border-slate-300/70 text-left font-bold">Article Code</th>
+                      <th className="px-3 py-2 border-r border-slate-300/70 text-left font-bold">Article Name</th>
+                      <th className="px-3 py-2 border-r border-slate-300/70 text-left font-bold">UOM</th>
+                      <th className="px-3 py-2 border-r border-slate-300/70 text-left font-bold">Category</th>
+                      <th className="px-3 py-2 border-r border-slate-300/70 text-right font-bold">Beginning</th>
+                      <th className="px-3 py-2 border-r border-slate-300/70 text-right font-bold">Total In</th>
+                      <th className="px-3 py-2 border-r border-slate-300/70 text-right font-bold">Total Out</th>
+                      <th className="px-3 py-2 text-right font-bold">Balance</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {binCardSummaryGroups.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} className="px-4 py-10 text-center text-slate-400">
+                          No articles found matching the selected category criteria.
+                        </td>
+                      </tr>
+                    ) : (
+                      binCardSummaryGroups.map((grp) => {
+                        const isExpanded = !!expandedSummaryCategories[grp.category];
+                        return (
+                          <React.Fragment key={grp.category}>
+                            {/* Solid Blue Category Group Banner Row */}
+                            <tr
+                              onClick={() => setExpandedSummaryCategories(prev => ({ ...prev, [grp.category]: !isExpanded }))}
+                              className="bg-[#3d76ad] hover:bg-[#34689a] text-white cursor-pointer select-none border-b border-slate-300 transition"
+                            >
+                              <td colSpan={8} className="px-2.5 py-1.5 font-semibold">
+                                <span className="inline-flex items-center gap-2">
+                                  <span className="text-[10px] leading-none opacity-90">{isExpanded ? '▼' : '▶'}</span>
+                                  <span>Category: {grp.category}</span>
+                                </span>
+                              </td>
+                            </tr>
 
-                        {/* Items Table Under Category (Visible When Expanded) */}
-                        {isExpanded && (
-                          <div className="overflow-x-auto">
-                            <table className="min-w-full text-xs divide-y divide-slate-200">
-                              <thead className="bg-slate-100/95 text-slate-800 font-extrabold uppercase tracking-wider text-[11px] border-b border-slate-200">
-                                <tr>
-                                  <th className="px-4 py-2.5 text-left font-extrabold text-slate-800">ARTICLE CODE</th>
-                                  <th className="px-4 py-2.5 text-left font-extrabold text-slate-800">ARTICLE NAME</th>
-                                  <th className="px-3 py-2.5 text-left font-extrabold text-slate-800">UOM</th>
-                                  <th className="px-3 py-2.5 text-left font-extrabold text-slate-800">CATEGORY</th>
-                                  <th className="px-3.5 py-2.5 text-right font-extrabold text-slate-800">OPENING</th>
-                                  <th className="px-3.5 py-2.5 text-right font-extrabold text-emerald-800 bg-emerald-50/50">INWARD</th>
-                                  <th className="px-3.5 py-2.5 text-right font-extrabold text-rose-800 bg-rose-50/50">OUTWARD</th>
-                                  <th className="px-3.5 py-2.5 text-right font-extrabold text-slate-900 bg-blue-50/50">BALANCE</th>
-                                  <th className="px-3.5 py-2.5 text-right font-extrabold text-slate-800">UNIT COST (ETB)</th>
-                                  <th className="px-3.5 py-2.5 text-right font-extrabold text-blue-900 bg-blue-50/50">STOCK VALUE (ETB)</th>
-                                  <th className="px-3.5 py-2.5 text-center font-extrabold text-slate-800">EVALUATE</th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-slate-100">
-                                {grp.items.map((item, idx) => {
-                                  const cStock = Number(item.closingStock || 0);
-                                  const uCost = Number(item.unitCost || 0);
-                                  const cVal = Number(item.closingValue || (cStock * uCost));
-                                  return (
-                                    <tr key={item._id || idx} className="hover:bg-blue-50/20 transition-colors">
-                                      <td className="px-4 py-2 font-mono text-xs font-semibold text-slate-700">
-                                        {item.code || (item._id ? 'ART-' + item._id.slice(-5).toUpperCase() : '—')}
-                                      </td>
-                                      <td className="px-4 py-2 font-extrabold text-slate-900 uppercase">
-                                        {item.name}
-                                      </td>
-                                      <td className="px-3 py-2 text-slate-600">
-                                        {item.unit || 'Pcs'}
-                                      </td>
-                                      <td className="px-3 py-2 text-slate-600">
-                                        {item.category || grp.category}
-                                      </td>
-                                      <td className="px-3.5 py-2 text-right font-mono text-slate-700 tabular-nums">
-                                        {Number(item.openingStock || 0).toFixed(2)}
-                                      </td>
-                                      <td className="px-3.5 py-2 text-right font-mono font-bold text-emerald-700 bg-emerald-50/20 tabular-nums">
-                                        {Number(item.totalInQty || 0).toFixed(2)}
-                                      </td>
-                                      <td className="px-3.5 py-2 text-right font-mono font-bold text-rose-700 bg-rose-50/20 tabular-nums">
-                                        {Number(item.totalOutQty || 0).toFixed(2)}
-                                      </td>
-                                      <td className="px-3.5 py-2 text-right font-mono font-black text-slate-900 bg-blue-50/20 tabular-nums">
-                                        {cStock.toFixed(2)}
-                                      </td>
-                                      <td className="px-3.5 py-2 text-right font-mono text-slate-700 tabular-nums">
-                                        {uCost.toFixed(2)}
-                                      </td>
-                                      <td className="px-3.5 py-2 text-right font-mono font-black text-blue-700 bg-blue-50/20 tabular-nums">
-                                        {cVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                      </td>
-                                      <td className="px-3.5 py-2 text-center">
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setStockSubTab('bincard');
-                                            handleSelectBinCardItem(item);
-                                          }}
-                                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-600 hover:text-white text-blue-700 font-bold text-xs border border-blue-200 transition shadow-2xs cursor-pointer"
-                                          title="Evaluate article BinCard ledger"
-                                        >
-                                          <Eye size={12} /> Ledger
-                                        </button>
+                            {/* Articles within Category when Expanded */}
+                            {isExpanded && grp.items.map((item, idx) => {
+                              const isArtExpanded = !!expandedSummaryArticles[item._id];
+                              return (
+                                <React.Fragment key={item._id || idx}>
+                                  <tr
+                                    onClick={() => {
+                                      const id = item._id;
+                                      if (!id) return;
+                                      const nextState = !isArtExpanded;
+                                      setExpandedSummaryArticles(prev => ({ ...prev, [id]: nextState }));
+                                      if (nextState) fetchBinCardLedger(id);
+                                    }}
+                                    className="border-b border-slate-200 hover:bg-blue-50/40 cursor-pointer transition"
+                                    title="Click row to toggle article transaction detail"
+                                  >
+                                    <td className="px-3 py-1.5 border-r border-slate-200/80 text-slate-700 whitespace-nowrap">
+                                      {item.code || '—'}
+                                    </td>
+                                    <td className="px-3 py-1.5 border-r border-slate-200/80 text-slate-800">
+                                      {item.name}
+                                    </td>
+                                    <td className="px-3 py-1.5 border-r border-slate-200/80 text-slate-700 whitespace-nowrap">
+                                      {item.unit || 'Pcs'}
+                                    </td>
+                                    <td className="px-3 py-1.5 border-r border-slate-200/80 text-slate-700 whitespace-nowrap">
+                                      {item.category || grp.category}
+                                    </td>
+                                    <td className="px-3 py-1.5 border-r border-slate-200/80 text-right text-slate-800 tabular-nums">
+                                      {Number(item.openingStock || 0).toFixed(2)}
+                                    </td>
+                                    <td className="px-3 py-1.5 border-r border-slate-200/80 text-right text-slate-800 tabular-nums">
+                                      {Number(item.totalInQty || 0).toFixed(2)}
+                                    </td>
+                                    <td className="px-3 py-1.5 border-r border-slate-200/80 text-right text-slate-800 tabular-nums">
+                                      {Number(item.totalOutQty || 0).toFixed(2)}
+                                    </td>
+                                    <td className="px-3 py-1.5 text-right text-slate-900 tabular-nums font-medium">
+                                      {Number(item.closingStock || 0).toFixed(2)}
+                                    </td>
+                                  </tr>
+
+                                  {isArtExpanded && (
+                                    <tr className="bg-white border-b border-slate-300">
+                                      <td colSpan={8} className="pl-7 pr-3 py-2 bg-slate-50/50">
+                                        {renderBinCardDetailPanel(item)}
                                       </td>
                                     </tr>
-                                  );
-                                })}
-                              </tbody>
-
-                              {/* Category Group Subtotal Row */}
-                              <tfoot className="bg-slate-100/95 font-bold border-t-2 border-slate-300 text-slate-900 text-xs">
-                                <tr>
-                                  <td colSpan={4} className="px-4 py-2.5 uppercase font-extrabold text-slate-800 text-[11px]">
-                                    Subtotal — Category: {grp.category} ({grp.items.length} items)
-                                  </td>
-                                  <td className="px-3.5 py-2.5 text-right font-mono font-extrabold text-slate-800 tabular-nums">
-                                    {grp.totalOpening.toFixed(2)}
-                                  </td>
-                                  <td className="px-3.5 py-2.5 text-right font-mono font-extrabold text-emerald-800 tabular-nums">
-                                    {grp.totalInward.toFixed(2)}
-                                  </td>
-                                  <td className="px-3.5 py-2.5 text-right font-mono font-extrabold text-rose-800 tabular-nums">
-                                    {grp.totalOutward.toFixed(2)}
-                                  </td>
-                                  <td className="px-3.5 py-2.5 text-right font-mono font-black text-blue-950 tabular-nums">
-                                    {grp.totalBalance.toFixed(2)}
-                                  </td>
-                                  <td className="px-3.5 py-2.5 text-right text-slate-400 text-[10px]">
-                                    Subtotal
-                                  </td>
-                                  <td className="px-3.5 py-2.5 text-right font-mono font-black text-blue-900 bg-blue-100/40 tabular-nums">
-                                    ETB {grp.totalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                  </td>
-                                  <td></td>
-                                </tr>
-                              </tfoot>
-                            </table>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })
-                )}
+                                  )}
+                                </React.Fragment>
+                              );
+                            })}
+                          </React.Fragment>
+                        );
+                      })
+                    )}
+                  </tbody>
+                  <tfoot>
+                    <tr className="bg-slate-200/80 border-t border-slate-300">
+                      <td colSpan={4} className="px-3 py-1.5 border-r border-slate-200/70"></td>
+                      <td className="px-1.5 py-1.5 border-r border-slate-200/70 text-right tabular-nums">
+                        <span className="inline-block w-full bg-white border border-slate-300 px-2 py-0.5 text-slate-800 font-medium">
+                          {binCardSummaryTotals.beginning.toFixed(2)}
+                        </span>
+                      </td>
+                      <td className="px-1.5 py-1.5 border-r border-slate-200/70 text-right tabular-nums">
+                        <span className="inline-block w-full bg-white border border-slate-300 px-2 py-0.5 text-slate-800 font-medium">
+                          {binCardSummaryTotals.totalIn.toFixed(2)}
+                        </span>
+                      </td>
+                      <td className="px-1.5 py-1.5 border-r border-slate-200/70 text-right tabular-nums">
+                        <span className="inline-block w-full bg-white border border-slate-300 px-2 py-0.5 text-slate-800 font-medium">
+                          {binCardSummaryTotals.totalOut.toFixed(2)}
+                        </span>
+                      </td>
+                      <td className="px-1.5 py-1.5 text-right tabular-nums">
+                        <span className="inline-block w-full bg-white border border-slate-300 px-2 py-0.5 text-slate-900 font-semibold">
+                          {binCardSummaryTotals.balance.toFixed(2)}
+                        </span>
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
               </div>
             </div>
           )}
@@ -3432,13 +3531,6 @@ export default function Reports({ defaultTab } = {}) {
                     ) : (
                       filteredStockItems.map((item, idx) => {
                         const isExpanded = !!expandedBinCardIds[item._id];
-                        const isLoadingItem = !!binCardLoadingIds[item._id];
-                        const itemLedger = binCardLedgers[item._id]?.ledger || [];
-                        const unitSum = itemLedger.reduce((s, r) => s + Number(r.unitCost || 0), 0);
-                        const avgUnitAmount = itemLedger.length > 0 ? unitSum / itemLedger.length : 0;
-                        const debitSum = itemLedger.reduce((s, r) => s + Number(r.inQty || 0), 0);
-                        const creditSum = itemLedger.reduce((s, r) => s + Number(r.outQty || 0), 0);
-
                         return (
                           <React.Fragment key={item._id || idx}>
                             <tr
@@ -3481,98 +3573,7 @@ export default function Reports({ defaultTab } = {}) {
                             {isExpanded && (
                               <tr className="bg-white border-b border-slate-300">
                                 <td colSpan={5} className="pl-7 pr-3 py-2 bg-slate-50/50">
-                                  {/* Detail Tab Strip */}
-                                  <div className="flex items-end">
-                                    <span className="inline-block bg-white border border-b-0 border-slate-300 px-3 py-1 text-xs font-semibold text-slate-800">
-                                      Bin Card Detail
-                                    </span>
-                                  </div>
-
-                                  <div className="border border-slate-300 bg-white overflow-x-auto">
-                                    {isLoadingItem ? (
-                                      <div className="py-6 text-center text-xs text-slate-400">
-                                        <RefreshCw className="animate-spin h-4 w-4 inline-block mr-1.5 text-blue-600" />
-                                        Loading Bin Card Detail…
-                                      </div>
-                                    ) : (
-                                      <table className="min-w-full text-xs border-collapse">
-                                        <thead>
-                                          <tr className="bg-slate-200/80 text-slate-800 border-b border-slate-300">
-                                            <th className="px-2.5 py-1.5 border-r border-slate-300/70 text-left font-semibold">Voucher Code</th>
-                                            <th className="px-2.5 py-1.5 border-r border-slate-300/70 text-left font-semibold">Consignee</th>
-                                            <th className="px-2.5 py-1.5 border-r border-slate-300/70 text-left font-semibold">Voucher Name</th>
-                                            <th className="px-2.5 py-1.5 border-r border-slate-300/70 text-left font-semibold">Date</th>
-                                            <th className="px-2.5 py-1.5 border-r border-slate-300/70 text-right font-semibold">Unit Amount</th>
-                                            <th className="px-2.5 py-1.5 border-r border-slate-300/70 text-right font-semibold">Debit Quantity</th>
-                                            <th className="px-2.5 py-1.5 border-r border-slate-300/70 text-right font-semibold">Credit Quantity</th>
-                                            <th className="px-2.5 py-1.5 text-right font-semibold">Balance</th>
-                                          </tr>
-                                        </thead>
-                                        <tbody>
-                                          {itemLedger.length === 0 ? (
-                                            <tr>
-                                              <td colSpan={8} className="px-4 py-6 text-center text-slate-400">
-                                                No transactions recorded for this item in the selected period.
-                                              </td>
-                                            </tr>
-                                          ) : (
-                                            itemLedger.map((row, rIdx) => (
-                                              <tr key={row.txnId || rIdx} className="border-b border-slate-200/80 hover:bg-blue-50/40 transition">
-                                                <td className="px-2.5 py-1 border-r border-slate-200/70 text-slate-800 whitespace-nowrap">
-                                                  {row.voucherNo || '—'}
-                                                </td>
-                                                <td className="px-2.5 py-1 border-r border-slate-200/70 text-slate-700 whitespace-nowrap">
-                                                  {row.consignee || ''}
-                                                </td>
-                                                <td className="px-2.5 py-1 border-r border-slate-200/70 text-slate-800 whitespace-nowrap">
-                                                  {row.voucherName || BINCARD_VOUCHER_NAMES[row.voucherType] || VOUCHER_LABELS[row.voucherType] || row.voucherType}
-                                                </td>
-                                                <td
-                                                  className="px-2.5 py-1 border-r border-slate-200/70 text-slate-700 whitespace-nowrap tabular-nums"
-                                                  title={formatDateTime(row.date)}
-                                                >
-                                                  {row.date ? new Date(row.date).toLocaleDateString('en-US') : '—'}
-                                                </td>
-                                                <td className="px-2.5 py-1 border-r border-slate-200/70 text-right text-slate-800 tabular-nums">
-                                                  {Number(row.unitCost || 0).toFixed(2)}
-                                                </td>
-                                                <td className="px-2.5 py-1 border-r border-slate-200/70 text-right text-slate-800 tabular-nums">
-                                                  {row.inQty > 0
-                                                    ? (Number.isInteger(Number(row.inQty)) ? Number(row.inQty) : Number(row.inQty).toFixed(2))
-                                                    : ''}
-                                                </td>
-                                                <td className="px-2.5 py-1 border-r border-slate-200/70 text-right text-slate-800 tabular-nums">
-                                                  {row.outQty > 0
-                                                    ? (Number.isInteger(Number(row.outQty)) ? Number(row.outQty) : Number(row.outQty).toFixed(2))
-                                                    : ''}
-                                                </td>
-                                                <td className="px-2.5 py-1 text-right text-slate-900 tabular-nums">
-                                                  {Number(row.balanceAfter || 0).toFixed(2)}
-                                                </td>
-                                              </tr>
-                                            ))
-                                          )}
-                                        </tbody>
-                                        {itemLedger.length > 0 && (
-                                          <tfoot>
-                                            <tr className="bg-slate-200/70 border-t border-slate-300 font-semibold text-slate-800">
-                                              <td colSpan={4} className="px-2.5 py-1.5 border-r border-slate-200/70"></td>
-                                              <td className="px-2.5 py-1.5 border-r border-slate-200/70 text-right tabular-nums whitespace-nowrap">
-                                                Avg: {avgUnitAmount.toFixed(2)}
-                                              </td>
-                                              <td className="px-2.5 py-1.5 border-r border-slate-200/70 text-right tabular-nums whitespace-nowrap">
-                                                Sum: {debitSum.toFixed(2)}
-                                              </td>
-                                              <td className="px-2.5 py-1.5 border-r border-slate-200/70 text-right tabular-nums whitespace-nowrap">
-                                                Sum: {creditSum.toFixed(2)}
-                                              </td>
-                                              <td className="px-2.5 py-1.5"></td>
-                                            </tr>
-                                          </tfoot>
-                                        )}
-                                      </table>
-                                    )}
-                                  </div>
+                                  {renderBinCardDetailPanel(item)}
                                 </td>
                               </tr>
                             )}
