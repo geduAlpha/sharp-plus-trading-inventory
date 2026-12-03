@@ -2,6 +2,7 @@ const asyncHandler = require('express-async-handler');
 const User = require('../models/User');
 const tg = require('../utils/telegramNotifier');
 const { logAudit } = require('../utils/auditLogger');
+const { validateTinNumber, validatePhoneNumber } = require('../utils/validators');
 
 const getUsers = asyncHandler(async (req, res) => {
   // If user is employee, only let them see their own basic user profile unless granted permission
@@ -92,7 +93,20 @@ const updateUser = asyncHandler(async (req, res) => {
     user.isActive = req.body.isActive;
   }
   if (req.body.phone !== undefined) {
-    user.phone = req.body.phone;
+    const phoneCheck = validatePhoneNumber(req.body.phone, { required: false, label: 'Phone Number' });
+    if (!phoneCheck.valid) {
+      res.status(400);
+      throw new Error(phoneCheck.message);
+    }
+    user.phone = phoneCheck.value;
+  }
+  if (req.body.tinNumber !== undefined) {
+    const tinCheck = validateTinNumber(req.body.tinNumber, { required: false, label: 'TIN Number' });
+    if (!tinCheck.valid) {
+      res.status(400);
+      throw new Error(tinCheck.message);
+    }
+    user.tinNumber = tinCheck.value;
   }
   if (req.body.telegramChatId !== undefined) {
     user.telegramChatId = req.body.telegramChatId;

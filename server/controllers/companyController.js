@@ -6,6 +6,7 @@ const Setting = require('../models/Setting');
 const { ApiKey } = require('../models/ErpIntegration');
 const { hashApiKey } = require('../middleware/apiKeyAuthMiddleware');
 const tg = require('../utils/telegramNotifier');
+const { validateTinNumber, validatePhoneNumber } = require('../utils/validators');
 
 const FULL_COMPANY_MODULES = {
   dashboard: true,
@@ -205,6 +206,22 @@ const createCompany = asyncHandler(async (req, res) => {
     throw new Error('Owner email is required');
   }
 
+  const tinCheck = validateTinNumber(tinNumber, { required: Boolean(tinNumber && String(tinNumber).trim()), label: 'TIN Number' });
+  if (!tinCheck.valid) {
+    res.status(400);
+    throw new Error(tinCheck.message);
+  }
+  const companyPhoneCheck = validatePhoneNumber(phone, { required: false, label: 'Company Phone' });
+  if (!companyPhoneCheck.valid) {
+    res.status(400);
+    throw new Error(companyPhoneCheck.message);
+  }
+  const ownerPhoneCheck = validatePhoneNumber(ownerPhone, { required: false, label: 'Owner Phone' });
+  if (!ownerPhoneCheck.valid) {
+    res.status(400);
+    throw new Error(ownerPhoneCheck.message);
+  }
+
   const cleanOwnerEmail = ownerEmail.trim().toLowerCase();
   const cleanCompanyName = name.trim();
 
@@ -213,11 +230,12 @@ const createCompany = asyncHandler(async (req, res) => {
     name: cleanCompanyName,
     tradeName: tradeName ? tradeName.trim() : cleanCompanyName,
     systemEmail: systemEmail ? systemEmail.trim().toLowerCase() : cleanOwnerEmail,
-    phone: phone ? phone.trim() : '',
+    phone: companyPhoneCheck.value,
     address: address ? address.trim() : '',
     city: city ? city.trim() : 'Addis Ababa',
     country: country ? country.trim() : 'Ethiopia',
-    tinNumber: tinNumber ? tinNumber.trim() : '',
+    tinNumber: tinCheck.value,
+    vatNumber: vatNumber ? String(vatNumber).trim() : '',
     currency: currency ? currency.trim() : 'ETB',
     currencySymbol: currencySymbol ? currencySymbol.trim() : (currency || 'ETB'),
     taxRate: taxRate !== undefined && taxRate !== '' ? Number(taxRate) : 15,
@@ -225,7 +243,7 @@ const createCompany = asyncHandler(async (req, res) => {
     notes: notes || '',
     ownerName: ownerName.trim(),
     ownerEmail: cleanOwnerEmail,
-    ownerPhone: ownerPhone ? ownerPhone.trim() : '',
+    ownerPhone: ownerPhoneCheck.value,
     maxUsers: maxUsers ? Number(maxUsers) : 50,
     allowedModules: allowedModules || undefined,
     accessGranted: true,
@@ -240,7 +258,8 @@ const createCompany = asyncHandler(async (req, res) => {
       email: cleanOwnerEmail,
       password: ownerPassword || 'admin123',
       role: 'admin',
-      phone: ownerPhone ? ownerPhone.trim() : '',
+      phone: ownerPhoneCheck.value,
+      tinNumber: tinCheck.value,
       company: company._id,
       companyName: company.name,
       isActive: true,
@@ -277,6 +296,31 @@ const updateCompany = asyncHandler(async (req, res) => {
     'country', 'tinNumber', 'vatNumber', 'currency', 'currencySymbol', 'logo', 'notes',
     'ownerName', 'ownerEmail', 'ownerPhone', 'accessNotes',
   ];
+
+  if (req.body.tinNumber !== undefined && String(req.body.tinNumber).trim() !== String(company.tinNumber || '').trim()) {
+    const tinCheck = validateTinNumber(req.body.tinNumber, { required: false, label: 'TIN Number' });
+    if (!tinCheck.valid) {
+      res.status(400);
+      throw new Error(tinCheck.message);
+    }
+    req.body.tinNumber = tinCheck.value;
+  }
+  if (req.body.phone !== undefined && String(req.body.phone).trim() !== String(company.phone || '').trim()) {
+    const pCheck = validatePhoneNumber(req.body.phone, { required: false, label: 'Company Phone' });
+    if (!pCheck.valid) {
+      res.status(400);
+      throw new Error(pCheck.message);
+    }
+    req.body.phone = pCheck.value;
+  }
+  if (req.body.ownerPhone !== undefined && String(req.body.ownerPhone).trim() !== String(company.ownerPhone || '').trim()) {
+    const opCheck = validatePhoneNumber(req.body.ownerPhone, { required: false, label: 'Owner Phone' });
+    if (!opCheck.valid) {
+      res.status(400);
+      throw new Error(opCheck.message);
+    }
+    req.body.ownerPhone = opCheck.value;
+  }
 
   fields.forEach((f) => {
     if (req.body[f] !== undefined) {
@@ -430,10 +474,21 @@ const createCompanyStaff = asyncHandler(async (req, res) => {
     throw new Error(`Company user limit reached (${company.maxUsers || 50} users). Contact System Developer to expand limit.`);
   }
 
-  const { name, email, password, role, phone, telegramChatId, customPermissions } = req.body;
+  const { name, email, password, role, phone, tinNumber, telegramChatId, customPermissions } = req.body;
   if (!name || !email || !password) {
     res.status(400);
     throw new Error('Name, email, and password are required');
+  }
+
+  const phoneCheck = validatePhoneNumber(phone, { required: false, label: 'Phone Number' });
+  if (!phoneCheck.valid) {
+    res.status(400);
+    throw new Error(phoneCheck.message);
+  }
+  const tinCheck = validateTinNumber(tinNumber, { required: false, label: 'TIN Number' });
+  if (!tinCheck.valid) {
+    res.status(400);
+    throw new Error(tinCheck.message);
   }
 
   const cleanEmail = email.trim().toLowerCase();
@@ -448,7 +503,8 @@ const createCompanyStaff = asyncHandler(async (req, res) => {
     email: cleanEmail,
     password,
     role: role || 'storekeeper',
-    phone: phone ? phone.trim() : '',
+    phone: phoneCheck.value,
+    tinNumber: tinCheck.value,
     telegramChatId: telegramChatId ? telegramChatId.trim() : '',
     company: company._id,
     companyName: company.name,
@@ -551,17 +607,29 @@ const registerCompanyFromSettings = asyncHandler(async (req, res) => {
   } = req.body;
 
   const resolvedName = String(name || companyName || '').trim();
-  const cleanTin = String(tinNumber || '').trim();
+  const tinCheck = validateTinNumber(tinNumber, { required: true, label: 'TIN Number' });
+  if (!tinCheck.valid) {
+    res.status(400);
+    throw new Error(tinCheck.message);
+  }
+  const companyPhoneCheck = validatePhoneNumber(phone, { required: false, label: 'Company Phone Number' });
+  if (!companyPhoneCheck.valid) {
+    res.status(400);
+    throw new Error(companyPhoneCheck.message);
+  }
+  const ownerPhoneCheck = validatePhoneNumber(ownerPhone, { required: false, label: 'Owner Phone Number' });
+  if (!ownerPhoneCheck.valid) {
+    res.status(400);
+    throw new Error(ownerPhoneCheck.message);
+  }
+
+  const cleanTin = tinCheck.value;
   const resolvedOwnerName = String(ownerName || '').trim();
   const cleanOwnerEmail = String(ownerEmail || '').trim().toLowerCase();
 
   if (!resolvedName) {
     res.status(400);
     throw new Error('Company name is required.');
-  }
-  if (!cleanTin) {
-    res.status(400);
-    throw new Error('TIN Number is required to identify the company and its API access.');
   }
   if (!resolvedOwnerName) {
     res.status(400);

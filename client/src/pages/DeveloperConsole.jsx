@@ -39,6 +39,12 @@ import {
 } from 'lucide-react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
+import {
+  sanitizeTinInput,
+  sanitizePhoneInput,
+  validateTinNumber,
+  validatePhoneNumber,
+} from '../utils/validators';
 
 export default function DeveloperConsole() {
   const { user, isDeveloper } = useAuth();
@@ -294,9 +300,14 @@ export default function DeveloperConsole() {
   const handleCreateStaff = async (e) => {
     e.preventDefault();
     if (!selectedCompany) return;
+    const phoneCheck = validatePhoneNumber(newStaff.phone, { required: false, label: 'Staff Phone' });
+    if (!phoneCheck.valid) {
+      showToast(phoneCheck.message, 'error');
+      return;
+    }
     setActionLoading(true);
     try {
-      await api.post(`/companies/${selectedCompany._id}/staff`, newStaff);
+      await api.post(`/companies/${selectedCompany._id}/staff`, { ...newStaff, phone: phoneCheck.value });
       showToast(`Staff member "${newStaff.name}" added to ${selectedCompany.name}.`);
       setShowAddStaffModal(false);
       setNewStaff({ name: '', email: '', password: '', role: 'storekeeper', phone: '' });
@@ -312,9 +323,29 @@ export default function DeveloperConsole() {
   // Create new company
   const handleCreateCompany = async (e) => {
     e.preventDefault();
+    const tinCheck = validateTinNumber(newCompany.tinNumber, { required: Boolean(newCompany.tinNumber), label: 'TIN Number' });
+    if (!tinCheck.valid) {
+      showToast(tinCheck.message, 'error');
+      return;
+    }
+    const phoneCheck = validatePhoneNumber(newCompany.phone, { required: false, label: 'Company Phone' });
+    if (!phoneCheck.valid) {
+      showToast(phoneCheck.message, 'error');
+      return;
+    }
+    const ownerPhoneCheck = validatePhoneNumber(newCompany.ownerPhone, { required: false, label: 'Owner Phone' });
+    if (!ownerPhoneCheck.valid) {
+      showToast(ownerPhoneCheck.message, 'error');
+      return;
+    }
     setActionLoading(true);
     try {
-      const res = await api.post('/companies', newCompany);
+      const res = await api.post('/companies', {
+        ...newCompany,
+        tinNumber: tinCheck.value,
+        phone: phoneCheck.value,
+        ownerPhone: ownerPhoneCheck.value,
+      });
       showToast(`Company "${res.data.name}" created and provisioned successfully!`);
       setShowCreateCompanyModal(false);
       setNewCompany({
@@ -1229,13 +1260,14 @@ export default function DeveloperConsole() {
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">Phone</label>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">Phone (10 digits)</label>
                   <input
-                    type="text"
+                    type="tel"
+                    inputMode="numeric"
                     value={newStaff.phone}
-                    onChange={(e) => setNewStaff({ ...newStaff, phone: e.target.value })}
-                    placeholder="0911..."
-                    className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    onChange={(e) => setNewStaff({ ...newStaff, phone: sanitizePhoneInput(e.target.value) })}
+                    placeholder="0911000111"
+                    className="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
                   />
                 </div>
               </div>
@@ -1310,23 +1342,26 @@ export default function DeveloperConsole() {
                     />
                   </div>
                   <div>
-                    <label className="text-xs font-bold text-slate-700 block mb-1">TIN Number</label>
+                    <label className="text-xs font-bold text-slate-700 block mb-1">TIN Number (10 digits)</label>
                     <input
                       type="text"
+                      inputMode="numeric"
+                      maxLength={10}
                       value={newCompany.tinNumber}
-                      onChange={(e) => setNewCompany({ ...newCompany, tinNumber: e.target.value })}
-                      placeholder="10-digit TIN"
-                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                      onChange={(e) => setNewCompany({ ...newCompany, tinNumber: sanitizeTinInput(e.target.value) })}
+                      placeholder="10-digit TIN (e.g. 0012345678)"
+                      className="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="text-xs font-bold text-slate-700 block mb-1">Company Phone</label>
+                    <label className="text-xs font-bold text-slate-700 block mb-1">Company Phone (10 digits)</label>
                     <input
-                      type="text"
+                      type="tel"
+                      inputMode="numeric"
                       value={newCompany.phone}
-                      onChange={(e) => setNewCompany({ ...newCompany, phone: e.target.value })}
-                      placeholder="+251..."
-                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                      onChange={(e) => setNewCompany({ ...newCompany, phone: sanitizePhoneInput(e.target.value) })}
+                      placeholder="0911000111 or +251..."
+                      className="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
                     />
                   </div>
                   <div>
@@ -1389,13 +1424,14 @@ export default function DeveloperConsole() {
                     />
                   </div>
                   <div>
-                    <label className="text-xs font-bold text-slate-700 block mb-1">Owner Phone</label>
+                    <label className="text-xs font-bold text-slate-700 block mb-1">Owner Phone (10 digits)</label>
                     <input
-                      type="text"
+                      type="tel"
+                      inputMode="numeric"
                       value={newCompany.ownerPhone}
-                      onChange={(e) => setNewCompany({ ...newCompany, ownerPhone: e.target.value })}
-                      placeholder="0911..."
-                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                      onChange={(e) => setNewCompany({ ...newCompany, ownerPhone: sanitizePhoneInput(e.target.value) })}
+                      placeholder="0911000111"
+                      className="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
                     />
                   </div>
                 </div>
@@ -1461,12 +1497,14 @@ export default function DeveloperConsole() {
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">TIN Number</label>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">TIN Number (10 digits)</label>
                   <input
                     type="text"
+                    inputMode="numeric"
+                    maxLength={10}
                     value={editCompanyForm.tinNumber || ''}
-                    onChange={(e) => setEditCompanyForm({ ...editCompanyForm, tinNumber: e.target.value })}
-                    className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    onChange={(e) => setEditCompanyForm({ ...editCompanyForm, tinNumber: sanitizeTinInput(e.target.value) })}
+                    className="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
                   />
                 </div>
               </div>

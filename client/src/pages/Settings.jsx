@@ -61,6 +61,12 @@ import {
   Database,
 } from 'lucide-react';
 import api from '../api/axios';
+import {
+  sanitizeTinInput,
+  sanitizePhoneInput,
+  validateTinNumber,
+  validatePhoneNumber,
+} from '../utils/validators';
 import { useAuth } from '../context/AuthContext';
 import { useThemeSidebar, THEMES } from '../context/ThemeSidebarContext';
 import { useSessionTimeout, TIMEOUT_OPTIONS } from '../context/SessionTimeoutContext';
@@ -788,7 +794,12 @@ export default function Settings() {
     setCompRegResult(null);
 
     if (!compRegForm.companyName.trim()) return setCompRegError('Company Legal Name is required.');
-    if (!compRegForm.tinNumber.trim()) return setCompRegError('TIN Number is required to identify the company and API access.');
+    const tinCheck = validateTinNumber(compRegForm.tinNumber, { required: true, label: 'TIN Number' });
+    if (!tinCheck.valid) return setCompRegError(tinCheck.message);
+    const compPhoneCheck = validatePhoneNumber(compRegForm.phone, { required: false, label: 'Company Phone' });
+    if (!compPhoneCheck.valid) return setCompRegError(compPhoneCheck.message);
+    const ownerPhoneCheck = validatePhoneNumber(compRegForm.ownerPhone, { required: false, label: 'Owner Phone' });
+    if (!ownerPhoneCheck.valid) return setCompRegError(ownerPhoneCheck.message);
     if (!compRegForm.ownerName.trim()) return setCompRegError('Customer / Owner Full Name is required.');
     if (!compRegForm.ownerEmail.trim()) return setCompRegError('Customer / Owner Email is required.');
     if (!compRegForm.ownerPassword || compRegForm.ownerPassword.length < 6) {
@@ -5966,16 +5977,23 @@ export default function Settings() {
 
                   <div>
                     <label className="block text-xs font-bold text-ink-700 mb-1">
-                      TIN Number (Unique Identifier) *
+                      TIN Number (10 Digits Only) *
                     </label>
-                    <input
-                      type="text"
-                      required
-                      value={compRegForm.tinNumber}
-                      onChange={(e) => setCompRegForm({ ...compRegForm, tinNumber: e.target.value })}
-                      placeholder="e.g. 0001234567"
-                      className="w-full rounded-xl border-2 border-indigo-200 bg-indigo-50/30 px-3 py-2 text-xs font-mono font-bold text-ink-900 outline-none focus:border-indigo-500"
-                    />
+                    <div className="relative">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={10}
+                        required
+                        value={compRegForm.tinNumber}
+                        onChange={(e) => setCompRegForm({ ...compRegForm, tinNumber: sanitizeTinInput(e.target.value) })}
+                        placeholder="10 digits (e.g. 0001234567)"
+                        className="w-full rounded-xl border-2 border-indigo-200 bg-indigo-50/30 px-3 py-2 pr-12 text-xs font-mono font-bold text-ink-900 outline-none focus:border-indigo-500"
+                      />
+                      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono text-ink-400">
+                        {(compRegForm.tinNumber || '').length}/10
+                      </span>
+                    </div>
                   </div>
 
                   <div>
@@ -6003,13 +6021,14 @@ export default function Settings() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-ink-700 mb-1">Company Phone</label>
+                    <label className="block text-xs font-bold text-ink-700 mb-1">Company Phone (10 digits)</label>
                     <input
-                      type="text"
+                      type="tel"
+                      inputMode="numeric"
                       value={compRegForm.phone}
-                      onChange={(e) => setCompRegForm({ ...compRegForm, phone: e.target.value })}
-                      placeholder="+251 911 000 000"
-                      className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs outline-none focus:border-blue-500"
+                      onChange={(e) => setCompRegForm({ ...compRegForm, phone: sanitizePhoneInput(e.target.value) })}
+                      placeholder="0911000000 or +251911000000"
+                      className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-mono outline-none focus:border-blue-500"
                     />
                   </div>
 
@@ -6111,13 +6130,14 @@ export default function Settings() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-ink-700 mb-1">Owner Phone</label>
+                    <label className="block text-xs font-bold text-ink-700 mb-1">Owner Phone (10 digits)</label>
                     <input
-                      type="text"
+                      type="tel"
+                      inputMode="numeric"
                       value={compRegForm.ownerPhone}
-                      onChange={(e) => setCompRegForm({ ...compRegForm, ownerPhone: e.target.value })}
-                      placeholder="+251 9..."
-                      className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs outline-none focus:border-emerald-500"
+                      onChange={(e) => setCompRegForm({ ...compRegForm, ownerPhone: sanitizePhoneInput(e.target.value) })}
+                      placeholder="0911000000 or +2519..."
+                      className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-mono outline-none focus:border-emerald-500"
                     />
                   </div>
 

@@ -3,10 +3,11 @@ const bcrypt = require('bcryptjs');
 const User = require('../models/User');
 const generateToken = require('../utils/generateToken');
 const tg = require('../utils/telegramNotifier');
+const { validateTinNumber, validatePhoneNumber } = require('../utils/validators');
 
 // @desc  Register a new user (admin or developer only)
 const registerUser = asyncHandler(async (req, res) => {
-  const { name, email, password, role = 'employee', phone, telegramChatId, customPermissions } = req.body;
+  const { name, email, password, role = 'employee', phone, tinNumber, telegramChatId, customPermissions } = req.body;
 
   // Authority boundary: Only Developer can create Developer accounts
   if (role === 'developer' && req.user?.role !== 'developer') {
@@ -21,6 +22,17 @@ const registerUser = asyncHandler(async (req, res) => {
   }
 
   const cleanEmail = String(email || '').trim().toLowerCase();
+  const phoneCheck = validatePhoneNumber(phone, { required: false, label: 'Phone Number' });
+  if (!phoneCheck.valid) {
+    res.status(400);
+    throw new Error(phoneCheck.message);
+  }
+  const tinCheck = validateTinNumber(tinNumber, { required: false, label: 'TIN Number' });
+  if (!tinCheck.valid) {
+    res.status(400);
+    throw new Error(tinCheck.message);
+  }
+
   const userExists = await User.findOne({ email: cleanEmail });
   if (userExists) {
     res.status(400);
@@ -32,7 +44,8 @@ const registerUser = asyncHandler(async (req, res) => {
     email: cleanEmail,
     password,
     role: role || 'employee',
-    phone: phone || '',
+    phone: phoneCheck.value,
+    tinNumber: tinCheck.value,
     telegramChatId: telegramChatId || '',
     customPermissions: customPermissions || null,
     company: req.user?.company || null,
@@ -240,7 +253,14 @@ const updateProfile = asyncHandler(async (req, res) => {
   }
 
   if (req.body.name) user.name = req.body.name;
-  if (req.body.phone !== undefined) user.phone = req.body.phone;
+  if (req.body.phone !== undefined) {
+    const phoneCheck = validatePhoneNumber(req.body.phone, { required: false, label: 'Phone Number' });
+    if (!phoneCheck.valid) {
+      res.status(400);
+      throw new Error(phoneCheck.message);
+    }
+    user.phone = phoneCheck.value;
+  }
   if (req.body.avatar !== undefined) user.avatar = req.body.avatar;
 
   const updated = await user.save();
@@ -620,8 +640,27 @@ const registerCompany = asyncHandler(async (req, res) => {
     throw new Error('Owner password must be at least 6 characters long');
   }
 
+  const tinCheck = validateTinNumber(tinNumber, { required: Boolean(tinNumber && String(tinNumber).trim()), label: 'Company TIN Number' });
+  if (!tinCheck.valid) {
+    res.status(400);
+    throw new Error(tinCheck.message);
+  }
+  const companyPhoneCheck = validatePhoneNumber(phone, { required: false, label: 'Company Phone Number' });
+  if (!companyPhoneCheck.valid) {
+    res.status(400);
+    throw new Error(companyPhoneCheck.message);
+  }
+  const ownerPhoneCheck = validatePhoneNumber(ownerPhone, { required: Boolean(ownerPhone && String(ownerPhone).trim()), label: 'Owner Phone Number' });
+  if (!ownerPhoneCheck.valid) {
+    res.status(400);
+    throw new Error(ownerPhoneCheck.message);
+  }
+
   const cleanOwnerEmail = ownerEmail.trim().toLowerCase();
   const cleanCompanyName = companyName.trim();
+  const validPhone = companyPhoneCheck.value;
+  const validOwnerPhone = ownerPhoneCheck.value;
+  const validTin = tinCheck.value;
 
   // 1. Find or create the Owner User
   let user = await User.findOne({ email: cleanOwnerEmail });
@@ -629,7 +668,8 @@ const registerCompany = asyncHandler(async (req, res) => {
     user.name = ownerName.trim();
     user.password = ownerPassword; // hashed automatically by pre('save')
     user.role = 'admin';
-    user.phone = ownerPhone || phone || user.phone || '';
+    user.phone = validOwnerPhone || validPhone || user.phone || '';
+    if (validTin) user.tinNumber = validTin;
     user.isActive = true;
     if (telegramChatId) user.telegramChatId = telegramChatId.trim();
     if (companyLogo) user.avatar = companyLogo;
@@ -640,7 +680,8 @@ const registerCompany = asyncHandler(async (req, res) => {
       email: cleanOwnerEmail,
       password: ownerPassword,
       role: 'admin',
-      phone: ownerPhone || phone || '',
+      phone: validOwnerPhone || validPhone || '',
+      tinNumber: validTin,
       telegramChatId: telegramChatId ? telegramChatId.trim() : '',
       avatar: companyLogo || '',
       isActive: true,

@@ -24,6 +24,12 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../api/axios';
+import {
+  sanitizeTinInput,
+  sanitizePhoneInput,
+  validateTinNumber,
+  validatePhoneNumber,
+} from '../utils/validators';
 
 export default function RegisterCompany() {
   const navigate = useNavigate();
@@ -91,13 +97,26 @@ export default function RegisterCompany() {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+    let nextVal = value;
+    if (name === 'tinNumber') nextVal = sanitizeTinInput(value);
+    if (name === 'phone' || name === 'ownerPhone') nextVal = sanitizePhoneInput(value);
+    setFormData((prev) => ({ ...prev, [name]: nextVal }));
     if (serverError) setServerError('');
   };
 
   const validateStep1 = () => {
     if (!formData.companyName.trim()) {
       setServerError('Company Name is required.');
+      return false;
+    }
+    const tinCheck = validateTinNumber(formData.tinNumber, { required: true, label: 'Company TIN Number' });
+    if (!tinCheck.valid) {
+      setServerError(tinCheck.message);
+      return false;
+    }
+    const phoneCheck = validatePhoneNumber(formData.phone, { required: false, label: 'Official Contact Phone' });
+    if (!phoneCheck.valid) {
+      setServerError(phoneCheck.message);
       return false;
     }
     if (!formData.currency.trim()) {
@@ -125,8 +144,9 @@ export default function RegisterCompany() {
       setServerError('Passwords do not match.');
       return false;
     }
-    if (!formData.ownerPhone.trim()) {
-      setServerError('Owner Phone Number is required for identity verification.');
+    const ownerPhoneCheck = validatePhoneNumber(formData.ownerPhone, { required: true, label: 'Owner Phone Number' });
+    if (!ownerPhoneCheck.valid) {
+      setServerError(ownerPhoneCheck.message);
       return false;
     }
     setServerError('');
@@ -355,18 +375,24 @@ export default function RegisterCompany() {
 
                   <div>
                     <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                      TIN / Business Registration Number
+                      TIN / Business Registration Number (10 Digits) <span className="text-rose-400">*</span>
                     </label>
                     <div className="relative">
                       <FileBadge2 size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
                       <input
                         type="text"
+                        inputMode="numeric"
+                        maxLength={10}
+                        required
                         name="tinNumber"
                         value={formData.tinNumber}
                         onChange={handleChange}
-                        placeholder="e.g. 0012345678"
-                        className="w-full rounded-xl bg-slate-950 border border-slate-700/80 py-3 pl-10 pr-4 text-sm text-white placeholder:text-slate-600 focus:border-indigo-500 outline-none transition"
+                        placeholder="10 digits (e.g. 0012345678)"
+                        className="w-full rounded-xl bg-slate-950 border border-slate-700/80 py-3 pl-10 pr-14 text-sm text-white font-mono placeholder:text-slate-600 focus:border-indigo-500 outline-none transition"
                       />
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-mono text-slate-400">
+                        {formData.tinNumber.length}/10
+                      </span>
                     </div>
                   </div>
 
@@ -394,12 +420,13 @@ export default function RegisterCompany() {
                     <div className="relative">
                       <Phone size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
                       <input
-                        type="text"
+                        type="tel"
+                        inputMode="numeric"
                         name="phone"
                         value={formData.phone}
                         onChange={handleChange}
-                        placeholder="+251 911 000 111"
-                        className="w-full rounded-xl bg-slate-950 border border-slate-700/80 py-3 pl-10 pr-4 text-sm text-white placeholder:text-slate-600 focus:border-indigo-500 outline-none transition"
+                        placeholder="0911000111 or +251911000111"
+                        className="w-full rounded-xl bg-slate-950 border border-slate-700/80 py-3 pl-10 pr-4 text-sm text-white font-mono placeholder:text-slate-600 focus:border-indigo-500 outline-none transition"
                       />
                     </div>
                   </div>
@@ -555,13 +582,14 @@ export default function RegisterCompany() {
                     <div className="relative">
                       <Phone size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
                       <input
-                        type="text"
+                        type="tel"
+                        inputMode="numeric"
                         name="ownerPhone"
                         required
                         value={formData.ownerPhone}
                         onChange={handleChange}
-                        placeholder="0912627366 or +251..."
-                        className="w-full rounded-xl bg-slate-950 border border-slate-700/80 py-3 pl-10 pr-4 text-sm text-white placeholder:text-slate-600 focus:border-indigo-500 outline-none transition"
+                        placeholder="0912627366 or +251912627366"
+                        className="w-full rounded-xl bg-slate-950 border border-slate-700/80 py-3 pl-10 pr-4 text-sm text-white font-mono placeholder:text-slate-600 focus:border-indigo-500 outline-none transition"
                       />
                     </div>
                   </div>

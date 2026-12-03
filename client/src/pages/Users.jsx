@@ -23,6 +23,12 @@ import {
   Lock,
 } from 'lucide-react';
 import api from '../api/axios';
+import {
+  sanitizeTinInput,
+  sanitizePhoneInput,
+  validateTinNumber,
+  validatePhoneNumber,
+} from '../utils/validators';
 import { useAuth, DEFAULT_PERMISSIONS } from '../context/AuthContext';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
@@ -35,6 +41,7 @@ const emptyForm = {
   password: '',
   role: 'employee',
   phone: '',
+  tinNumber: '',
   telegramChatId: '',
 };
 
@@ -175,6 +182,7 @@ const Users = () => {
       password: '',
       role: u.role || 'employee',
       phone: u.phone || '',
+      tinNumber: u.tinNumber || '',
       telegramChatId: u.telegramChatId || '',
     });
     setError('');
@@ -184,19 +192,34 @@ const Users = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    const phoneCheck = validatePhoneNumber(form.phone, { required: false, label: 'Phone Number' });
+    if (!phoneCheck.valid) {
+      setError(phoneCheck.message);
+      return;
+    }
+    const tinCheck = validateTinNumber(form.tinNumber, { required: false, label: 'TIN Number' });
+    if (!tinCheck.valid) {
+      setError(tinCheck.message);
+      return;
+    }
     setSaving(true);
     try {
       if (editUser) {
         const payload = {
           name: form.name,
           role: form.role,
-          phone: form.phone,
+          phone: phoneCheck.value,
+          tinNumber: tinCheck.value,
           telegramChatId: form.telegramChatId,
         };
         if (form.password) payload.password = form.password;
         await api.put(`/users/${editUser._id}`, payload);
       } else {
-        await api.post('/auth/register', form);
+        await api.post('/auth/register', {
+          ...form,
+          phone: phoneCheck.value,
+          tinNumber: tinCheck.value,
+        });
       }
       setModalOpen(false);
       setForm(emptyForm);
@@ -706,18 +729,34 @@ const Users = () => {
             />
           </div>
 
-          {/* Phone + Telegram */}
-          <div className="grid grid-cols-2 gap-3">
+          {/* Phone + TIN + Telegram */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="mb-1 block text-xs font-semibold text-ink-700">
                 <Phone size={11} className="inline mr-1" />
-                Phone Number
+                Phone (10 digits)
               </label>
               <input
+                type="tel"
+                inputMode="numeric"
                 value={form.phone}
-                onChange={(e) => f('phone', e.target.value)}
-                placeholder="+251 91 234 5678"
-                className="w-full rounded-xl border border-ink-200 px-3.5 py-2 text-xs outline-none focus:border-blue-500"
+                onChange={(e) => f('phone', sanitizePhoneInput(e.target.value))}
+                placeholder="0912345678 or +2519..."
+                className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-mono outline-none focus:border-blue-500"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-ink-700">
+                TIN No. (10 digits)
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={10}
+                value={form.tinNumber || ''}
+                onChange={(e) => f('tinNumber', sanitizeTinInput(e.target.value))}
+                placeholder="e.g. 0012345678"
+                className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-mono outline-none focus:border-blue-500"
               />
             </div>
             <div>
@@ -729,7 +768,7 @@ const Users = () => {
                 value={form.telegramChatId}
                 onChange={(e) => f('telegramChatId', e.target.value)}
                 placeholder="e.g. 123456789"
-                className="w-full rounded-xl border border-ink-200 px-3.5 py-2 text-xs outline-none focus:border-blue-500"
+                className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs outline-none focus:border-blue-500"
               />
             </div>
           </div>
