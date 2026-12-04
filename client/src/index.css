@@ -691,19 +691,11 @@ html[data-theme="glass"] .dynamic-themed-sidebar {
   border-color: var(--sb-divider) !important;
 }
 
-@keyframes comingSoonSlideRtl {
-  0% {
-    transform: translateX(100%);
-  }
-  100% {
-    transform: translateX(-100%);
-  }
-}
-
-@keyframes slideInFromRight {
+/* ── Coming Soon Restricted Module Animations (Right-to-Left) ────────── */
+@keyframes comingSoonSlideInRtl {
   0% {
     opacity: 0;
-    transform: translateX(48px);
+    transform: translateX(64px);
   }
   100% {
     opacity: 1;
@@ -711,14 +703,20 @@ html[data-theme="glass"] .dynamic-themed-sidebar {
   }
 }
 
+@keyframes comingSoonTickerRtl {
+  0% {
+    transform: translateX(35%);
+  }
+  100% {
+    transform: translateX(-55%);
+  }
+}
+
+.animate-coming-soon-enter {
+  animation: comingSoonSlideInRtl 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 .animate-coming-soon-rtl {
-  display: inline-flex;
-  min-width: 100%;
-  animation: comingSoonSlideRtl 9s linear infinite;
+  animation: comingSoonTickerRtl 9s linear infinite;
 }
-
-.animate-slide-in-right {
-  animation: slideInFromRight 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
 

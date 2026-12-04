@@ -7,9 +7,9 @@ import {
 } from 'lucide-react';
 import api from '../../api/axios';
 import { useThemeSidebar } from '../../context/ThemeSidebarContext';
+import ComingSoonNotice from '../common/ComingSoonNotice';
 import { useAuth } from '../../context/AuthContext';
 import Card from '../ui/Card';
-import ComingSoonNotice from '../common/ComingSoonNotice';
 import Button from '../ui/Button';
 
 const MODULE_CATALOG = [
@@ -280,7 +280,7 @@ export default function ModuleManagement({ targetCompanyId = null } = {}) {
   };
 
   if (!isDeveloper) {
-    return <ComingSoonNotice compact />;
+    return <ComingSoonNotice moduleName="System Module Control Center" showDashboardLink={false} />;
   }
 
   return (

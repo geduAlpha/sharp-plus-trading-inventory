@@ -12,7 +12,7 @@ import ComingSoonNotice from './common/ComingSoonNotice';
  * @param {ReactNode} children
  */
 const ModuleGuard = ({ moduleKey, children }) => {
-  const { user, canSeeNav } = useAuth();
+  const { user } = useAuth();
   const { modulesEnabled } = useThemeSidebar();
 
   // Developer always has bypass access
@@ -21,7 +21,15 @@ const ModuleGuard = ({ moduleKey, children }) => {
   const isEnabled = modulesEnabled?.[moduleKey] !== false;
 
   if (!isEnabled) {
-    return <ComingSoonNotice showBackToDashboard={canSeeNav('dashboard')} />;
+    const moduleNames = {
+      salesMarketing: 'Subsystem Suite (Restaurant POS & Ordering)',
+      accounting: 'Finance & Expenses Suite',
+      items: 'Inventory & Items Suite (Raw Materials & Products)',
+      digitalMenu: 'Digital Menu Suite (Customer QR & Self-Ordering)',
+    };
+    const moduleName = moduleNames[moduleKey] || moduleKey;
+
+    return <ComingSoonNotice moduleName={moduleName} showDashboardLink />;
   }
 
   return children;

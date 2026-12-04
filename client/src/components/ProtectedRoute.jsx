@@ -30,7 +30,7 @@ const ProtectedRoute = ({ children, roles, capability, navKey }) => {
   const isRoleDenied = roles && !hasNavAccess && !hasCapAccess && !roles.includes(user.role);
 
   if (isNavDenied || isCapDenied || isRoleDenied) {
-    return <ComingSoonNotice showBackToDashboard={canSeeNav('dashboard')} />;
+    return <ComingSoonNotice showDashboardLink />;
   }
 
   return children;
