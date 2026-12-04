@@ -30,37 +30,67 @@ const escapeRegex = (str) => String(str).replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\
 
 // GET /api/categories
 const getCategories = asyncHandler(async (req, res) => {
-  const { search } = req.query;
+  const { search, usedOnly } = req.query;
   const filter = { isActive: true, deletedAt: null };
   if (search) {
     const escaped = escapeRegex(search.trim());
     filter.name = { $regex: new RegExp(escaped, 'i') };
   }
 
-  let categories = await Category.find(filter).sort({ name: 1 }).lean();
+  const categories = await Category.find(filter).sort({ name: 1 }).lean();
 
-  // Auto-seed if database has no categories yet
-  if (!search && categories.length === 0) {
-    const seedDocs = DEFAULT_CATEGORIES.map((name) => ({ name, description: 'Default category' }));
-    await Category.insertMany(seedDocs);
-    categories = await Category.find(filter).sort({ name: 1 }).lean();
-  }
-
-  // Aggregate item count per category
+  // Aggregate active article counts per category
   const itemCounts = await RawMaterial.aggregate([
     { $match: { isActive: true, deletedAt: null } },
     { $group: { _id: '$category', count: { $sum: 1 } } },
   ]);
 
   const countMap = {};
+  const usedCatNames = new Map();
   itemCounts.forEach((c) => {
-    if (c._id) countMap[String(c._id).trim().toLowerCase()] = c.count;
+    if (!c._id) return;
+    const rawName = String(c._id).trim();
+    if (!rawName) return;
+    const key = rawName.toLowerCase();
+    countMap[key] = (countMap[key] || 0) + c.count;
+    if (!usedCatNames.has(key)) usedCatNames.set(key, rawName);
   });
 
-  const enriched = categories.map((cat) => ({
-    ...cat,
-    itemCount: countMap[cat.name.trim().toLowerCase()] || 0,
-  }));
+  if (usedOnly === 'true' || usedOnly === '1') {
+    const seen = new Set();
+    const usedList = [];
+
+    for (const cat of categories) {
+      const key = cat.name.trim().toLowerCase();
+      const count = countMap[key] || 0;
+      if (count > 0 && !seen.has(key)) {
+        seen.add(key);
+        usedList.push({ ...cat, itemCount: count });
+      }
+    }
+
+    for (const [key, rawName] of usedCatNames.entries()) {
+      if (!seen.has(key) && (!search || new RegExp(escapeRegex(search.trim()), 'i').test(rawName))) {
+        seen.add(key);
+        usedList.push({ _id: `used_${key}`, name: rawName, description: '', isActive: true, itemCount: countMap[key] || 0 });
+      }
+    }
+
+    usedList.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+    return res.json(usedList);
+  }
+
+  const enriched = categories
+    .filter((cat) => {
+      // Omit unused legacy auto-seeded default categories that have 0 articles
+      const count = countMap[cat.name.trim().toLowerCase()] || 0;
+      if (cat.description === 'Default category' && count === 0) return false;
+      return true;
+    })
+    .map((cat) => ({
+      ...cat,
+      itemCount: countMap[cat.name.trim().toLowerCase()] || 0,
+    }));
 
   res.json(enriched);
 });

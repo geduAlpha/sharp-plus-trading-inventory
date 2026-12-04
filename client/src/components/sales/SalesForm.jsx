@@ -211,21 +211,47 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
     try {
       const [matRes, catRes] = await Promise.all([
         api.get('/materials?isActive=true&limit=1000'),
-        api.get('/categories').catch(() => ({ data: [] })),
+        api.get('/categories?usedOnly=true').catch(() => ({ data: [] })),
       ]);
-      const data = Array.isArray(matRes.data?.data)
+      const rawData = Array.isArray(matRes.data?.data)
         ? matRes.data.data
         : Array.isArray(matRes.data?.materials)
           ? matRes.data.materials
           : Array.isArray(matRes.data)
             ? matRes.data
             : [];
+
+      // Filter strictly to active, non-deleted available articles (avoid unused legacy placeholder samples)
+      const isLegacySeedPlaceholder = (m) => {
+        const c = String(m?.code || '').trim().toUpperCase();
+        const n = String(m?.name || '').trim().toLowerCase();
+        return (
+          (c === 'RM-0001' && n === 'basmati rice') ||
+          (c === 'RM-0002' && n === 'cooking oil') ||
+          (c === 'FP-0001' && n === 'bottled water 500ml')
+        );
+      };
+
+      const activeItems = rawData.filter((m) => m && !m.deletedAt && m.isActive !== false);
+      const data = activeItems.filter((m) => !isLegacySeedPlaceholder(m));
+
       setMaterials(data);
-      const cats = Array.isArray(catRes.data) ? catRes.data.map((c) => c.name || c) : [];
-      const fromMats = Array.from(new Set(data.map((m) => m.category).filter(Boolean)));
-      setCategories(Array.from(new Set([...cats, ...fromMats])));
+
+      // Build Category options strictly from used categories present on active available articles
+      const usedFromMats = data.map((m) => (m.category ? String(m.category).trim() : '')).filter(Boolean);
+      const usedFromApi = Array.isArray(catRes.data)
+        ? catRes.data
+            .filter((c) => c && (c.itemCount === undefined || Number(c.itemCount) > 0))
+            .map((c) => String(c.name || c).trim())
+            .filter((name) => usedFromMats.some((mCat) => mCat.toLowerCase() === name.toLowerCase()))
+        : [];
+      const mergedCategories = Array.from(new Set([...usedFromMats, ...usedFromApi])).sort((a, b) =>
+        a.localeCompare(b)
+      );
+      setCategories(mergedCategories);
     } catch {
       setMaterials([]);
+      setCategories([]);
     } finally {
       setLoadingMaster(false);
     }
@@ -1326,7 +1352,14 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                     className="col-span-9 sm:col-span-5 h-8 rounded border border-slate-300 bg-white px-2 text-xs text-slate-900 outline-none focus:border-blue-500"
                   >
                     <option value="">-- Select Article --</option>
-                    {materials.map((m) => (
+                    {(draftCategory
+                      ? materials.filter(
+                          (m) =>
+                            String(m._id) === String(draftArticleId) ||
+                            (m.category || '').trim().toLowerCase() === draftCategory.trim().toLowerCase()
+                        )
+                      : materials
+                    ).map((m) => (
                       <option key={m._id} value={m._id}>
                         {m.code ? `${m.code} — ` : ''}{m.name} (Stock: {m.currentStock ?? 0} {m.unit})
                       </option>
@@ -1365,11 +1398,22 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                   <label className="col-span-3 sm:col-span-2 font-semibold text-slate-700">Category</label>
                   <SearchableSelect
                     value={draftCategory}
-                    onChange={(e) => setDraftCategory(e.target.value)}
+                    onChange={(e) => {
+                      const nextCat = e.target.value;
+                      setDraftCategory(nextCat);
+                      if (nextCat && draftArticleId) {
+                        const cur = materials.find((m) => String(m._id) === String(draftArticleId));
+                        if (cur && (cur.category || '').trim().toLowerCase() !== nextCat.trim().toLowerCase()) {
+                          setDraftArticleId('');
+                          setDraftDescription('');
+                          setDraftValue('');
+                        }
+                      }
+                    }}
                     className="col-span-9 sm:col-span-4 h-8 rounded border border-slate-300 bg-white px-2 text-xs text-slate-800 outline-none focus:border-blue-500"
                   >
                     <option value="">-- Category --</option>
-                    {Array.from(new Set([draftCategory, ...categories].filter(Boolean))).map((cat) => (
+                    {Array.from(new Set([...categories, draftCategory].filter(Boolean))).map((cat) => (
                       <option key={cat} value={cat}>{cat}</option>
                     ))}
                   </SearchableSelect>

@@ -1,8 +1,8 @@
 const User = require('../models/User');
-const Supplier = require('../models/Supplier');
 const RawMaterial = require('../models/RawMaterial');
-const Customer = require('../models/Customer');
 const Setting = require('../models/Setting');
+const StockTransaction = require('../models/StockTransaction');
+const Purchase = require('../models/Purchase');
 
 let isSeeding = false;
 
@@ -109,37 +109,24 @@ const runAutoSeed = async () => {
       await ensureDefaultCompany().catch(err => console.warn('[SEED] Company init error:', err.message));
     }
 
-    // 4. Ensure Suppliers
-    const supplierCount = await Supplier.countDocuments();
-    if (supplierCount === 0) {
-      await Supplier.insertMany([
-        { name: 'Green Valley Farms', category: 'Produce', contactPerson: 'Abel Tesfaye', phone: '+251911000111' },
-        { name: 'Addis Meat Suppliers', category: 'Meat & Poultry', contactPerson: 'Sara Girma', phone: '+251911000222' },
-        { name: 'Blue Nile Beverages', category: 'Beverages', contactPerson: 'Yonas Bekele', phone: '+251911000333' },
-      ]);
-      console.log('[SEED] Seeded sample suppliers.');
-    }
-
-    // 5. Ensure Raw Materials / Items
-    const materialCount = await RawMaterial.countDocuments();
-    if (materialCount === 0) {
-      await RawMaterial.insertMany([
-        { code: 'RM-0001', name: 'Basmati Rice', category: 'Grains', unit: 'Kilogram (kg)', currentStock: 120, reorderLevel: 30, unitCost: 85, storeLocation: 'Main Store', storeBalances: [{ store: 'Main Store', balance: 120 }] },
-        { code: 'RM-0002', name: 'Cooking Oil', category: 'Pantry', unit: 'Litre (L)', currentStock: 40, reorderLevel: 15, unitCost: 210, storeLocation: 'Main Store', storeBalances: [{ store: 'Main Store', balance: 40 }] },
-        { code: 'FP-0001', name: 'Bottled Water 500ml', category: 'Beverages', itemType: 'Finished Product', unit: 'Piece (Pcs)', currentStock: 300, reorderLevel: 100, unitCost: 8, storeLocation: 'Main Store', storeBalances: [{ store: 'Main Store', balance: 300 }] },
-      ]);
-      console.log('[SEED] Seeded initial Items / Raw Materials.');
-    }
-
-    // 6. Ensure Customers
-    const customerCount = await Customer.countDocuments();
-    if (customerCount === 0) {
-      await Customer.insertMany([
-        { name: 'Addis International company', phone: '+251911223344', address: 'Bole, Addis Ababa', customerType: 'corporate', creditLimit: 100000 },
-        { name: 'Sheger Cafe & Business', phone: '+251922334455', address: 'Piassa, Addis Ababa', customerType: 'credit', creditLimit: 50000 },
-        { name: 'Walelgn Mart & Grocery', phone: '+251933445566', address: 'Merkato, Addis Ababa', customerType: 'regular', creditLimit: 25000 },
-      ]);
-      console.log('[SEED] Seeded sample customers.');
+    // 4. Clean up legacy placeholder sample articles if they were auto-seeded and never transacted
+    const legacySeedCriteria = [
+      { code: 'RM-0001', name: 'Basmati Rice' },
+      { code: 'RM-0002', name: 'Cooking Oil' },
+      { code: 'FP-0001', name: 'Bottled Water 500ml' },
+    ];
+    const seedMatches = await RawMaterial.find({ $or: legacySeedCriteria }).select('_id code name').lean();
+    if (seedMatches.length > 0) {
+      for (const sm of seedMatches) {
+        const [txnUsed, purUsed] = await Promise.all([
+          StockTransaction.countDocuments({ $or: [{ material: sm._id }, { 'items.material': sm._id }] }),
+          Purchase.countDocuments({ 'items.material': sm._id }),
+        ]);
+        if (txnUsed === 0 && purUsed === 0) {
+          await RawMaterial.deleteOne({ _id: sm._id });
+          console.log(`[SEED] Removed unused legacy sample article: ${sm.code} - ${sm.name}`);
+        }
+      }
     }
   } catch (err) {
     console.error('[SEED] Auto-seed error:', err.message);
