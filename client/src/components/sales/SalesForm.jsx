@@ -22,8 +22,6 @@ import {
   FileSearch,
   RefreshCw,
   XCircle,
-  ShoppingBag,
-  CreditCard,
   Plus,
   Trash2,
   Search,
@@ -198,14 +196,14 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
         });
         setTaxRate(defaultTax);
       }
-    } catch {}
+    } catch { }
   }, []);
 
   const loadCustomers = useCallback(async () => {
     try {
       const res = await api.get('/customers');
       setCustomers(Array.isArray(res.data) ? res.data : []);
-    } catch {}
+    } catch { }
   }, []);
 
   const loadMaterials = useCallback(async () => {
@@ -218,10 +216,10 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
       const data = Array.isArray(matRes.data?.data)
         ? matRes.data.data
         : Array.isArray(matRes.data?.materials)
-        ? matRes.data.materials
-        : Array.isArray(matRes.data)
-        ? matRes.data
-        : [];
+          ? matRes.data.materials
+          : Array.isArray(matRes.data)
+            ? matRes.data
+            : [];
       setMaterials(data);
       const cats = Array.isArray(catRes.data) ? catRes.data.map((c) => c.name || c) : [];
       const fromMats = Array.from(new Set(data.map((m) => m.category).filter(Boolean)));
@@ -244,7 +242,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
         (t) => !t.deletedAt && !t.isVoided && (t.status || '').toLowerCase() !== 'voided'
       );
       setRecentSales(cleanSales.slice(0, 12));
-    } catch {} finally {
+    } catch { } finally {
       setLoadingRecent(false);
     }
   }, [isCredit]);
@@ -259,7 +257,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
       if (res.data?.voucherNo) {
         setVoucherNo(String(res.data.voucherNo).replace(/-+$/, ''));
       }
-    } catch {} finally {
+    } catch { } finally {
       setFetchingVoucherNo(false);
     }
   }, [salesMode]);
@@ -602,8 +600,8 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
         ? Number(amountPaid) >= grandTotal
           ? 'paid'
           : Number(amountPaid) > 0
-          ? 'partial'
-          : 'unpaid'
+            ? 'partial'
+            : 'unpaid'
         : 'paid',
       amountPaid: isCredit ? Number(amountPaid) || 0 : grandTotal,
       dueDate: isCredit ? dueDate : null,
@@ -624,16 +622,16 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
       items:
         gridRows.length > 0
           ? gridRows.map((r) => ({
-              material: r.material,
-              code: r.articleCode,
-              description: r.description || r.articleName,
-              quantity: r.quantity,
-              sellingPrice: r.sellingPrice,
-              totalRevenue: r.totalAmount,
-              taxAmount: r.taxAmount,
-              uom: r.uom,
-              lineNote: r.lineNote,
-            }))
+            material: r.material,
+            code: r.articleCode,
+            description: r.description || r.articleName,
+            quantity: r.quantity,
+            sellingPrice: r.sellingPrice,
+            totalRevenue: r.totalAmount,
+            taxAmount: r.taxAmount,
+            uom: r.uom,
+            lineNote: r.lineNote,
+          }))
           : [{ description: 'No line items yet', quantity: 1, sellingPrice: 0, totalRevenue: 0 }],
     };
   }, [
@@ -704,8 +702,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
         }
         if (selectedCustomer && Number(selectedCustomer.overdueBalance) > 0) {
           const proceedOverdue = window.confirm(
-            `Overdue Balance Warning: Customer "${selectedCustomer.name}" has ${
-              selectedCustomer.overdueCount || 1
+            `Overdue Balance Warning: Customer "${selectedCustomer.name}" has ${selectedCustomer.overdueCount || 1
             } overdue invoice(s) totaling ${formatETB(selectedCustomer.overdueBalance)}. Proceed with Credit Sales?`
           );
           if (!proceedOverdue) return;
@@ -737,8 +734,8 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
           ? Number(amountPaid) >= grandTotal
             ? 'paid'
             : Number(amountPaid) > 0
-            ? 'partial'
-            : 'unpaid'
+              ? 'partial'
+              : 'unpaid'
           : 'paid',
         amountPaid: isCredit ? Number(amountPaid) || 0 : grandTotal,
         creditTerms: isCredit ? `Net ${creditTermsDays} Days` : '',
@@ -1047,11 +1044,10 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
               type="button"
               onClick={handleSaveVoucher}
               disabled={submitting}
-              className={`flex flex-col items-center justify-center min-w-[80px] min-h-[54px] px-3.5 py-1.5 rounded-xl border-2 text-white shadow-sm hover:shadow-md active:scale-95 transition cursor-pointer group disabled:opacity-50 ${
-                isCredit
+              className={`flex flex-col items-center justify-center min-w-[80px] min-h-[54px] px-3.5 py-1.5 rounded-xl border-2 text-white shadow-sm hover:shadow-md active:scale-95 transition cursor-pointer group disabled:opacity-50 ${isCredit
                   ? 'bg-gradient-to-b from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 border-amber-700'
                   : 'bg-gradient-to-b from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 border-blue-800'
-              }`}
+                }`}
               title="Validate and Save / Post Sales Voucher (F5)"
             >
               {submitting ? (
@@ -1065,11 +1061,10 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
             </button>
 
             <label
-              className={`hidden sm:flex flex-col items-center justify-center min-w-[74px] min-h-[54px] px-2.5 py-1.5 rounded-xl border-2 cursor-pointer text-[11px] font-bold shadow-xs hover:shadow-md active:scale-95 transition select-none ${
-                autoPrintOnSave
+              className={`hidden sm:flex flex-col items-center justify-center min-w-[74px] min-h-[54px] px-2.5 py-1.5 rounded-xl border-2 cursor-pointer text-[11px] font-bold shadow-xs hover:shadow-md active:scale-95 transition select-none ${autoPrintOnSave
                   ? 'bg-gradient-to-b from-violet-100 to-purple-100 border-violet-500 text-violet-950'
                   : 'bg-gradient-to-b from-violet-50/80 to-white hover:from-violet-100/70 hover:to-violet-50 border-violet-300 text-violet-900'
-              }`}
+                }`}
               title="Automatically open Print Voucher view immediately after F5 Save"
             >
               <input
@@ -1132,45 +1127,6 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
               <XCircle size={20} strokeWidth={2.3} className="text-rose-600 group-hover:scale-105 transition-transform mb-0.5" />
               <span className="text-[11px] font-bold leading-tight text-center tracking-tight">Exit</span>
             </button>
-          </div>
-
-          {/* Explicit Cash vs Credit Sales Type Switcher */}
-          <div className="flex items-center gap-2 flex-wrap">
-            <div className="flex items-center rounded-xl border border-slate-300 bg-white p-0.5 shadow-xs">
-              <button
-                type="button"
-                onClick={() => {
-                  setSalesMode('cash_sale');
-                  setEditingSale(null);
-                }}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                  !isCredit
-                    ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                <ShoppingBag size={13} />
-                <span>Cash Sales (CSV)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setSalesMode('credit_sale');
-                  setEditingSale(null);
-                  if (selectedCustomer?.customerType === 'walk_in') {
-                    setSelectedCustomer(null);
-                  }
-                }}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                  isCredit
-                    ? 'bg-amber-500 text-slate-950 shadow-xs'
-                    : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                <CreditCard size={13} />
-                <span>Credit Sales (CrSV)</span>
-              </button>
-            </div>
           </div>
         </div>
 
@@ -1242,28 +1198,24 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
               <div className="flex-1 min-w-[200px] flex items-center h-8 rounded border border-sky-400 bg-sky-200/80 px-2.5 text-xs text-slate-900 font-semibold justify-between">
                 <span className="truncate">
                   {selectedCustomer
-                    ? `${selectedCustomer.name}${selectedCustomer.tinNumber ? ` · TIN: ${selectedCustomer.tinNumber}` : ''}${
-                        isCredit && selectedCustomer.creditLimit > 0
-                          ? ` · Limit: ${formatNum(selectedCustomer.creditLimit)}`
-                          : ''
-                      }${
-                        isCredit && Number(selectedCustomer.currentBalance) > 0
-                          ? ` · AR: ${formatNum(selectedCustomer.currentBalance)}`
-                          : ''
-                      }${
-                        isCredit && Number(selectedCustomer.overdueBalance) > 0
-                          ? ` · Overdue: ${formatNum(selectedCustomer.overdueBalance)}`
-                          : ''
-                      }`
+                    ? `${selectedCustomer.name}${selectedCustomer.tinNumber ? ` · TIN: ${selectedCustomer.tinNumber}` : ''}${isCredit && selectedCustomer.creditLimit > 0
+                      ? ` · Limit: ${formatNum(selectedCustomer.creditLimit)}`
+                      : ''
+                    }${isCredit && Number(selectedCustomer.currentBalance) > 0
+                      ? ` · AR: ${formatNum(selectedCustomer.currentBalance)}`
+                      : ''
+                    }${isCredit && Number(selectedCustomer.overdueBalance) > 0
+                      ? ` · Overdue: ${formatNum(selectedCustomer.overdueBalance)}`
+                      : ''
+                    }`
                     : isCredit
-                    ? 'Select registered credit customer (Credit Limit & Terms checked)'
-                    : 'Walk-in / Cash Customer (or pick registered customer)'}
+                      ? 'Select registered credit customer (Credit Limit & Terms checked)'
+                      : 'Walk-in / Cash Customer (or pick registered customer)'}
                 </span>
                 <div className="flex items-center gap-1.5 ml-2 shrink-0">
                   <span
-                    className={`hidden xl:inline-flex px-1.5 py-0.5 rounded text-[10px] font-black uppercase ${
-                      isCredit ? 'bg-amber-400/90 text-slate-950' : 'bg-emerald-600 text-white'
-                    }`}
+                    className={`hidden xl:inline-flex px-1.5 py-0.5 rounded text-[10px] font-black uppercase ${isCredit ? 'bg-amber-400/90 text-slate-950' : 'bg-emerald-600 text-white'
+                      }`}
                   >
                     {isCredit ? 'CREDIT' : 'CASH'}
                   </span>
@@ -1478,9 +1430,8 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                           <tr
                             key={`${row.material}-${idx}`}
                             onClick={() => handleSelectGridRow(idx)}
-                            className={`cursor-pointer transition ${
-                              isSelected ? 'bg-blue-50 text-blue-950 font-semibold' : 'hover:bg-slate-50 text-slate-800'
-                            }`}
+                            className={`cursor-pointer transition ${isSelected ? 'bg-blue-50 text-blue-950 font-semibold' : 'hover:bg-slate-50 text-slate-800'
+                              }`}
                           >
                             <td className="py-2 px-3 border-r border-slate-200 font-mono text-[11px]">
                               {row.articleCode}
@@ -1580,9 +1531,8 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                       setSalesMode('cash_sale');
                       setEditingSale(null);
                     }}
-                    className={`h-7 rounded text-[11px] font-bold transition ${
-                      !isCredit ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-600 hover:bg-white'
-                    }`}
+                    className={`h-7 rounded text-[11px] font-bold transition ${!isCredit ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-600 hover:bg-white'
+                      }`}
                   >
                     Cash (CSV)
                   </button>
@@ -1595,9 +1545,8 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                         setSelectedCustomer(null);
                       }
                     }}
-                    className={`h-7 rounded text-[11px] font-bold transition ${
-                      isCredit ? 'bg-amber-500 text-slate-950 shadow-2xs' : 'text-slate-600 hover:bg-white'
-                    }`}
+                    className={`h-7 rounded text-[11px] font-bold transition ${isCredit ? 'bg-amber-500 text-slate-950 shadow-2xs' : 'text-slate-600 hover:bg-white'
+                      }`}
                   >
                     Credit (CrSV)
                   </button>
@@ -1731,7 +1680,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                   />
                   <span className="ml-auto text-[11px] text-slate-500 font-mono">
                     Line Est:{' '}
-                    <b className="text-slate-900">
+                    <b className="text-slate-900">U_Price
                       {formatNum(computeLineAmounts(draftQty, draftValue, draftDiscount, taxRate, isVatInclusive).totalAmount, 2)}
                     </b>
                   </span>
@@ -1851,11 +1800,10 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
 
               {/* Explicit Cash vs Credit Accounting / Settlement Cue */}
               <div
-                className={`rounded border px-2.5 py-1.5 text-[10px] flex items-center justify-between ${
-                  isCredit
+                className={`rounded border px-2.5 py-1.5 text-[10px] flex items-center justify-between ${isCredit
                     ? 'border-amber-200 bg-amber-50 text-amber-900'
                     : 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                }`}
+                  }`}
               >
                 <span className="font-semibold truncate">
                   {isCredit
@@ -1995,8 +1943,8 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                             sale.paymentStatus === 'paid'
                               ? 'green'
                               : sale.paymentStatus === 'partial'
-                              ? 'amber'
-                              : 'red'
+                                ? 'amber'
+                                : 'red'
                           }
                         >
                           {sale.paymentStatus || 'paid'}
