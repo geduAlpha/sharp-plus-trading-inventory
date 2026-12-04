@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import api, { setLoginInProgress, getStoredAuth, setStoredAuth, clearStoredAuth } from '../api/axios';
+import api, { getApiBaseUrl, setLoginInProgress, getStoredAuth, setStoredAuth, clearStoredAuth } from '../api/axios';
 
 const AuthContext = createContext(null);
 
@@ -349,22 +349,40 @@ export const AuthProvider = ({ children }) => {
       }
 
       const res = await api.get('/settings');
-      if (res.data) {
-        applySettingsSnapshot(res.data);
-      }
-      // Sync fresh user custom permissions if session is active
+      let updatedUser = null;
+      // Sync fresh user custom permissions & role if session is active
       try {
         const parsed = getStoredAuth();
         if (parsed?.token) {
           const meRes = await api.get('/auth/me');
           if (meRes.data) {
             const freshUser = { ...parsed, ...meRes.data, token: parsed.token };
-            setUser(freshUser);
-            setStoredAuth(freshUser);
+            const changed =
+              parsed.role !== freshUser.role ||
+              String(parsed.company || '') !== String(freshUser.company || '') ||
+              JSON.stringify(parsed.customPermissions || null) !== JSON.stringify(freshUser.customPermissions || null) ||
+              parsed.name !== freshUser.name;
+            if (changed) {
+              setUser(freshUser);
+              setStoredAuth(freshUser);
+            }
+            updatedUser = freshUser;
           }
         }
       } catch (meErr) {
         // Silent fallback to existing user session
+      }
+      if (res.data) {
+        applySettingsSnapshot(res.data);
+        const resolvedCid =
+          res.data.companyId ||
+          (typeof res.data.company === 'string' ? res.data.company : res.data.company?._id) ||
+          (updatedUser?.company ? String(updatedUser.company) : null);
+        window.dispatchEvent(
+          new CustomEvent('settings:updated', {
+            detail: { ...res.data, companyId: resolvedCid, _fromAuthFetch: true },
+          })
+        );
       }
       return res.data;
     } catch (err) {
@@ -431,10 +449,31 @@ export const AuthProvider = ({ children }) => {
     });
   }, [companyInfo]);
 
-  // Real-time synchronization across browser tabs and background polling:
-  // Ensures changes made by System Developer / Owner apply everywhere immediately!
+  // Real-time synchronization across browser tabs, SSE stream, and background polling:
+  // Ensures changes made by System Admin / Developer apply everywhere immediately!
   useEffect(() => {
     const currentCompanyId = user?.company ? String(user.company) : (companyInfo?.companyId ? String(companyInfo.companyId) : null);
+
+    // 0. Server-Sent Events (SSE) live stream for instant cross-browser / cross-device sync
+    let eventSource = null;
+    if (user?.token && typeof window !== 'undefined' && 'EventSource' in window) {
+      try {
+        const base = getApiBaseUrl().replace(/\/+$/, '');
+        const streamUrl = `${base}/settings/stream?token=${encodeURIComponent(user.token)}`;
+        eventSource = new EventSource(streamUrl);
+        eventSource.addEventListener('settings_changed', (event) => {
+          try {
+            const payload = event.data ? JSON.parse(event.data) : {};
+            if (payload?.companyId && currentCompanyId && String(payload.companyId) !== currentCompanyId && user?.role !== 'developer') {
+              return;
+            }
+          } catch {}
+          fetchPermissions();
+        });
+      } catch (sseErr) {
+        // Fallback to polling/focus below
+      }
+    }
 
     // 1. BroadcastChannel across all browser tabs for instant 0ms company-scoped sync
     let bc = null;
@@ -470,6 +509,7 @@ export const AuthProvider = ({ children }) => {
 
     // 3. Custom event dispatched within the same window
     const handleCustomSettingsUpdated = (e) => {
+      if (e?.detail?._fromAuthFetch) return;
       const incomingCompanyId = e?.detail?.companyId || e?.detail?.company;
       if (incomingCompanyId && currentCompanyId && String(incomingCompanyId) !== currentCompanyId) {
         return;
@@ -488,20 +528,20 @@ export const AuthProvider = ({ children }) => {
     };
     window.addEventListener('focus', handleFocus);
 
-    // 5. Periodic background polling every 10 seconds so all users in this company
-    // receive Admin/Developer changes in near real-time without requiring a page reload.
+    // 5. Periodic background polling every 10 seconds as fallback if SSE drops
     const pollTimer = setInterval(() => {
       fetchPermissions();
     }, 10000);
 
     return () => {
+      if (eventSource) eventSource.close();
       if (bc) bc.close();
       window.removeEventListener('storage', handleStorageChange);
       window.removeEventListener('settings:updated', handleCustomSettingsUpdated);
       window.removeEventListener('focus', handleFocus);
       clearInterval(pollTimer);
     };
-  }, [fetchPermissions, applySettingsSnapshot, user?.company, companyInfo?.companyId]);
+  }, [fetchPermissions, applySettingsSnapshot, user?._id, user?.token, user?.role, user?.company, companyInfo?.companyId]);
 
   /**
    * Login can be called two ways:

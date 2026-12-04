@@ -5,11 +5,15 @@ const {
   updateSettings,
   applyProductPriceAdjustment,
   getPublicCompanyProfile,
+  streamCompanySettings,
 } = require('../controllers/settingController');
 const { protect, authorize } = require('../middleware/authMiddleware');
 
 // Public route for landing, login, and registration branding
 router.get('/public', getPublicCompanyProfile);
+
+// Real-time SSE settings sync stream for company users
+router.get('/stream', streamCompanySettings);
 
 router.route('/')
   .get(protect, getSettings)

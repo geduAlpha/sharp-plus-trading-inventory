@@ -3,6 +3,7 @@ const User = require('../models/User');
 const tg = require('../utils/telegramNotifier');
 const { logAudit } = require('../utils/auditLogger');
 const { validateTinNumber, validatePhoneNumber } = require('../utils/validators');
+const { emitCompanySettingsChanged } = require('../utils/settingsSyncBus');
 
 const getUsers = asyncHandler(async (req, res) => {
   // If user is employee, only let them see their own basic user profile unless granted permission
@@ -160,6 +161,8 @@ const updateUser = asyncHandler(async (req, res) => {
     tg.notifyUserRoleChanged(updated, oldRole, req.body.role, req.user);
   }
 
+  emitCompanySettingsChanged(updated.company || user.company, 'user_permissions_updated');
+
   res.json({
     _id: updated._id,
     name: updated.name,
@@ -209,6 +212,7 @@ const deleteUser = asyncHandler(async (req, res) => {
   user.deletedBy = req.user?.name || 'System';
   user.deletedFrom = 'users';
   await user.save();
+  emitCompanySettingsChanged(user.company, 'user_deleted');
   res.json({ message: 'User moved to recycle bin successfully' });
 });
 

@@ -87,7 +87,7 @@ const UOM_OPTIONS = ['pcs', 'kg', 'g', 'ltr', 'ml', 'box', 'pack', 'carton', 'se
 
 export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale', onSuccess, onClose }) {
   const navigate = useNavigate();
-  const { isDeveloper, isAdmin, can } = useAuth();
+  const { isDeveloper, isAdmin, can, companySettings } = useAuth();
 
   // ── Sales Type / Payment Mode (Cash vs Credit) ───────────────────────────
   const [salesMode, setSalesMode] = useState(initialVoucherType || 'cash_sale');
@@ -269,10 +269,32 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
   }, [loadSettings, loadCustomers, loadMaterials]);
 
   useEffect(() => {
-    const handleSettingsUpdated = () => loadSettings();
+    const handleSettingsUpdated = (e) => {
+      const incoming = e?.detail;
+      if (incoming && (incoming.taxRate !== undefined || incoming.allowNegativeStock !== undefined)) {
+        const defaultTax = incoming.taxRate !== undefined ? Number(incoming.taxRate) : systemSettings.taxRate;
+        setSystemSettings({
+          allowNegativeStock: incoming.allowNegativeStock !== undefined ? Boolean(incoming.allowNegativeStock) : systemSettings.allowNegativeStock,
+          taxRate: defaultTax,
+        });
+        setTaxRate(defaultTax);
+        return;
+      }
+      loadSettings();
+    };
     window.addEventListener('settings:updated', handleSettingsUpdated);
     return () => window.removeEventListener('settings:updated', handleSettingsUpdated);
-  }, [loadSettings]);
+  }, [loadSettings, systemSettings.allowNegativeStock, systemSettings.taxRate]);
+
+  useEffect(() => {
+    if (!companySettings) return;
+    const defaultTax = companySettings.taxRate !== undefined ? Number(companySettings.taxRate) : 15;
+    setSystemSettings({
+      allowNegativeStock: Boolean(companySettings.allowNegativeStock),
+      taxRate: defaultTax,
+    });
+    setTaxRate(defaultTax);
+  }, [companySettings]);
 
   useEffect(() => {
     loadRecentSales();

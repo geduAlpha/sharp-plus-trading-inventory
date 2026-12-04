@@ -1,5 +1,8 @@
 const asyncHandler = require('express-async-handler');
+const jwt = require('jsonwebtoken');
 const Setting = require('../models/Setting');
+const User = require('../models/User');
+const Company = require('../models/Company');
 const { DEFAULT_THEME_CONFIG, DEFAULT_SIDEBAR_CONFIG } = Setting;
 const { clearSettingsCache, DEFAULT_ROLE_PERMISSIONS } = require('../middleware/authMiddleware');
 const {
@@ -9,6 +12,7 @@ const {
   getOrCreateCompanySetting,
   syncCompanyProfileFromSetting,
 } = require('../utils/companySettings');
+const { subscribeSettingsStream, emitCompanySettingsChanged } = require('../utils/settingsSyncBus');
 const tg = require('../utils/telegramNotifier');
 
 // @desc   Get company-scoped system settings (creates isolated default if none exists)
@@ -371,6 +375,7 @@ const updateSettings = asyncHandler(async (req, res) => {
     const { clearModulesCache } = require('../middleware/moduleGateMiddleware');
     clearModulesCache(targetCompanyId);
   } catch { }
+  emitCompanySettingsChanged(targetCompanyId, 'settings_updated');
 
   let directCommunication = null;
   if (req.body.externalApiConfig !== undefined) {
@@ -428,11 +433,55 @@ const applyProductPriceAdjustment = asyncHandler(async (req, res) => {
     req.user
   );
 
+  const targetCompanyId = await resolveTargetCompanyId(req.user, req.body?.companyId || null);
+  emitCompanySettingsChanged(targetCompanyId, 'price_adjustment');
+
   res.json({
     message: `Successfully applied +${pct}% to ${updatedCount} product selling prices.`,
     updatedCount,
     percent: pct,
   });
+});
+
+// @desc   Real-time SSE stream notifying company users immediately when Admin/Developer updates settings
+// @route  GET /api/settings/stream
+// @access Private (supports Bearer header or ?token= for EventSource)
+const streamCompanySettings = asyncHandler(async (req, res) => {
+  const bearer = req.headers.authorization && req.headers.authorization.startsWith('Bearer')
+    ? req.headers.authorization.split(' ')[1]
+    : null;
+  const rawToken = bearer || (typeof req.query.token === 'string' ? req.query.token.trim() : null);
+
+  if (!rawToken) {
+    res.status(401);
+    throw new Error('Not authorized, no token provided');
+  }
+
+  let decoded;
+  try {
+    decoded = jwt.verify(rawToken, process.env.JWT_SECRET);
+  } catch {
+    res.status(401);
+    throw new Error('Not authorized, invalid stream token');
+  }
+
+  const authUser = await User.findById(decoded.id).select('-password').lean();
+  if (!authUser || !authUser.isActive) {
+    res.status(401);
+    throw new Error('Not authorized, account inactive or not found');
+  }
+
+  if (authUser.role !== 'developer' && authUser.company) {
+    const comp = await Company.findById(authUser.company).select('accessGranted status').lean();
+    if (comp && (comp.accessGranted === false || comp.status === 'suspended')) {
+      res.status(403);
+      throw new Error('Access for this company has been suspended.');
+    }
+  }
+
+  const requestedCompanyId = req.query.companyId || null;
+  const targetCompanyId = await resolveTargetCompanyId(authUser, requestedCompanyId);
+  subscribeSettingsStream(targetCompanyId, res);
 });
 
 // @desc   Get public company profile (safe fields for guest/login views)
@@ -497,5 +546,6 @@ module.exports = {
   updateSettings,
   applyProductPriceAdjustment,
   getPublicCompanyProfile,
+  streamCompanySettings,
 };
 

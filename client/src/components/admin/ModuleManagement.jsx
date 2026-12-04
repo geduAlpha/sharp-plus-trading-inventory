@@ -209,7 +209,7 @@ function ConfirmToggleModal({ module, targetState, onConfirm, onCancel, saving }
   );
 }
 
-export default function ModuleManagement() {
+export default function ModuleManagement({ targetCompanyId = null } = {}) {
   const { user } = useAuth();
   const { modulesEnabled, toggleModule, refreshSettings } = useThemeSidebar();
 
@@ -224,7 +224,8 @@ export default function ModuleManagement() {
   const loadAuditLogs = async () => {
     setLogsLoading(true);
     try {
-      const res = await api.get('/settings');
+      const params = targetCompanyId ? { companyId: targetCompanyId } : undefined;
+      const res = await api.get('/settings', { params });
       const logs = (res.data?.auditLogs || []).filter(
         (l) => l.action === 'MODULE_TOGGLED' || l.action === 'THEME_UPDATED'
       );
@@ -251,7 +252,7 @@ export default function ModuleManagement() {
     setSaving(true);
     setFeedback({ type: '', message: '' });
     try {
-      const res = await toggleModule(confirmModal.module.key, confirmModal.targetState);
+      const res = await toggleModule(confirmModal.module.key, confirmModal.targetState, targetCompanyId);
       if (res.success) {
         setFeedback({
           type: 'success',

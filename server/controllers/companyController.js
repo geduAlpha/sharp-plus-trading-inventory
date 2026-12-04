@@ -7,6 +7,7 @@ const { ApiKey } = require('../models/ErpIntegration');
 const { hashApiKey } = require('../middleware/apiKeyAuthMiddleware');
 const tg = require('../utils/telegramNotifier');
 const { validateTinNumber, validatePhoneNumber } = require('../utils/validators');
+const { emitCompanySettingsChanged } = require('../utils/settingsSyncBus');
 
 const FULL_COMPANY_MODULES = {
   dashboard: true,
@@ -392,6 +393,7 @@ const updateCompany = asyncHandler(async (req, res) => {
 
   clearSettingsCache(company._id);
   clearModulesCache(company._id);
+  emitCompanySettingsChanged(company._id, 'company_updated');
 
   res.json(updated);
 });
@@ -418,6 +420,7 @@ const toggleCompanyAccess = asyncHandler(async (req, res) => {
   }
 
   const updated = await company.save();
+  emitCompanySettingsChanged(company._id, 'company_access_toggled');
 
   // Log action
   console.log(`[DEVELOPER ACTION] Company ${company.name} access set to: ${newAccess ? 'ACTIVE/GRANTED' : 'SUSPENDED/DENIED'}`);
@@ -566,6 +569,7 @@ const updateCompanyStaff = asyncHandler(async (req, res) => {
   }
 
   const updated = await user.save();
+  emitCompanySettingsChanged(company._id, 'company_staff_updated');
 
   res.json({
     _id: updated._id,

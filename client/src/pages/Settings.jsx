@@ -2091,28 +2091,36 @@ export default function Settings() {
   };
 
   const handleDevIconModeToggle = async (newValue) => {
+    const targetCompanyId =
+      user?.role === 'developer' && selectedSettingsCompanyId
+        ? selectedSettingsCompanyId
+        : user?.company || systemForm.companyId || null;
     const updatedTheme = {
       ...(themeConfig || {}),
       iconLibrary: newValue ? 'material' : 'classic',
       colorfulIcons: newValue,
     };
     if (saveThemeAndSidebar) {
-      saveThemeAndSidebar(updatedTheme, undefined);
+      await saveThemeAndSidebar(updatedTheme, undefined, targetCompanyId);
     }
     setSystemSuccess(`Icon mode updated to ${newValue ? 'Modern Material UI Icons Mode' : 'Classic Clean Mode'}.`);
     setTimeout(() => setSystemSuccess(''), 3000);
   };
 
-  const handleDevThemeSelect = (themeId) => {
+  const handleDevThemeSelect = async (themeId) => {
     const selectedTheme = THEMES?.find((t) => t.id === themeId);
     if (!selectedTheme) return;
+    const targetCompanyId =
+      user?.role === 'developer' && selectedSettingsCompanyId
+        ? selectedSettingsCompanyId
+        : user?.company || systemForm.companyId || null;
     const updatedTheme = {
       ...(themeConfig || {}),
       theme: selectedTheme.id,
       accentColor: selectedTheme.accentDefault || 'blue',
     };
     if (saveThemeAndSidebar) {
-      saveThemeAndSidebar(updatedTheme, undefined);
+      await saveThemeAndSidebar(updatedTheme, undefined, targetCompanyId);
     }
     setSystemSuccess(`Sidebar appearance theme updated to "${selectedTheme.name}".`);
     setTimeout(() => setSystemSuccess(''), 3000);
@@ -6803,11 +6811,23 @@ export default function Settings() {
               <div className="p-4 border-t border-ink-100 bg-white space-y-6">
                 <div>
                   <h4 className="text-sm font-bold text-ink-900 mb-2">Advanced Theme Studio</h4>
-                  <SidebarThemeSettings />
+                  <SidebarThemeSettings
+                    targetCompanyId={
+                      user?.role === 'developer' && selectedSettingsCompanyId
+                        ? selectedSettingsCompanyId
+                        : user?.company || systemForm.companyId || null
+                    }
+                  />
                 </div>
                 <div className="border-t border-ink-100 pt-6">
                   <h4 className="text-sm font-bold text-ink-900 mb-2">12-Module Enterprise Catalog</h4>
-                  <ModuleManagement />
+                  <ModuleManagement
+                    targetCompanyId={
+                      user?.role === 'developer' && selectedSettingsCompanyId
+                        ? selectedSettingsCompanyId
+                        : user?.company || systemForm.companyId || null
+                    }
+                  />
                 </div>
               </div>
             )}

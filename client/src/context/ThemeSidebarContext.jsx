@@ -725,8 +725,14 @@ export const ThemeSidebarProvider = ({ children }) => {
   useEffect(() => {
     if (user) {
       fetchSettings();
+    } else {
+      setPreviewTheme(null);
+      setPreviewSidebar(null);
+      setThemeConfig(DEFAULT_THEME_CONFIG);
+      setSidebarConfig(DEFAULT_SIDEBAR_CONFIG);
+      setModulesEnabled(DEFAULT_MODULES_ENABLED);
     }
-  }, [user, fetchSettings]);
+  }, [user?._id, user?.company, fetchSettings]);
 
   // Real-time company-scoped synchronization for Theme, Sidebar and Module Licensing
   useEffect(() => {
@@ -751,22 +757,33 @@ export const ThemeSidebarProvider = ({ children }) => {
       if (incomingCompanyId && activeCompanyId && String(incomingCompanyId) !== activeCompanyId) {
         return;
       }
+      if (e?.detail && (e.detail.themeConfig || e.detail.sidebarConfig || e.detail.modulesEnabled)) {
+        if (e.detail.themeConfig) {
+          setThemeConfig(e.detail.themeConfig);
+          localStorage.setItem('sharp_plus_theme_config', JSON.stringify(e.detail.themeConfig));
+        }
+        if (Array.isArray(e.detail.sidebarConfig) && e.detail.sidebarConfig.length > 0) {
+          const sanitized = sanitizeSidebarConfig(e.detail.sidebarConfig);
+          setSidebarConfig(sanitized);
+          localStorage.setItem('sharp_plus_sidebar_config', JSON.stringify(sanitized));
+        }
+        if (e.detail.modulesEnabled && typeof e.detail.modulesEnabled === 'object') {
+          setModulesEnabled(e.detail.modulesEnabled);
+          localStorage.setItem('sharp_plus_modules_enabled', JSON.stringify(e.detail.modulesEnabled));
+        }
+        return;
+      }
       fetchSettings();
     };
     window.addEventListener('settings:updated', handleCustomSync);
     window.addEventListener('focus', handleCustomSync);
 
-    const timer = setInterval(() => {
-      if (user) fetchSettings();
-    }, 10000);
-
     return () => {
       if (bc) bc.close();
       window.removeEventListener('settings:updated', handleCustomSync);
       window.removeEventListener('focus', handleCustomSync);
-      clearInterval(timer);
     };
-  }, [user, fetchSettings]);
+  }, [user?._id, user?.company, fetchSettings]);
 
   const broadcastCompanySettingsUpdate = (payloadData, targetCompanyId = null) => {
     const companyId =

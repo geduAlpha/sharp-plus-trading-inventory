@@ -116,12 +116,12 @@ function App() {
             />
             {/* Sales & Marketing Subsystem 6 Functional Menus */}
             <Route path="/sub-system/sales-marketing" element={<Navigate to="/sub-system/sales-marketing/cash-sales" replace />} />
-            <Route path="/sub-system/sales-marketing/cash-sales" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
-            <Route path="/sub-system/sales-marketing/credit-sales" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
-            <Route path="/sub-system/sales-marketing/zeroing-voucher" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
-            <Route path="/sub-system/sales-marketing/security-report" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
-            <Route path="/sub-system/sales-marketing/sales-closing" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
-            <Route path="/sub-system/sales-marketing/sales-route-mapping" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
+            <Route path="/sub-system/sales-marketing/cash-sales" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="salesMarketing"><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
+            <Route path="/sub-system/sales-marketing/credit-sales" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="salesMarketing"><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
+            <Route path="/sub-system/sales-marketing/zeroing-voucher" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="salesMarketing"><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
+            <Route path="/sub-system/sales-marketing/security-report" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="salesMarketing"><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
+            <Route path="/sub-system/sales-marketing/sales-closing" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="salesMarketing"><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
+            <Route path="/sub-system/sales-marketing/sales-route-mapping" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="salesMarketing"><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
             <Route
               path="/sub-system/stock-management-voucher-report"
               element={

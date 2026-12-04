@@ -46,7 +46,7 @@ import MuiIconResolver, {
 } from '../common/MuiIconResolver';
 import Card from '../ui/Card';
 
-export default function SidebarThemeSettings() {
+export default function SidebarThemeSettings({ targetCompanyId = null } = {}) {
   const { user } = useAuth();
   const {
     activeTheme,
@@ -252,7 +252,7 @@ export default function SidebarThemeSettings() {
       return;
     }
     setFeedback({ type: '', message: '' });
-    const res = await saveThemeAndSidebar(localTheme, localSidebar);
+    const res = await saveThemeAndSidebar(localTheme, localSidebar, targetCompanyId);
     if (res.success) {
       setFeedback({
         type: 'success',

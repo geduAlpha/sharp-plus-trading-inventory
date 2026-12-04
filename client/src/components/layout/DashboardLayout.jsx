@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
@@ -43,11 +43,21 @@ const titles = {
   '/stock-requests': 'Stock Issue & Request',
 };
 const DashboardLayout = () => {
-  const { companyInfo } = useAuth();
+  const { user, companyInfo, refreshPermissions } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);  // mobile overlay
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true);  // desktop collapsed by default
   const location = useLocation();
+  const lastNavSyncRef = useRef(0);
   const title = titles[location.pathname] || (companyInfo?.companyName ? `${companyInfo.companyName} Stock` : 'Sharp Plus Stock');
+
+  // Re-sync company settings & permissions immediately when navigating to view any page
+  useEffect(() => {
+    if (!user || typeof refreshPermissions !== 'function') return;
+    const now = Date.now();
+    if (now - lastNavSyncRef.current < 1500) return;
+    lastNavSyncRef.current = now;
+    refreshPermissions(null, user?.company || companyInfo?.companyId || null);
+  }, [location.pathname, user?._id]);
 
   return (
     <div className="flex h-screen overflow-hidden bg-[#f4f6fb]">

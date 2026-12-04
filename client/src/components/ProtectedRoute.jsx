@@ -20,8 +20,8 @@ const ProtectedRoute = ({ children, roles, capability, navKey }) => {
   // Developer role has universal master access over all routes
   if (user.role === 'developer') return children;
 
-  // Flexible permission evaluation: check both dynamic nav visibility and capability
-  const hasNavAccess = navKey ? (canSeeNav(navKey) || can(navKey, 'view') || can(navKey)) : false;
+  // Enforce navigation visibility restrictions configured by Admin/Developer
+  const hasNavAccess = navKey ? canSeeNav(navKey) : false;
   const hasCapAccess = capability ? can(capability) : false;
 
   const isNavDenied = navKey && !hasNavAccess;
