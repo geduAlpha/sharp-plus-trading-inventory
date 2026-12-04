@@ -7,7 +7,7 @@ import {
   ChevronRight, Search, Lightbulb, CheckCircle2, PlayCircle,
   Bell, BellRing, Trash2, Maximize, MessageSquare, CheckSquare, Calendar,
   Sun, Moon, Palette, Crown, ShieldCheck, Sparkles, SendToBack,
-  LayoutDashboard, Boxes, Settings, PanelLeftOpen, PanelLeftClose,
+  LayoutDashboard, Boxes, Settings,
 } from 'lucide-react';
 import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
@@ -607,7 +607,7 @@ const Topbar = ({ onMenuClick, onToggleCollapse, collapsed = true, title }) => {
             title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
-            {collapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}
+            <Menu size={20} />
           </button>
 
           <div className="flex items-center gap-2.5">

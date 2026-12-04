@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { ChevronDown, Lock, Building2, X, ArrowRight, PanelLeftOpen, PanelLeftClose } from 'lucide-react';
+import { ChevronDown, Lock, Building2, X, ArrowRight, Menu } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useThemeSidebar } from '../../context/ThemeSidebarContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -966,7 +966,7 @@ export default function Sidebar({ open, onClose, collapsed = true, onToggleColla
                   : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
               }`}
             >
-              {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+              <Menu size={16} />
             </button>
           )}
         </div>
