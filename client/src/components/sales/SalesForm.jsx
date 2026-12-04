@@ -1030,63 +1030,67 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
       {/* Main ERP Voucher Container (Matching Reference Screen Hierarchy) */}
       <div className="rounded-2xl border border-slate-300 bg-slate-100/90 shadow-md overflow-hidden">
         {/* ══ ZONE 1: TOP ACTION TOOLBAR ══ */}
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-b from-slate-200/90 to-slate-100 border-b border-slate-300 px-3 py-2">
-          {/* Ribbon Action Buttons */}
-          <div className="flex flex-wrap items-center gap-1">
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-b from-slate-200/90 to-slate-100 border-b border-slate-300 px-3 py-2.5">
+          {/* Framed Colorful Ribbon Action Buttons */}
+          <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-xl bg-white/85 border border-slate-300/90 shadow-2xs">
             <button
               type="button"
               onClick={handleNewVoucher}
-              className="flex flex-col items-center justify-center min-w-[66px] px-2.5 py-1.5 rounded-lg hover:bg-white/90 border border-transparent hover:border-slate-300 transition text-slate-800 group"
+              className="flex flex-col items-center justify-center min-w-[74px] min-h-[54px] px-3 py-1.5 rounded-xl bg-gradient-to-b from-emerald-50 to-emerald-100/85 hover:from-emerald-100 hover:to-emerald-200/85 border-2 border-emerald-400 text-emerald-950 shadow-xs hover:shadow-md active:scale-95 transition cursor-pointer group"
               title="Initialize new voucher (F4)"
             >
-              <FilePlus2 size={20} className="text-slate-700 group-hover:text-blue-600 mb-0.5" />
-              <span className="text-[11px] font-semibold leading-tight text-center">New (F4)</span>
+              <FilePlus2 size={20} strokeWidth={2.3} className="text-emerald-600 group-hover:scale-105 transition-transform mb-0.5" />
+              <span className="text-[11px] font-bold leading-tight text-center tracking-tight">New (F4)</span>
             </button>
 
             <button
               type="button"
               onClick={handleSaveVoucher}
               disabled={submitting}
-              className={`flex flex-col items-center justify-center min-w-[68px] px-2.5 py-1.5 rounded-lg border transition group ${
+              className={`flex flex-col items-center justify-center min-w-[80px] min-h-[54px] px-3.5 py-1.5 rounded-xl border-2 text-white shadow-sm hover:shadow-md active:scale-95 transition cursor-pointer group disabled:opacity-50 ${
                 isCredit
-                  ? 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-950'
-                  : 'bg-blue-50 hover:bg-blue-100 border-blue-300 text-blue-950'
-              } disabled:opacity-50`}
+                  ? 'bg-gradient-to-b from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 border-amber-700'
+                  : 'bg-gradient-to-b from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 border-blue-800'
+              }`}
               title="Validate and Save / Post Sales Voucher (F5)"
             >
               {submitting ? (
-                <RefreshCw size={20} className="animate-spin text-blue-600 mb-0.5" />
+                <RefreshCw size={20} strokeWidth={2.3} className="animate-spin text-white mb-0.5" />
               ) : (
-                <Save size={20} className={isCredit ? 'text-amber-700 mb-0.5' : 'text-blue-700 mb-0.5'} />
+                <Save size={20} strokeWidth={2.3} className="text-white group-hover:scale-105 transition-transform mb-0.5" />
               )}
-              <span className="text-[11px] font-bold leading-tight text-center">
+              <span className="text-[11px] font-extrabold leading-tight text-center tracking-tight">
                 {editingSale ? 'Update (F5)' : autoPrintOnSave ? 'Save & Print (F5)' : 'Save (F5)'}
               </span>
             </button>
 
             <label
-              className="hidden sm:flex flex-col items-center justify-center px-2 py-1 rounded-lg hover:bg-white/80 border border-transparent hover:border-slate-300 cursor-pointer text-[10px] font-semibold text-slate-600 select-none"
+              className={`hidden sm:flex flex-col items-center justify-center min-w-[74px] min-h-[54px] px-2.5 py-1.5 rounded-xl border-2 cursor-pointer text-[11px] font-bold shadow-xs hover:shadow-md active:scale-95 transition select-none ${
+                autoPrintOnSave
+                  ? 'bg-gradient-to-b from-violet-100 to-purple-100 border-violet-500 text-violet-950'
+                  : 'bg-gradient-to-b from-violet-50/80 to-white hover:from-violet-100/70 hover:to-violet-50 border-violet-300 text-violet-900'
+              }`}
               title="Automatically open Print Voucher view immediately after F5 Save"
             >
               <input
                 type="checkbox"
                 checked={autoPrintOnSave}
                 onChange={(e) => setAutoPrintOnSave(e.target.checked)}
-                className="rounded border-slate-300 text-blue-600 h-3.5 w-3.5 mb-0.5"
+                className="rounded border-violet-400 text-violet-600 focus:ring-violet-500 h-4 w-4 mb-1 cursor-pointer"
               />
-              <span>Auto Print</span>
+              <span className="leading-tight">Auto Print</span>
             </label>
 
             <button
               type="button"
               onClick={() => setAttachModalOpen(true)}
-              className="relative flex flex-col items-center justify-center min-w-[68px] px-2.5 py-1.5 rounded-lg hover:bg-white/90 border border-transparent hover:border-slate-300 transition text-slate-800 group"
+              className="relative flex flex-col items-center justify-center min-w-[78px] min-h-[54px] px-3 py-1.5 rounded-xl bg-gradient-to-b from-indigo-50 to-indigo-100/85 hover:from-indigo-100 hover:to-indigo-200/85 border-2 border-indigo-400 text-indigo-950 shadow-xs hover:shadow-md active:scale-95 transition cursor-pointer group"
               title="Attach delivery notes, LPOs, or payment slips"
             >
-              <Paperclip size={20} className="text-slate-600 group-hover:text-indigo-600 mb-0.5" />
-              <span className="text-[11px] font-semibold leading-tight text-center">Attach File</span>
+              <Paperclip size={20} strokeWidth={2.3} className="text-indigo-600 group-hover:scale-105 transition-transform mb-0.5" />
+              <span className="text-[11px] font-bold leading-tight text-center tracking-tight">Attach File</span>
               {attachments.length > 0 && (
-                <span className="absolute top-1 right-2 rounded-full bg-indigo-600 text-white text-[9px] font-black px-1.5">
+                <span className="absolute -top-1.5 -right-1.5 rounded-full bg-indigo-600 text-white text-[10px] font-black px-1.5 py-0.2 border-2 border-white shadow-xs">
                   {attachments.length}
                 </span>
               )}
@@ -1095,24 +1099,25 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
             <button
               type="button"
               onClick={handleShowPreview}
-              className="flex flex-col items-center justify-center min-w-[82px] px-2.5 py-1.5 rounded-lg hover:bg-white/90 border border-transparent hover:border-slate-300 transition text-slate-800 group"
+              className="flex flex-col items-center justify-center min-w-[98px] min-h-[54px] px-3 py-1.5 rounded-xl bg-gradient-to-b from-amber-50 to-orange-100/80 hover:from-amber-100 hover:to-orange-200/80 border-2 border-amber-400 text-amber-950 shadow-xs hover:shadow-md active:scale-95 transition cursor-pointer group"
               title="Preview fiscal voucher before posting (F3)"
             >
-              <FileSearch size={20} className="text-slate-600 group-hover:text-blue-600 mb-0.5" />
-              <span className="text-[11px] font-semibold leading-tight text-center">Show Preview (F3)</span>
+              <FileSearch size={20} strokeWidth={2.3} className="text-amber-600 group-hover:scale-105 transition-transform mb-0.5" />
+              <span className="text-[11px] font-bold leading-tight text-center tracking-tight">Show Preview (F3)</span>
             </button>
 
             <button
               type="button"
               onClick={handleRefreshAll}
-              className="flex flex-col items-center justify-center min-w-[68px] px-2.5 py-1.5 rounded-lg hover:bg-white/90 border border-transparent hover:border-slate-300 transition text-slate-800 group"
+              className="flex flex-col items-center justify-center min-w-[80px] min-h-[54px] px-3 py-1.5 rounded-xl bg-gradient-to-b from-sky-50 to-cyan-100/85 hover:from-sky-100 hover:to-cyan-200/85 border-2 border-sky-400 text-sky-950 shadow-xs hover:shadow-md active:scale-95 transition cursor-pointer group"
               title="Refresh stock balances, customers, and voucher sequence (F6)"
             >
               <RefreshCw
                 size={20}
-                className={`text-sky-600 mb-0.5 ${loadingMaster ? 'animate-spin' : ''}`}
+                strokeWidth={2.3}
+                className={`text-sky-600 group-hover:scale-105 transition-transform mb-0.5 ${loadingMaster ? 'animate-spin' : ''}`}
               />
-              <span className="text-[11px] font-semibold leading-tight text-center">Refresh (F6)</span>
+              <span className="text-[11px] font-bold leading-tight text-center tracking-tight">Refresh (F6)</span>
             </button>
 
             <button
@@ -1121,11 +1126,11 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                 if (onClose) onClose();
                 else navigate(-1);
               }}
-              className="flex flex-col items-center justify-center min-w-[58px] px-2.5 py-1.5 rounded-lg hover:bg-rose-50 border border-transparent hover:border-rose-300 transition text-slate-800 group"
+              className="flex flex-col items-center justify-center min-w-[66px] min-h-[54px] px-3 py-1.5 rounded-xl bg-gradient-to-b from-rose-50 to-rose-100/85 hover:from-rose-100 hover:to-rose-200/85 border-2 border-rose-400 text-rose-950 shadow-xs hover:shadow-md active:scale-95 transition cursor-pointer group"
               title="Exit Sales Voucher screen"
             >
-              <XCircle size={20} className="text-rose-600 mb-0.5" />
-              <span className="text-[11px] font-semibold leading-tight text-center">Exit</span>
+              <XCircle size={20} strokeWidth={2.3} className="text-rose-600 group-hover:scale-105 transition-transform mb-0.5" />
+              <span className="text-[11px] font-bold leading-tight text-center tracking-tight">Exit</span>
             </button>
           </div>
 
