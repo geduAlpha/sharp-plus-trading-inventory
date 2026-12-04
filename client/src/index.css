@@ -691,3 +691,34 @@ html[data-theme="glass"] .dynamic-themed-sidebar {
   border-color: var(--sb-divider) !important;
 }
 
+@keyframes comingSoonSlideRtl {
+  0% {
+    transform: translateX(100%);
+  }
+  100% {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes slideInFromRight {
+  0% {
+    opacity: 0;
+    transform: translateX(48px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-coming-soon-rtl {
+  display: inline-flex;
+  min-width: 100%;
+  animation: comingSoonSlideRtl 9s linear infinite;
+}
+
+.animate-slide-in-right {
+  animation: slideInFromRight 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+

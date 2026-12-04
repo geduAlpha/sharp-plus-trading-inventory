@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import SearchableSelect from '../common/SearchableSelect';
+import ComingSoonNotice from '../common/ComingSoonNotice';
 import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
 import { useThemeSidebar } from '../../context/ThemeSidebarContext';
@@ -811,17 +812,7 @@ export default function RolePrivilegesManager() {
   }, [workingStaffPermissions, workingRolePermissions, selectedStaff]);
 
   if (!canManageRoles) {
-    return (
-      <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-8 text-center space-y-3">
-        <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
-          <ShieldAlert size={24} />
-        </div>
-        <h3 className="text-base font-bold text-slate-800">Access Restricted</h3>
-        <p className="text-xs text-slate-600 max-w-md mx-auto">
-          The Role Privileges &amp; Access Control Matrix is reserved exclusively for the System Developer &amp; Owner and System Administrators.
-        </p>
-      </div>
-    );
+    return <ComingSoonNotice compact />;
   }
 
   return (

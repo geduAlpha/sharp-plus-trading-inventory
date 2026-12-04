@@ -9,6 +9,7 @@ import api from '../../api/axios';
 import { useThemeSidebar } from '../../context/ThemeSidebarContext';
 import { useAuth } from '../../context/AuthContext';
 import Card from '../ui/Card';
+import ComingSoonNotice from '../common/ComingSoonNotice';
 import Button from '../ui/Button';
 
 const MODULE_CATALOG = [
@@ -279,17 +280,7 @@ export default function ModuleManagement({ targetCompanyId = null } = {}) {
   };
 
   if (!isDeveloper) {
-    return (
-      <Card className="p-6 flex flex-col items-center text-center gap-3">
-        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-red-50 border border-red-100">
-          <ShieldAlert className="text-red-500" size={28} />
-        </div>
-        <h3 className="text-base font-bold text-slate-800">Access Restricted</h3>
-        <p className="text-sm text-slate-500 max-w-xs">
-          Module management is exclusively available to the System Owner & Developer. Contact your system administrator for access.
-        </p>
-      </Card>
-    );
+    return <ComingSoonNotice compact />;
   }
 
   return (

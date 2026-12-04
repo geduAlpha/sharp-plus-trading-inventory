@@ -974,7 +974,7 @@ export default function Reports({ defaultTab } = {}) {
   const [toTime, setToTime] = useState('');
   const [timeFilterPreset, setTimeFilterPreset] = useState('all');
   const [activePreset, setActivePreset] = useState('month');
-  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [selectedCategory, setSelectedCategory] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('all');
   const [stockSearch, setStockSearch] = useState('');
 
@@ -984,12 +984,12 @@ export default function Reports({ defaultTab } = {}) {
   const [catalogCategories, setCatalogCategories] = useState(['Articles']);
   const [catalogArticles, setCatalogArticles] = useState([]);
   const [catalogStores, setCatalogStores] = useState(['Main store']);
-  const [gslFilter, setGslFilter] = useState('Item');
-  const [storeFilter, setStoreFilter] = useState('Main store');
-  const [articleFilter, setArticleFilter] = useState('all');
+  const [gslFilter, setGslFilter] = useState('');
+  const [storeFilter, setStoreFilter] = useState('');
+  const [articleFilter, setArticleFilter] = useState('');
   const [removeZeroBalance, setRemoveZeroBalance] = useState(false);
   const [transactedArticles, setTransactedArticles] = useState(false);
-  const [activeArticles, setActiveArticles] = useState('A'); // 'A' | 'All' | 'I'
+  const [activeArticles, setActiveArticles] = useState(''); // '' | 'A' | 'All' | 'I'
   const [serialBinCardData, setSerialBinCardData] = useState(null);
   const [serialBinCardLoading, setSerialBinCardLoading] = useState(false);
   const [expandedArticles, setExpandedArticles] = useState({});
@@ -1007,6 +1007,7 @@ export default function Reports({ defaultTab } = {}) {
   const [binCardLoadingIds, setBinCardLoadingIds] = useState({});
   const [stockReportShown, setStockReportShown] = useState(false);
   const [stockFiltersPending, setStockFiltersPending] = useState(false);
+  const [otherReportShown, setOtherReportShown] = useState(false);
   const [appliedStockFilters, setAppliedStockFilters] = useState(null);
   const hasFilterMountedRef = useRef(false);
   const skipNextHideRef = useRef(false);
@@ -1203,7 +1204,7 @@ export default function Reports({ defaultTab } = {}) {
       } else if (tab === 'stock_balance') {
         params.dateCriteria = dateCriteria;
         params.enquiryDate = enquiryDate;
-        params.activeArticles = activeArticles;
+        params.activeArticles = activeArticles || 'All';
         params.removeZeroBalance = removeZeroBalance;
         params.transactedArticles = transactedArticles;
         if (gslFilter && gslFilter !== 'all') params.gsl = gslFilter;
@@ -1274,12 +1275,13 @@ export default function Reports({ defaultTab } = {}) {
       });
   }, [tab]);
 
-  // Auto-load non-Stock-Balance tabs; Stock Balance requires explicit Show click
+  // All report tabs require explicit Show click after selecting filters/dates
   useEffect(() => {
+    setOtherReportShown(false);
     if (tab !== 'stock_balance') {
-      load();
+      setData(null);
     }
-  }, [tab, load]);
+  }, [tab, date, from, to, fromTime, toTime]);
 
   // Hide results & require Show whenever Stock Balance filter criteria change
   useEffect(() => {
@@ -1308,7 +1310,7 @@ export default function Reports({ defaultTab } = {}) {
       const params = {
         dateCriteria,
         enquiryDate,
-        activeArticles,
+        activeArticles: activeArticles || 'All',
         removeZeroBalance,
         transactedArticles,
       };
@@ -2436,18 +2438,20 @@ export default function Reports({ defaultTab } = {}) {
                     <SearchableSelect
                       value={gslFilter}
                       onChange={e => setGslFilter(e.target.value)}
+                      placeholder="-- Select GSL --"
                       className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-blue-500 pr-8 font-medium appearance-none"
                     >
+                      <option value="">-- Select GSL --</option>
                       <option value="Item">Item</option>
                       <option value="all">All</option>
                       <option value="Raw Material">Raw Material</option>
                       <option value="Finished Product">Finished Product</option>
                       <option value="Trading Item">Trading Item</option>
                     </SearchableSelect>
-                    {gslFilter && gslFilter !== 'all' && (
+                    {Boolean(gslFilter) && (
                       <button
                         type="button"
-                        onClick={() => setGslFilter('all')}
+                        onClick={() => setGslFilter('')}
                         title="Clear GSL filter"
                         className="absolute right-6 top-2 text-slate-400 hover:text-slate-600"
                       >
@@ -2465,19 +2469,21 @@ export default function Reports({ defaultTab } = {}) {
                       value={selectedCategory}
                       onChange={e => {
                         setSelectedCategory(e.target.value);
-                        setArticleFilter('all');
+                        setArticleFilter('');
                       }}
+                      placeholder="-- Select Category --"
                       className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-blue-500 pr-8 font-medium appearance-none"
                     >
+                      <option value="">-- Select Category --</option>
                       <option value="all">All Categories ({categoryOptions.length})</option>
                       {categoryOptions.map(c => (
                         <option key={c} value={c}>{c}</option>
                       ))}
                     </SearchableSelect>
-                    {selectedCategory && selectedCategory !== 'all' && (
+                    {Boolean(selectedCategory) && (
                       <button
                         type="button"
-                        onClick={() => { setSelectedCategory('all'); setArticleFilter('all'); }}
+                        onClick={() => { setSelectedCategory(''); setArticleFilter(''); }}
                         title="Clear Category filter"
                         className="absolute right-6 top-2 text-slate-400 hover:text-slate-600"
                       >
@@ -2499,8 +2505,10 @@ export default function Reports({ defaultTab } = {}) {
                     <SearchableSelect
                       value={articleFilter}
                       onChange={e => setArticleFilter(e.target.value)}
+                      placeholder="-- Select Article --"
                       className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-blue-500 pr-8 font-medium appearance-none truncate"
                     >
+                      <option value="">-- Select Article --</option>
                       <option value="all">
                         {selectedCategory && selectedCategory !== 'all'
                           ? `All Articles in ${selectedCategory} (${hierarchicalArticleGroups.reduce((s, g) => s + g.articles.length, 0)})`
@@ -2516,10 +2524,10 @@ export default function Reports({ defaultTab } = {}) {
                         </optgroup>
                       ))}
                     </SearchableSelect>
-                    {articleFilter && articleFilter !== 'all' && (
+                    {Boolean(articleFilter) && (
                       <button
                         type="button"
-                        onClick={() => setArticleFilter('all')}
+                        onClick={() => setArticleFilter('')}
                         title="Clear Article filter"
                         className="absolute right-6 top-2 text-slate-400 hover:text-slate-600"
                       >
@@ -2541,18 +2549,20 @@ export default function Reports({ defaultTab } = {}) {
                     <SearchableSelect
                       value={storeFilter}
                       onChange={e => setStoreFilter(e.target.value)}
+                      placeholder="-- Select Store --"
                       className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-blue-500 pr-8 font-medium appearance-none"
                     >
+                      <option value="">-- Select Store --</option>
                       <option value="Main store">Main store</option>
                       <option value="all">All Stores</option>
                       {storeOptions.filter(s => s !== 'all' && s.toLowerCase() !== 'main store').map(s => (
                         <option key={s} value={s}>{s}</option>
                       ))}
                     </SearchableSelect>
-                    {storeFilter && storeFilter !== 'all' && (
+                    {Boolean(storeFilter) && (
                       <button
                         type="button"
-                        onClick={() => setStoreFilter('all')}
+                        onClick={() => setStoreFilter('')}
                         title="Clear Store filter"
                         className="absolute right-6 top-2 text-slate-400 hover:text-slate-600"
                       >
@@ -2592,12 +2602,24 @@ export default function Reports({ defaultTab } = {}) {
                     <SearchableSelect
                       value={activeArticles}
                       onChange={e => setActiveArticles(e.target.value)}
+                      placeholder="-- Select Status --"
                       className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-blue-500 pr-8 font-medium appearance-none"
                     >
+                      <option value="">-- Select Status --</option>
                       <option value="A">A</option>
                       <option value="All">All</option>
                       <option value="I">I</option>
                     </SearchableSelect>
+                    {Boolean(activeArticles) && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveArticles('')}
+                        title="Clear Active Articles status"
+                        className="absolute right-6 top-2 text-slate-400 hover:text-slate-600"
+                      >
+                        <X size={12} />
+                      </button>
+                    )}
                     <ChevronDown size={14} className="pointer-events-none absolute right-2 top-2 text-slate-400" />
                   </div>
                 </div>
@@ -2883,10 +2905,11 @@ export default function Reports({ defaultTab } = {}) {
               {stockFiltersPending ? 'Filter Selection Changed — Click Show to Update' : 'Select Criteria and Click Show to View Report'}
             </h3>
             <p className="text-xs text-slate-500 max-w-xl mx-auto">
-              Selected status: <strong className="text-slate-700">GSL:</strong> {gslFilter} ·{' '}
-              <strong className="text-slate-700">Category:</strong> {selectedCategory === 'all' ? 'All' : selectedCategory} ·{' '}
-              <strong className="text-slate-700">Store:</strong> {storeFilter} ·{' '}
-              <strong className="text-slate-700">Active:</strong> {activeArticles} ·{' '}
+              Selected status: <strong className="text-slate-700">GSL:</strong> {gslFilter ? (gslFilter === 'all' ? 'All' : gslFilter) : 'Not Selected'} ·{' '}
+              <strong className="text-slate-700">Category:</strong> {selectedCategory ? (selectedCategory === 'all' ? 'All' : selectedCategory) : 'Not Selected'} ·{' '}
+              <strong className="text-slate-700">Article:</strong> {articleFilter ? (articleFilter === 'all' ? 'All' : (rawArticlesList.find(a => a._id === articleFilter)?.name || 'Selected')) : 'Not Selected'} ·{' '}
+              <strong className="text-slate-700">Store:</strong> {storeFilter ? (storeFilter === 'all' ? 'All Stores' : storeFilter) : 'Not Selected'} ·{' '}
+              <strong className="text-slate-700">Active:</strong> {activeArticles || 'Not Selected'} ·{' '}
               <strong className="text-slate-700">Date:</strong>{' '}
               {dateCriteria === 'at_the_day_of'
                 ? `At The Day Of (${enquiryDate})`
@@ -2908,54 +2931,98 @@ export default function Reports({ defaultTab } = {}) {
         </div>
       )}
 
-      {/* ── Standard Date filter bar for other tabs ── */}
-      {tab !== 'stock_balance' && (
-        <div className="flex flex-wrap items-center gap-3">
-          {tab !== 'stock' && (
-            <DateRangeDropdown
-              from={tab === 'daily' ? date : from}
-              to={tab === 'daily' ? date : to}
-              allowClear={tab !== 'daily'}
-              onChange={({ from: nf, to: nt }) => {
-                if (tab === 'daily') {
-                  if (nt || nf) setDate(nt || nf);
-                } else {
-                  setFrom(nf);
-                  setTo(nt);
-                }
+      {/* ── Standard Date & Show filter bar for other report tabs ── */}
+      {tab !== 'stock_balance' && tab !== 'inventory_count' && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs border-t-4 border-t-orange-500">
+            <button
+              type="button"
+              onClick={() => {
+                setOtherReportShown(true);
+                load();
               }}
-            />
-          )}
-          {tab !== 'stock' && (
-            <div className="flex items-center gap-2 pl-2 border-l border-ink-200">
-              <label className="flex items-center gap-1.5 text-xs font-semibold text-ink-500">
-                <Clock size={13} className="text-blue-600" />
-                Time:
-                <input
-                  type="time"
-                  value={fromTime}
-                  onChange={e => setFromTime(e.target.value)}
-                  className="rounded-lg border border-ink-200 px-2 py-1 text-xs outline-none focus:border-blue-500 font-mono"
-                  title="From Time (HH:mm)"
-                />
-                <span className="text-ink-400">to</span>
-                <input
-                  type="time"
-                  value={toTime}
-                  onChange={e => setToTime(e.target.value)}
-                  className="rounded-lg border border-ink-200 px-2 py-1 text-xs outline-none focus:border-blue-500 font-mono"
-                  title="To Time (HH:mm)"
-                />
-              </label>
-              {(fromTime || toTime) && (
-                <button
-                  type="button"
-                  onClick={() => { setFromTime(''); setToTime(''); }}
-                  className="text-xs text-blue-600 hover:text-blue-800 font-semibold cursor-pointer"
-                >
-                  ✕ Clear Time
-                </button>
-              )}
+              disabled={loading}
+              className={`relative inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white px-4 py-2 text-xs font-bold shadow-sm transition cursor-pointer disabled:opacity-70 ${
+                !otherReportShown ? 'ring-2 ring-amber-400 ring-offset-2' : ''
+              }`}
+              title="Apply selected criteria and Show Report Data"
+            >
+              <BinocularsIcon className={`h-4 w-4 text-white ${loading ? 'animate-pulse' : ''}`} />
+              <span>Show</span>
+            </button>
+            {tab !== 'stock' && (
+              <DateRangeDropdown
+                from={tab === 'daily' ? date : from}
+                to={tab === 'daily' ? date : to}
+                allowClear={tab !== 'daily'}
+                onChange={({ from: nf, to: nt }) => {
+                  if (tab === 'daily') {
+                    if (nt || nf) setDate(nt || nf);
+                  } else {
+                    setFrom(nf);
+                    setTo(nt);
+                  }
+                }}
+              />
+            )}
+            {tab !== 'stock' && (
+              <div className="flex items-center gap-2 pl-2 border-l border-ink-200">
+                <label className="flex items-center gap-1.5 text-xs font-semibold text-ink-500">
+                  <Clock size={13} className="text-blue-600" />
+                  Time:
+                  <input
+                    type="time"
+                    value={fromTime}
+                    onChange={e => setFromTime(e.target.value)}
+                    className="rounded-lg border border-ink-200 px-2 py-1 text-xs outline-none focus:border-blue-500 font-mono"
+                    title="From Time (HH:mm)"
+                  />
+                  <span className="text-ink-400">to</span>
+                  <input
+                    type="time"
+                    value={toTime}
+                    onChange={e => setToTime(e.target.value)}
+                    className="rounded-lg border border-ink-200 px-2 py-1 text-xs outline-none focus:border-blue-500 font-mono"
+                    title="To Time (HH:mm)"
+                  />
+                </label>
+                {(fromTime || toTime) && (
+                  <button
+                    type="button"
+                    onClick={() => { setFromTime(''); setToTime(''); }}
+                    className="text-xs text-blue-600 hover:text-blue-800 font-semibold cursor-pointer"
+                  >
+                    ✕ Clear Time
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {!otherReportShown && !loading && (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center shadow-2xs space-y-3">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 border border-blue-200">
+                <BinocularsIcon className="h-6 w-6" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-sm font-extrabold text-slate-900">
+                  Select Criteria and Click Show to View {currentTab?.label || 'Report'}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Report records remain hidden until you confirm your filter criteria and click <strong>Show</strong>.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setOtherReportShown(true);
+                  load();
+                }}
+                className="inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 text-xs font-bold shadow-sm transition cursor-pointer"
+              >
+                <BinocularsIcon className="h-4 w-4 text-white" />
+                <span>Show Report</span>
+              </button>
             </div>
           )}
         </div>
@@ -5210,7 +5277,7 @@ export default function Reports({ defaultTab } = {}) {
       {/* ════════════════════════════════════════════════════════════════
           SUMMARY (Overview)
       ════════════════════════════════════════════════════════════════ */}
-      {!loading && tab === 'summary' && data && (
+      {!loading && tab === 'summary' && otherReportShown && data && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
             {data.summary?.map(s => (
@@ -5231,7 +5298,7 @@ export default function Reports({ defaultTab } = {}) {
       {/* ════════════════════════════════════════════════════════════════
           DAILY
       ════════════════════════════════════════════════════════════════ */}
-      {!loading && tab === 'daily' && data && (
+      {!loading && tab === 'daily' && otherReportShown && data && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Stat label="Total stock IN" value={data.stockIn} color="text-emerald-700" />
@@ -5267,7 +5334,7 @@ export default function Reports({ defaultTab } = {}) {
           PER-VOUCHER TABS (cash_grv / credit_grv / fresh_bazaar /
                             pos_adjustment / disposal / neg_adjustment)
       ════════════════════════════════════════════════════════════════ */}
-      {!loading && ['cash_grv', 'credit_grv', 'fresh_bazaar', 'pos_adjustment', 'disposal', 'neg_adjustment'].includes(tab) && data && (
+      {!loading && ['cash_grv', 'credit_grv', 'fresh_bazaar', 'pos_adjustment', 'disposal', 'neg_adjustment'].includes(tab) && otherReportShown && data && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Stat label="Vouchers" value={data.count} />
@@ -5299,7 +5366,7 @@ export default function Reports({ defaultTab } = {}) {
       {/* ════════════════════════════════════════════════════════════════
           STOCK LEVELS
       ════════════════════════════════════════════════════════════════ */}
-      {!loading && tab === 'stock' && data && (
+      {!loading && tab === 'stock' && otherReportShown && data && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Stat label="Total materials" value={data.count} />
@@ -5330,7 +5397,7 @@ export default function Reports({ defaultTab } = {}) {
       {/* ════════════════════════════════════════════════════════════════
           PURCHASES
       ════════════════════════════════════════════════════════════════ */}
-      {!loading && tab === 'purchases' && data && (
+      {!loading && tab === 'purchases' && otherReportShown && data && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Stat label="Total purchases" value={data.count} />
