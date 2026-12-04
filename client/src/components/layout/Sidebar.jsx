@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { ChevronDown, Lock, Building2, X, ArrowRight, Menu } from 'lucide-react';
+import { ChevronDown, Lock, Building2, X, ArrowRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useThemeSidebar } from '../../context/ThemeSidebarContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -929,7 +929,7 @@ export default function Sidebar({ open, onClose, collapsed = true, onToggleColla
         <div
           className={`flex items-center gap-2 py-4 border-b sidebar-divider ${
             isDark ? 'border-slate-800' : 'border-slate-100'
-          } ${collapsed ? 'flex-col justify-center px-2' : 'justify-between px-4'}`}
+          } ${collapsed ? 'justify-center px-2' : 'px-4'}`}
         >
           <NavLink
             to="/"
@@ -955,20 +955,6 @@ export default function Sidebar({ open, onClose, collapsed = true, onToggleColla
               </div>
             )}
           </NavLink>
-          {typeof onToggleCollapse === 'function' && (
-            <button
-              type="button"
-              onClick={onToggleCollapse}
-              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              className={`hidden lg:inline-flex items-center justify-center p-1.5 rounded-lg transition shrink-0 ${
-                isDark
-                  ? 'text-slate-400 hover:bg-white/10 hover:text-white'
-                  : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
-              }`}
-            >
-              <Menu size={16} />
-            </button>
-          )}
         </div>
 
         {/* ── Nav Sections ── */}
