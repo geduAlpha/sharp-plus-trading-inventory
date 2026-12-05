@@ -2719,8 +2719,8 @@ export default function Settings() {
             </div>
           )}
 
-          {/* Real-Time Functional Save Badge (Header Location) */}
-          {hasUnsavedPerms && (
+          {/* Real-Time Functional Save Badge (Header Location — shown only outside Role Privileges tab) */}
+          {hasUnsavedPerms && currentTab !== 'permissions' && (
             <button
               type="button"
               onClick={handleSystemSubmit}
@@ -3813,42 +3813,9 @@ export default function Settings() {
         </div>
       )}
 
-      {/* ── Tab: Role Privileges (Exact Match to Screenshot) ── */}
+      {/* ── Tab: Role Privileges ── */}
       {currentTab === 'permissions' && (hasRole('admin') || user?.role === 'developer') && (
         <div className="space-y-6 w-full max-w-6xl">
-          {/* Floating Functional Quick-Save Widget (Specific Fixed Bottom-Right Location) */}
-          {(hasUnsavedPerms || hasUnsavedUserPerms) && (
-            <div className="fixed bottom-6 right-8 z-50 flex items-center gap-3 animate-in fade-in slide-in-from-bottom-4 duration-300">
-              <button
-                type="button"
-                onClick={privilegeScope === 'user' ? handleSaveUserPermissions : handleSystemSubmit}
-                disabled={systemSaving || savingUserPerms}
-                className="group flex items-center gap-3 rounded-2xl bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-700 hover:to-amber-600 text-white px-5 py-3 text-xs font-black shadow-2xl hover:shadow-amber-500/30 transition-all duration-200 active:scale-95 ring-4 ring-amber-400/30 cursor-pointer"
-                title="Click to save privileges permanently to database"
-              >
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/20 text-white shadow-xs">
-                  <Save size={17} className={(systemSaving || savingUserPerms) ? 'animate-spin' : 'group-hover:scale-110 transition-transform'} />
-                </div>
-                <div className="text-left leading-tight pr-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="relative flex h-2 w-2">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-80" />
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-white" />
-                    </span>
-                    <span className="text-[10px] uppercase tracking-wider text-amber-100 font-bold">Unsaved Changes</span>
-                  </div>
-                  <p className="text-xs font-black text-white mt-0.5">
-                    {(systemSaving || savingUserPerms)
-                      ? 'Saving to Database…'
-                      : privilegeScope === 'user'
-                        ? `Save ${selectedUserObj?.name || 'User'} Access`
-                        : 'Save Changes Now'}
-                  </p>
-                </div>
-              </button>
-            </div>
-          )}
-
           {systemSuccess && currentTab === 'permissions' && (
             <div className="sticky top-2 z-40 flex items-center justify-between gap-3 rounded-2xl bg-emerald-600 text-white p-4 shadow-xl border border-emerald-500 animate-in fade-in duration-300">
               <div className="flex items-center gap-3">
@@ -3901,10 +3868,10 @@ export default function Settings() {
             </div>
           )}
 
-          {/* Scope Switcher: System Role Privileges vs Selected User Access */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-ink-100 shadow-xs">
+          {/* Role Privileges Sticky Header: Scope Switcher & Single Save Action */}
+          <div className="sticky top-2 z-30 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white/95 backdrop-blur-md p-4 rounded-2xl border border-ink-100 shadow-sm">
             <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-xs">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-xs flex-shrink-0">
                 {privilegeScope === 'user' ? <User size={22} /> : <Shield size={22} />}
               </div>
               <div>
@@ -3919,34 +3886,65 @@ export default function Settings() {
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200 self-start sm:self-auto">
+            <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-auto">
+              <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setPrivilegeScope('role')}
+                  className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${privilegeScope === 'role'
+                      ? 'bg-white text-blue-700 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                >
+                  <Shield size={14} className={privilegeScope === 'role' ? 'text-blue-600' : 'text-slate-400'} />
+                  <span>By System Role</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPrivilegeScope('user')}
+                  className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${privilegeScope === 'user'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                >
+                  <Users size={14} className={privilegeScope === 'user' ? 'text-white' : 'text-slate-400'} />
+                  <span>By Selected User</span>
+                  {usersList.length > 0 && (
+                    <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${privilegeScope === 'user' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
+                      }`}>
+                      {usersList.length}
+                    </span>
+                  )}
+                </button>
+              </div>
+
               <button
                 type="button"
-                onClick={() => setPrivilegeScope('role')}
-                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${privilegeScope === 'role'
-                    ? 'bg-white text-blue-700 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                  }`}
+                onClick={privilegeScope === 'user' ? handleSaveUserPermissions : handleSystemSubmit}
+                disabled={privilegeScope === 'user' ? (savingUserPerms || !selectedUserId) : systemSaving}
+                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold text-white shadow-sm transition active:scale-[0.98] disabled:opacity-50 cursor-pointer ${
+                  (privilegeScope === 'user' ? hasUnsavedUserPerms : hasUnsavedPerms)
+                    ? 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 ring-2 ring-amber-300/60'
+                    : 'bg-blue-600 hover:bg-blue-700'
+                }`}
+                title={
+                  privilegeScope === 'user'
+                    ? `Save ${selectedUserObj?.name || 'selected user'} access changes`
+                    : 'Save role privilege changes'
+                }
               >
-                <Shield size={14} className={privilegeScope === 'role' ? 'text-blue-600' : 'text-slate-400'} />
-                <span>By System Role</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setPrivilegeScope('user')}
-                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${privilegeScope === 'user'
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                  }`}
-              >
-                <Users size={14} className={privilegeScope === 'user' ? 'text-white' : 'text-slate-400'} />
-                <span>By Selected User</span>
-                {usersList.length > 0 && (
-                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${privilegeScope === 'user' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
-                    }`}>
-                    {usersList.length}
+                {(privilegeScope === 'user' ? hasUnsavedUserPerms : hasUnsavedPerms) && !(privilegeScope === 'user' ? savingUserPerms : systemSaving) && (
+                  <span className="relative flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-80" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-white" />
                   </span>
                 )}
+                <Save size={14} className={(privilegeScope === 'user' ? savingUserPerms : systemSaving) ? 'animate-spin' : ''} />
+                <span>
+                  {(privilegeScope === 'user' ? savingUserPerms : systemSaving)
+                    ? 'Saving Changes…'
+                    : 'Save Changes'}
+                </span>
               </button>
             </div>
           </div>
@@ -3978,14 +3976,6 @@ export default function Settings() {
                       className="inline-flex items-center gap-1.5 rounded-xl border border-ink-200 bg-white px-3.5 py-2 text-xs font-semibold text-ink-600 hover:bg-ink-50 transition shadow-xs"
                     >
                       <RotateCcw size={13} /> Reset Defaults
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleSystemSubmit}
-                      disabled={systemSaving}
-                      className="inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 px-4 py-2 text-xs font-bold text-white shadow-sm transition disabled:opacity-50"
-                    >
-                      <Save size={14} /> {systemSaving ? 'Saving Changes…' : 'Save Changes'}
                     </button>
                   </div>
                 </div>
@@ -4110,15 +4100,7 @@ export default function Settings() {
 
                 {/* Save notice footer */}
                 <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-ink-400 pt-3 border-t border-ink-50">
-                  <p>💡 Changes made to capabilities take effect in real-time across user sessions.</p>
-                  <button
-                    type="button"
-                    onClick={handleSystemSubmit}
-                    disabled={systemSaving}
-                    className="self-end inline-flex items-center gap-1.5 font-bold text-blue-600 hover:text-blue-800"
-                  >
-                    <Save size={13} /> {systemSaving ? 'Saving…' : 'Quick Save Matrix'}
-                  </button>
+                  <p>💡 Changes made to capabilities take effect in real-time across user sessions once saved from the header.</p>
                 </div>
               </Card>
 
@@ -4148,14 +4130,6 @@ export default function Settings() {
                     >
                       <RotateCcw size={13} /> Reset Defaults
                     </button>
-                    <Button
-                      type="button"
-                      onClick={handleSystemSubmit}
-                      disabled={systemSaving}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs py-2 px-4 shadow-sm"
-                    >
-                      <Save size={13} /> {systemSaving ? 'Saving Visibility…' : 'Save Changes'}
-                    </Button>
                   </div>
                 </div>
 
@@ -4424,14 +4398,6 @@ export default function Settings() {
                 {/* Table Footer */}
                 <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-ink-400 border-t border-ink-50">
                   <p>🔒 Checking/unchecking a parent folder toggles all submenus beneath it, or expand any group to grant/deny individual task menus word by word.</p>
-                  <button
-                    type="button"
-                    onClick={handleSystemSubmit}
-                    disabled={systemSaving}
-                    className="self-end inline-flex items-center gap-1.5 font-bold text-emerald-600 hover:text-emerald-800"
-                  >
-                    <Save size={13} /> {systemSaving ? 'Saving…' : 'Quick Save Visibility'}
-                  </button>
                 </div>
               </Card>
 
@@ -4458,7 +4424,7 @@ export default function Settings() {
                     </div>
                   </div>
 
-                  {/* Quick Save & Reset Controls */}
+                  {/* Reset Control */}
                   <div className="flex items-center gap-2.5 self-end lg:self-center">
                     <button
                       type="button"
@@ -4468,15 +4434,6 @@ export default function Settings() {
                     >
                       <RotateCcw size={13} className="text-ink-500" />
                       <span>Reset Defaults</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleSystemSubmit}
-                      disabled={systemSaving}
-                      className="inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 px-4 py-2 text-xs font-bold text-white shadow-xs transition active:scale-[0.98] disabled:opacity-50"
-                    >
-                      <Save size={14} />
-                      <span>{systemSaving ? 'Saving…' : 'Save Changes'}</span>
                     </button>
                   </div>
                 </div>
@@ -4710,27 +4667,6 @@ export default function Settings() {
                       <span>Print / Export</span> <span className="font-normal text-[11px] text-ink-500">— Export reports</span>
                     </div>
                   </div>
-
-                  {/* Save & Reset Buttons */}
-                  <div className="flex items-center gap-2.5 self-end lg:self-auto">
-                    <button
-                      type="button"
-                      onClick={handleResetCrudDefaults}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-ink-200 bg-white hover:bg-ink-50 px-3.5 py-2 text-xs font-bold text-ink-600 transition shadow-xs"
-                    >
-                      <RotateCcw size={13} className="text-ink-500" />
-                      <span>Reset Defaults</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleSystemSubmit}
-                      disabled={systemSaving}
-                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 px-5 py-2.5 text-xs font-bold text-white shadow-md transition active:scale-[0.98] disabled:opacity-50"
-                    >
-                      <Save size={15} />
-                      <span>{systemSaving ? 'Saving…' : 'Save Role Permissions'}</span>
-                    </button>
-                  </div>
                 </div>
               </Card>
             </>
@@ -4769,15 +4705,6 @@ export default function Settings() {
                     >
                       <RotateCcw size={13} className={usersLoading ? 'animate-spin' : ''} />
                       <span>{usersLoading ? 'Loading…' : 'Refresh Staff'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleSaveUserPermissions}
-                      disabled={savingUserPerms || !selectedUserId}
-                      className="inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 px-4 py-2 text-xs font-bold text-white shadow-sm transition disabled:opacity-50"
-                    >
-                      <Save size={14} className={savingUserPerms ? 'animate-spin' : ''} />
-                      <span>{savingUserPerms ? 'Saving User Access…' : 'Save User Access'}</span>
                     </button>
                   </div>
                 </div>
@@ -5446,11 +5373,11 @@ export default function Settings() {
                       </table>
                     </div>
 
-                    {/* Bottom Save Bar for User */}
+                    {/* Bottom Info & Reset Bar for User */}
                     <div className="pt-4 border-t border-ink-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="flex items-center gap-2 text-xs text-ink-500 font-semibold">
                         <Sparkles size={14} className="text-blue-600" />
-                        <span>User custom privileges take precedence over all role-based visibility and capability defaults.</span>
+                        <span>User custom privileges take precedence over all role-based visibility and capability defaults. Click Save Changes in the header above to apply.</span>
                       </div>
 
                       <div className="flex items-center gap-2 self-end sm:self-auto">
@@ -5462,33 +5389,11 @@ export default function Settings() {
                           <RotateCcw size={13} />
                           <span>Reset to Base Role</span>
                         </button>
-                        <button
-                          type="button"
-                          onClick={handleSaveUserPermissions}
-                          disabled={savingUserPerms}
-                          className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 px-5 py-2.5 text-xs font-bold text-white shadow-md transition active:scale-[0.98] disabled:opacity-50"
-                        >
-                          <Save size={15} />
-                          <span>{savingUserPerms ? 'Saving User Access…' : `Save ${selectedUserObj?.name || 'User'} Access`}</span>
-                        </button>
                       </div>
                     </div>
                   </Card>
                 </>
               )}
-            </div>
-          )}
-
-          {systemSuccess && currentTab === 'permissions' && (
-            <div className="flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 p-3.5 text-xs font-bold text-emerald-800 shadow-xs">
-              <CheckCircle2 size={16} className="text-emerald-600 flex-shrink-0" />
-              <span>{systemSuccess}</span>
-            </div>
-          )}
-          {systemError && currentTab === 'permissions' && (
-            <div className="flex items-center gap-2 rounded-xl bg-red-50 border border-red-200 p-3.5 text-xs font-bold text-red-800 shadow-xs">
-              <AlertCircle size={16} className="text-red-600 flex-shrink-0" />
-              <span>{systemError}</span>
             </div>
           )}
         </div>
