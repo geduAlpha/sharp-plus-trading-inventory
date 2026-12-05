@@ -506,9 +506,6 @@ export default function SidebarThemeSettings({ targetCompanyId = null } = {}) {
                 <div className="flex items-center justify-between w-full">
                   <p className="text-xs font-black text-slate-900">{theme.name}</p>
                 </div>
-                <p className="text-[10px] text-slate-500 mt-1 leading-snug line-clamp-2">
-                  {theme.description}
-                </p>
               </button>
             );
           })}
@@ -592,7 +589,6 @@ export default function SidebarThemeSettings({ targetCompanyId = null } = {}) {
                     }`}
                 >
                   <span>{style.label}</span>
-                  <span className="text-[10px] text-slate-400 font-normal">{style.description}</span>
                 </button>
               );
             })}
@@ -653,7 +649,6 @@ export default function SidebarThemeSettings({ targetCompanyId = null } = {}) {
                       }`}
                   >
                     <span>{st.label}</span>
-                    <span className="text-[10px] text-slate-400">{st.description}</span>
                   </button>
                 ))}
               </div>

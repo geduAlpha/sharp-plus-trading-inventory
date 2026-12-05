@@ -3783,7 +3783,6 @@ export default function Settings() {
                           </div>
                         </div>
                         <h5 className="font-bold text-xs text-ink-900">{th.name}</h5>
-                        <p className="text-[11px] text-ink-400 mt-0.5 leading-snug">{th.description}</p>
                       </div>
                     </div>
                   );
@@ -3930,9 +3929,6 @@ export default function Settings() {
                       <span className="text-xs font-bold text-ink-800 uppercase tracking-wide">
                         Capability Controls
                       </span>
-                      <span className="text-[11px] text-ink-400">
-                        (Bulk toggle role capabilities across all system roles)
-                      </span>
                     </div>
 
                     <div className="flex items-center gap-2 text-xs">
@@ -4073,9 +4069,6 @@ export default function Settings() {
                       <span className="text-xs font-bold text-ink-800 uppercase tracking-wide">
                         Visibility Controls
                       </span>
-                      <span className="text-[11px] text-ink-400">
-                        (Expand groups or bulk toggle menu &amp; task access across roles)
-                      </span>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -4206,11 +4199,6 @@ export default function Settings() {
                                     <span className="text-[11px] font-black uppercase tracking-widest text-slate-700">
                                       {row.meta.title}
                                     </span>
-                                    {row.meta.subtitle && (
-                                      <span className="text-[11px] text-slate-500 font-medium">
-                                        — {row.meta.subtitle}
-                                      </span>
-                                    )}
                                   </div>
                                 </td>
                               </tr>
@@ -4247,7 +4235,7 @@ export default function Settings() {
 
                                     <div className="min-w-0">
                                       <div className="flex items-center gap-2 flex-wrap">
-                                        <span className={`text-[13px] ${isGroup ? 'font-extrabold text-ink-900' : 'font-semibold text-ink-800'}`}>
+                                        <span className={`text-[13px] ${isGroup ? 'font-extrabold text-ink-900' : 'font-semibold text-ink-800'}`} title={node.desc || ''}>
                                           {node.label}
                                         </span>
                                         {isGroup && leafNodes.length > 0 && (
@@ -4266,11 +4254,6 @@ export default function Settings() {
                                           </code>
                                         )}
                                       </div>
-                                      {node.desc && (
-                                        <p className="text-[11px] text-ink-400 mt-0.5 leading-snug">
-                                          {node.desc}
-                                        </p>
-                                      )}
                                     </div>
                                   </div>
 
@@ -4367,9 +4350,6 @@ export default function Settings() {
                       </span>
                       <span className="text-xs font-bold text-ink-800 uppercase tracking-wide">
                         Bulk Permission Controls
-                      </span>
-                      <span className="text-[11px] text-ink-400">
-                        (Click an action to toggle across all modules and active roles)
                       </span>
                     </div>
 
@@ -4863,7 +4843,6 @@ export default function Settings() {
                                 </td>
                                 <td className="py-3 px-4">
                                   <div className="font-bold text-ink-900">{cap.label}</div>
-                                  <div className="text-[11px] text-ink-400 font-mono mt-0.5">{cap.key}</div>
                                 </td>
                                 <td className="py-3 px-4 text-center">
                                   <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${roleDefault ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500 border border-slate-200'
@@ -5016,11 +4995,6 @@ export default function Settings() {
                                         <span className="text-[11px] font-black uppercase tracking-widest text-slate-700">
                                           {row.meta.title}
                                         </span>
-                                        {row.meta.subtitle && (
-                                          <span className="text-[11px] text-slate-500 font-medium">
-                                            — {row.meta.subtitle}
-                                          </span>
-                                        )}
                                       </div>
                                     </td>
                                   </tr>
@@ -5068,7 +5042,7 @@ export default function Settings() {
 
                                       <div className="min-w-0">
                                         <div className="flex items-center gap-2 flex-wrap">
-                                          <span className={`text-[13px] ${isGroup ? 'font-extrabold text-ink-900' : 'font-semibold text-ink-800'}`}>
+                                          <span className={`text-[13px] ${isGroup ? 'font-extrabold text-ink-900' : 'font-semibold text-ink-800'}`} title={node.desc || ''}>
                                             {node.label}
                                           </span>
                                           {isGroup && leafNodes.length > 0 && (
@@ -5087,11 +5061,6 @@ export default function Settings() {
                                             </span>
                                           )}
                                         </div>
-                                        {node.desc && (
-                                          <p className="text-[11px] text-ink-400 mt-0.5 leading-snug">
-                                            {node.desc}
-                                          </p>
-                                        )}
                                       </div>
                                     </div>
                                   </td>
@@ -6828,14 +6797,9 @@ export default function Settings() {
 
             {/* ── Section 1: Module & Interface Licensing ── */}
             <div className="space-y-4">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2 text-ink-900 font-bold text-sm">
-                  <SlidersHorizontal size={16} className="text-amber-600" />
-                  <span>Module &amp; Interface Licensing</span>
-                </div>
-                <p className="text-xs text-ink-400">
-                  Enable or disable premium Company modules and interface privileges per customer installation. Changes apply immediately across all devices.
-                </p>
+              <div className="flex items-center gap-2 text-ink-900 font-bold text-sm">
+                <SlidersHorizontal size={16} className="text-amber-600" />
+                <span>Module &amp; Interface Licensing</span>
               </div>
 
               <div className="space-y-3">
@@ -6859,9 +6823,6 @@ export default function Settings() {
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-ink-400 leading-normal">
-                          POS Ordering, Captain Order, and Cash Sales. When off, completely hidden from non-developers.
-                        </p>
                       </div>
 
                       <button
@@ -6902,9 +6863,6 @@ export default function Settings() {
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-ink-400 leading-normal">
-                          Customer Digital Menu, QR Table self-ordering, interactive live tracker, and customer reviews. Can be licensed and sold as an independent subsystem.
-                        </p>
                       </div>
 
                       <button
@@ -6945,9 +6903,6 @@ export default function Settings() {
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-ink-400 leading-normal">
-                          Overhead Expenses &amp; Analytics P&amp;L reports. When disabled, completely hidden and locked from non-developer Company accounts.
-                        </p>
                       </div>
 
                       <button
@@ -6988,9 +6943,6 @@ export default function Settings() {
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-ink-400 leading-normal">
-                          Raw Materials, Products catalog, unit conversions, and stock valuation. When off, completely hidden from non-developers.
-                        </p>
                       </div>
 
                       <button
@@ -7031,9 +6983,6 @@ export default function Settings() {
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-ink-400 leading-normal">
-                          When active, Company Admin can change sidebar themes and icon modes in System Settings. When disabled, the entire Appearance card disappears from Company Settings and is controlled exclusively by the developer.
-                        </p>
                       </div>
 
                       <button
@@ -7074,9 +7023,6 @@ export default function Settings() {
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-ink-400 leading-normal">
-                          OFF: Displays classic minimalist icons without colorful squircle boxes (for customers who prefer the original layout).
-                        </p>
                       </div>
 
                       <button
@@ -7101,14 +7047,9 @@ export default function Settings() {
 
             {/* ── Section 2: Sidebar Appearance & Brand Color Theme (Exact Match to Screenshot 2) ── */}
             <div className="space-y-3 pt-4 border-t border-ink-100">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2 text-ink-900 font-bold text-sm">
-                  <Palette size={16} className="text-amber-600" />
-                  <span>Sidebar Appearance &amp; Brand Color Theme</span>
-                </div>
-                <p className="text-xs text-ink-400">
-                  Configure the Company sidebar color palette to match the customer brand identity.
-                </p>
+              <div className="flex items-center gap-2 text-ink-900 font-bold text-sm">
+                <Palette size={16} className="text-amber-600" />
+                <span>Sidebar Appearance &amp; Brand Color Theme</span>
               </div>
 
               {/* 3 Theme Cards matching Screenshot 2 */}
@@ -7173,7 +7114,6 @@ export default function Settings() {
                         </div>
 
                         <h5 className="font-bold text-xs text-ink-900">{th.name}</h5>
-                        <p className="text-[11px] text-ink-400 mt-0.5 leading-snug">{th.description}</p>
                       </div>
                     </div>
                   );
@@ -7183,22 +7123,14 @@ export default function Settings() {
 
             {/* ── Section 3: Administrator Authority Delegation ── */}
             <div className="space-y-3 pt-4 border-t border-ink-100">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2 text-ink-900 font-bold text-sm">
-                  <Shield size={16} className="text-amber-600" />
-                  <span>Administrator Authority Delegation</span>
-                </div>
-                <p className="text-xs text-ink-400">
-                  Grant or revoke special administrative privileges to the System Administrator role.
-                </p>
+              <div className="flex items-center gap-2 text-ink-900 font-bold text-sm">
+                <Shield size={16} className="text-amber-600" />
+                <span>Administrator Authority Delegation</span>
               </div>
 
               <div className="space-y-3 pt-1">
                 <div className="flex items-center justify-between p-4 rounded-2xl border border-ink-100 bg-slate-50/50">
-                  <div className="space-y-0.5 pr-4">
-                    <h5 className="font-bold text-xs text-ink-900">Grant Admin Role Permission Management Authority</h5>
-                    <p className="text-[11px] text-ink-400">Allow System Administrator to view and adjust employee capabilities</p>
-                  </div>
+                  <h5 className="font-bold text-xs text-ink-900 pr-4">Grant Admin Role Permission Management Authority</h5>
                   <input
                     type="checkbox"
                     checked={Boolean(systemForm.allowAdminManagePermissions)}
@@ -7208,10 +7140,7 @@ export default function Settings() {
                 </div>
 
                 <div className="flex items-center justify-between p-4 rounded-2xl border border-ink-100 bg-slate-50/50">
-                  <div className="space-y-0.5 pr-4">
-                    <h5 className="font-bold text-xs text-ink-900">Grant Admin Transaction Void &amp; Delete Authority</h5>
-                    <p className="text-[11px] text-ink-400">Allow System Administrator to void or reverse inventory and sales vouchers</p>
-                  </div>
+                  <h5 className="font-bold text-xs text-ink-900 pr-4">Grant Admin Transaction Void &amp; Delete Authority</h5>
                   <input
                     type="checkbox"
                     checked={Boolean(systemForm.allowAdminVoidDelete)}

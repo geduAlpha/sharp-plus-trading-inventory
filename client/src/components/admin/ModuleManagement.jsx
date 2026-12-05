@@ -335,10 +335,7 @@ export default function ModuleManagement({ targetCompanyId = null } = {}) {
                   <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${mod.iconBg} border border-slate-100`}>
                     <Icon className={mod.iconColor} size={22} />
                   </div>
-                  <div className="min-w-0">
-                    <h3 className="text-sm font-black text-slate-900">{mod.name}</h3>
-                    <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">{mod.description}</p>
-                  </div>
+                  <h3 className="text-sm font-black text-slate-900">{mod.name}</h3>
                 </div>
 
                 {/* Affected items */}
