@@ -1,10 +1,58 @@
 import React from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import ComingSoonNotice from './common/ComingSoonNotice';
 
-const ProtectedRoute = ({ children, roles, capability, navKey }) => {
+const NAV_KEY_LABELS = {
+  dashboard: 'Dashboard',
+  allIds: "All ID's",
+  materials: 'Items',
+  items: 'Items',
+  products: 'Products',
+  employees: 'Employees',
+  suppliers: 'Suppliers',
+  analytics: 'Analytics & P&L',
+  storeOps: 'Stock Management System',
+  stockMovements: 'Stock Management System',
+  movements_cash_grv: 'Cash Goods Receiving Voucher',
+  movements_credit_grv: 'Credit Goods Receiving Voucher',
+  movements_neg_adj: 'Negative Stock Adjustment Voucher',
+  movements_pos_adj: 'Positive Stock Adjustment Voucher',
+  movements_sales_import: 'Import Sales Report',
+  stockManagementVoucherReportUnderStoreOps: 'Stock Management Voucher Report',
+  salesMarketing: 'Sales and Marketing MS',
+  sales_cash: 'Cash Sales',
+  sales_credit: 'Credit Sales',
+  subSystem: 'Sub System',
+  subsystem_sales_marketing: 'Sales and Marketing Management System',
+  subsystem_cash_sales: 'Cash Sales Voucher',
+  subsystem_credit_sales: 'Credit Sales Voucher',
+  subsystem_zeroing_voucher: 'Zeroing Voucher',
+  subsystem_security_report: 'Security Report',
+  subsystem_sales_closing: 'Sales Closing',
+  subsystem_sales_route_mapping: 'Sales Route Mapping',
+  reports: 'Reports',
+  report_summary: 'Overview',
+  report_balance: 'Stock Balance Report',
+  report_daily: 'Daily Report',
+  report_cash_grv: 'Cash GRV Report',
+  report_credit_grv: 'Credit GRV Report',
+  report_pos_adj: '+ve Adjustment Report',
+  report_neg_adj: '−ve Adjustment Report',
+  report_levels: 'Stock Levels',
+  report_purchases: 'Purchase History',
+  purchases: 'Purchases',
+  stockRequests: 'Stock Issue & Request',
+  inventoryCount: 'Inventory Count',
+  staffAccounts: 'Staff Accounts',
+  settings: 'Settings & Studio',
+  erpIntegrations: 'ERP Integrations',
+  recycleBin: 'Recycle Bin',
+};
+
+const ProtectedRoute = ({ children, roles, capability, navKey, moduleName }) => {
   const { user, loading, can, canSeeNav } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -32,7 +80,18 @@ const ProtectedRoute = ({ children, roles, capability, navKey }) => {
   const isRoleDenied = roles && !hasNavAccess && !hasCapAccess && !roles.includes(user.role);
 
   if (isNavDenied || isCapDenied || isRoleDenied) {
-    return <ComingSoonNotice showDashboardLink />;
+    const resolvedModuleName =
+      moduleName ||
+      (navKey ? NAV_KEY_LABELS[navKey] : '') ||
+      (location.pathname && location.pathname !== '/'
+        ? location.pathname
+            .split('/')
+            .filter(Boolean)
+            .slice(-1)[0]
+            .replace(/-/g, ' ')
+            .replace(/\b\w/g, (c) => c.toUpperCase())
+        : '');
+    return <ComingSoonNotice moduleName={resolvedModuleName} showDashboardLink />;
   }
 
   return children;

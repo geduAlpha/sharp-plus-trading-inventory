@@ -691,7 +691,7 @@ html[data-theme="glass"] .dynamic-themed-sidebar {
   border-color: var(--sb-divider) !important;
 }
 
-/* ── Coming Soon Restricted Module Animations (Right-to-Left) ────────── */
+/* ── Coming Soon Restricted Module Animations (Right-to-Left + Dimlight) ────────── */
 @keyframes comingSoonSlideInRtl {
   0% {
     opacity: 0;
@@ -705,10 +705,30 @@ html[data-theme="glass"] .dynamic-themed-sidebar {
 
 @keyframes comingSoonTickerRtl {
   0% {
-    transform: translateX(35%);
+    transform: translateX(38%);
   }
   100% {
     transform: translateX(-55%);
+  }
+}
+
+@keyframes comingSoonDeemlightPulse {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.97);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes comingSoonDeemSweep {
+  0% {
+    transform: translateX(120%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(-140%) skewX(-18deg);
   }
 }
 
@@ -718,5 +738,13 @@ html[data-theme="glass"] .dynamic-themed-sidebar {
 
 .animate-coming-soon-rtl {
   animation: comingSoonTickerRtl 9s linear infinite;
+}
+
+.animate-coming-soon-deemlight {
+  animation: comingSoonDeemlightPulse 4.5s ease-in-out infinite;
+}
+
+.animate-coming-soon-deem-sweep {
+  animation: comingSoonDeemSweep 5.5s ease-in-out infinite;
 }
 

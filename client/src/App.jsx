@@ -142,7 +142,14 @@ function App() {
                 </ProtectedRoute>
               }
             />
-            <Route path="/settings" element={<Settings />} />
+            <Route
+              path="/settings"
+              element={
+                <ProtectedRoute navKey="settings" moduleName="Settings & Studio">
+                  <Settings />
+                </ProtectedRoute>
+              }
+            />
             <Route path="/profile" element={<Settings />} />
             <Route
               path="/erp-integrations"

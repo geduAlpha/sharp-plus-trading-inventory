@@ -19,6 +19,7 @@ import Button from '../components/ui/Button';
 import ExportDropdown from '../components/ui/ExportDropdown';
 import WorkflowBadge from '../components/ui/WorkflowBadge';
 import DateRangeDropdown from '../components/common/DateRangeDropdown';
+import ComingSoonNotice from '../components/common/ComingSoonNotice';
 import { exportToExcel, exportToCSV, exportToPDF } from '../utils/exportUtils';
 import {
   getLocalDateString,
@@ -954,9 +955,13 @@ function InventoryCountPanel() {
 
 // ── Main component ────────────────────────────────────────────────────
 export default function Reports({ defaultTab } = {}) {
-  const { canSeeNav } = useAuth();
+  const { user, canSeeNav } = useAuth();
   const navigate = useNavigate();
   const [tab, setTab] = useState(defaultTab || 'stock_balance');
+
+  useEffect(() => {
+    if (defaultTab) setTab(defaultTab);
+  }, [defaultTab]);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [companyName, setcompanyName] = useState('Sharp Plus');
@@ -2167,6 +2172,19 @@ export default function Reports({ defaultTab } = {}) {
       setTimeout(() => setCopied(false), 2000);
     });
   };
+
+  const activeReportTabMeta = ALL_REPORT_TABS.find((rt) => rt.key === tab);
+  if (
+    user?.role !== 'developer' &&
+    (!canSeeNav('reports') || (activeReportTabMeta?.navKey && !canSeeNav(activeReportTabMeta.navKey)))
+  ) {
+    return (
+      <ComingSoonNotice
+        moduleName={activeReportTabMeta?.label || 'Reports'}
+        showDashboardLink
+      />
+    );
+  }
 
   return (
     <div id="print-area" className="space-y-4">

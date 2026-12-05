@@ -9,6 +9,7 @@ import Modal from '../components/ui/Modal';
 import ExportDropdown from '../components/ui/ExportDropdown';
 import Pagination from '../components/ui/Pagination';
 import ItemImportValidationModal from '../components/common/ItemImportValidationModal';
+import ComingSoonNotice from '../components/common/ComingSoonNotice';
 
 const emptyForm = {
   code: '',
@@ -435,25 +436,7 @@ const Products = () => {
   ];
 
   if (!isDev) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] p-6 text-center">
-        <div className="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-500 mb-4 shadow-sm">
-          <Lock size={30} />
-        </div>
-        <h2 className="text-xl font-bold text-slate-800 dark:text-white mb-2">
-          Product Menu On Hold
-        </h2>
-        <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mb-6">
-          The Products module is currently placed on hold by administration. Access is restricted to System Developer / Owner only.
-        </p>
-        <Link
-          to="/"
-          className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs transition shadow-sm"
-        >
-          Return to Dashboard
-        </Link>
-      </div>
-    );
+    return <ComingSoonNotice moduleName="Products" showDashboardLink />;
   }
 
   return (

@@ -420,7 +420,7 @@ export default function Sidebar({ open, onClose, collapsed = true, onToggleColla
 
     // STRICT REQUIREMENT: Hide ERP Integrations from all roles except System Developer and System Admin
     if (item.id === 'erpIntegrations' || item.to === '/erp-integrations') {
-      return user?.role === 'developer' || user?.role === 'admin';
+      return isDev || (user?.role === 'admin' && Boolean(canSeeNav('erpIntegrations')));
     }
 
     // STRICT REQUIREMENT: Hide all on-hold sidebar buttons from other users rather than System Developer side only!

@@ -19,6 +19,7 @@ import ExportDropdown from '../components/ui/ExportDropdown';
 import AttachmentUploader, { AttachmentViewer } from '../components/ui/AttachmentUploader';
 import Pagination from '../components/ui/Pagination';
 import DateRangeDropdown from '../components/common/DateRangeDropdown';
+import ComingSoonNotice from '../components/common/ComingSoonNotice';
 import { useAuth } from '../context/AuthContext';
 import { useThemeSidebar } from '../context/ThemeSidebarContext';
 import { getLocalDateString, formatDateTime } from '../utils/dateUtils';
@@ -163,7 +164,7 @@ const quickEmployeeEmptyForm = {
 };
 
 export default function StockTransactions({ defaultVoucher } = {}) {
-  const { user, can, hasRole, canApprove, canCheck, canPost, companyInfo } = useAuth();
+  const { user, can, hasRole, canApprove, canCheck, canPost, canSeeNav, companyInfo } = useAuth();
   const navigate = useNavigate();
   const canEdit   = can('recordGoods');
   const canDelete = can('voidTransactions');
@@ -1311,6 +1312,25 @@ export default function StockTransactions({ defaultVoucher } = {}) {
   };
 
   const formattedToday = getLocalDateString(new Date());
+
+  const VOUCHER_NAV_KEY_MAP = {
+    cash_grv: 'movements_cash_grv',
+    credit_grv: 'movements_credit_grv',
+    pos_adjustment: 'movements_pos_adj',
+    neg_adjustment: 'movements_neg_adj',
+    cash_sale: 'sales_cash',
+    credit_sale: 'sales_credit',
+    sales: 'salesMarketing',
+  };
+  const voucherNavKey = VOUCHER_NAV_KEY_MAP[activeVoucherKey] || 'stockMovements';
+  if (user?.role !== 'developer' && !canSeeNav(voucherNavKey)) {
+    return (
+      <ComingSoonNotice
+        moduleName={currentVoucherConfig?.fullLabel || currentVoucherConfig?.label || 'Voucher Access'}
+        showDashboardLink
+      />
+    );
+  }
 
   return (
     <div className="space-y-4 pb-12 font-sans text-slate-800">
