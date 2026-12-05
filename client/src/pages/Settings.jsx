@@ -3796,8 +3796,10 @@ export default function Settings() {
 
       {/* ── Tab: Role Privileges ── */}
       {currentTab === 'permissions' && (hasRole('admin') || user?.role === 'developer') && (
-        <div className="space-y-6 w-full max-w-6xl">
-          {systemSuccess && currentTab === 'permissions' && (
+        <div className="w-full flex flex-col lg:flex-row items-start gap-4">
+          {/* Flexible Settings Content Column */}
+          <div className="flex-1 min-w-0 w-full space-y-6 order-2 lg:order-1">
+            {systemSuccess && currentTab === 'permissions' && (
             <div className="flex items-center justify-between gap-3 rounded-2xl bg-emerald-600 text-white p-4 shadow-sm border border-emerald-500 animate-in fade-in duration-300">
               <div className="flex items-center gap-3">
                 <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/20 text-white flex-shrink-0">
@@ -3849,8 +3851,8 @@ export default function Settings() {
             </div>
           )}
 
-          {/* Role Privileges Header: Scope Switcher & Single Save Action */}
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-ink-100 shadow-xs">
+          {/* Role Privileges Header: Scope Switcher */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-ink-100 shadow-xs">
             <div className="flex items-center gap-3 min-w-0">
               <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-xs flex-shrink-0">
                 {privilegeScope === 'user' ? <User size={22} /> : <Shield size={22} />}
@@ -3860,65 +3862,34 @@ export default function Settings() {
               </h3>
             </div>
 
-            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0 self-start lg:self-auto">
-              <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setPrivilegeScope('role')}
-                  className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition cursor-pointer ${privilegeScope === 'role'
-                      ? 'bg-white text-blue-700 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                >
-                  <Shield size={14} className={privilegeScope === 'role' ? 'text-blue-600' : 'text-slate-400'} />
-                  <span>By System Role</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPrivilegeScope('user')}
-                  className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition cursor-pointer ${privilegeScope === 'user'
-                      ? 'bg-blue-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                >
-                  <Users size={14} className={privilegeScope === 'user' ? 'text-white' : 'text-slate-400'} />
-                  <span>By Selected User</span>
-                  {usersList.length > 0 && (
-                    <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${privilegeScope === 'user' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
-                      }`}>
-                      {usersList.length}
-                    </span>
-                  )}
-                </button>
-              </div>
-
+            <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200 shrink-0 self-start sm:self-auto">
               <button
                 type="button"
-                onClick={privilegeScope === 'user' ? handleSaveUserPermissions : handleSystemSubmit}
-                disabled={privilegeScope === 'user' ? (savingUserPerms || !selectedUserId) : systemSaving}
-                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold text-white whitespace-nowrap shrink-0 shadow-sm transition active:scale-[0.98] disabled:opacity-50 cursor-pointer ${
-                  (privilegeScope === 'user' ? hasUnsavedUserPerms : hasUnsavedPerms)
-                    ? 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 ring-2 ring-amber-300/60'
-                    : 'bg-blue-600 hover:bg-blue-700'
-                }`}
-                title={
-                  privilegeScope === 'user'
-                    ? `Save ${selectedUserObj?.name || 'selected user'} access changes`
-                    : 'Save role privilege changes'
-                }
+                onClick={() => setPrivilegeScope('role')}
+                className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition cursor-pointer ${privilegeScope === 'role'
+                    ? 'bg-white text-blue-700 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                  }`}
               >
-                {(privilegeScope === 'user' ? hasUnsavedUserPerms : hasUnsavedPerms) && !(privilegeScope === 'user' ? savingUserPerms : systemSaving) && (
-                  <span className="relative flex h-2 w-2">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-80" />
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-white" />
+                <Shield size={14} className={privilegeScope === 'role' ? 'text-blue-600' : 'text-slate-400'} />
+                <span>By System Role</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPrivilegeScope('user')}
+                className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition cursor-pointer ${privilegeScope === 'user'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                  }`}
+              >
+                <Users size={14} className={privilegeScope === 'user' ? 'text-white' : 'text-slate-400'} />
+                <span>By Selected User</span>
+                {usersList.length > 0 && (
+                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${privilegeScope === 'user' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
+                    }`}>
+                    {usersList.length}
                   </span>
                 )}
-                <Save size={14} className={(privilegeScope === 'user' ? savingUserPerms : systemSaving) ? 'animate-spin' : ''} />
-                <span>
-                  {(privilegeScope === 'user' ? savingUserPerms : systemSaving)
-                    ? 'Saving Changes…'
-                    : 'Save Changes'}
-                </span>
               </button>
             </div>
           </div>
@@ -5314,6 +5285,39 @@ export default function Settings() {
               )}
             </div>
           )}
+          </div>
+
+          {/* Dedicated Right-Side Sticky Save Rail (aligned beside every setting row without overlaying) */}
+          <div className="w-full lg:w-auto shrink-0 lg:sticky lg:top-4 z-20 flex justify-end order-1 lg:order-2">
+            <button
+              type="button"
+              onClick={privilegeScope === 'user' ? handleSaveUserPermissions : handleSystemSubmit}
+              disabled={privilegeScope === 'user' ? (savingUserPerms || !selectedUserId) : systemSaving}
+              className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs font-bold text-white whitespace-nowrap shadow-md transition active:scale-[0.98] disabled:opacity-50 cursor-pointer ${
+                (privilegeScope === 'user' ? hasUnsavedUserPerms : hasUnsavedPerms)
+                  ? 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 ring-2 ring-amber-300/60'
+                  : 'bg-blue-600 hover:bg-blue-700'
+              }`}
+              title={
+                privilegeScope === 'user'
+                  ? `Save ${selectedUserObj?.name || 'selected user'} access changes`
+                  : 'Save role privilege changes'
+              }
+            >
+              {(privilegeScope === 'user' ? hasUnsavedUserPerms : hasUnsavedPerms) && !(privilegeScope === 'user' ? savingUserPerms : systemSaving) && (
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-80" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-white" />
+                </span>
+              )}
+              <Save size={14} className={(privilegeScope === 'user' ? savingUserPerms : systemSaving) ? 'animate-spin' : ''} />
+              <span>
+                {(privilegeScope === 'user' ? savingUserPerms : systemSaving)
+                  ? 'Saving Changes…'
+                  : 'Save Changes'}
+              </span>
+            </button>
+          </div>
         </div>
       )}
 
