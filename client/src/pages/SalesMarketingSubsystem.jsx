@@ -1162,10 +1162,7 @@ export default function SalesMarketingSubsystem() {
       {activeTab === 'sales-route-mapping' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 rounded-xl border border-slate-200">
-            <div>
-              <h3 className="text-xs font-bold text-slate-900">Territory Delivery Routes &amp; Assignments</h3>
-              <p className="text-[11px] text-slate-500">Assign customers to delivery zones and inspect route-wise revenue contribution.</p>
-            </div>
+            <h3 className="text-xs font-bold text-slate-900">Territory Delivery Routes &amp; Assignments</h3>
             <div className="flex items-center gap-2">
               <button
                 type="button"

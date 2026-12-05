@@ -219,12 +219,7 @@ export default function Consumption() {
 
       {/* ── Header ── */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-ink-900">Consumption Management</h1>
-          <p className="text-xs text-ink-400 mt-0.5">
-            Staff meals, guest entertainment & internal consumption — tracked & costed
-          </p>
-        </div>
+        <h1 className="text-xl font-bold text-ink-900">Consumption Management</h1>
         <div className="flex flex-wrap items-center gap-2">
           <ExportDropdown
             data={exportData}

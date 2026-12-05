@@ -333,18 +333,13 @@ export default function SidebarThemeSettings({ targetCompanyId = null } = {}) {
             <span className="flex h-9 w-9 items-center justify-center rounded-2xl bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 shadow-inner">
               <Palette size={20} />
             </span>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-xl font-black tracking-tight text-white">
-                  Appearance &amp; Navigation Studio
-                </h2>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/30 text-indigo-200 border border-indigo-400/30">
-                  Owner Controlled
-                </span>
-              </div>
-              <p className="mt-0.5 text-xs text-slate-300">
-                Configure sidebar themes, accent colors, icon libraries, layout spacing, and dynamic menu structure with live preview and database persistence.
-              </p>
+            <div className="flex items-center gap-2">
+              <h2 className="text-xl font-black tracking-tight text-white">
+                Appearance &amp; Navigation Studio
+              </h2>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/30 text-indigo-200 border border-indigo-400/30">
+                Owner Controlled
+              </span>
             </div>
           </div>
         </div>
@@ -417,18 +412,13 @@ export default function SidebarThemeSettings({ targetCompanyId = null } = {}) {
       {/* ── SECTION 1: THEME SELECTION (All 12 Curated Themes) ── */}
       <Card className="p-6">
         <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-blue-100 text-blue-600">
-                <Sparkles size={14} />
-              </span>
-              <h3 className="text-base font-black text-slate-900 tracking-tight">
-                1. Select Sidebar &amp; Application Theme
-              </h3>
-            </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Choose from 12 best-in-class themes. Live previews update immediately across the sidebar, cards, active borders, and badges.
-            </p>
+          <div className="flex items-center gap-2">
+            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-blue-100 text-blue-600">
+              <Sparkles size={14} />
+            </span>
+            <h3 className="text-base font-black text-slate-900 tracking-tight">
+              1. Select Sidebar &amp; Application Theme
+            </h3>
           </div>
           <span className="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700">
             Active: <strong className="text-indigo-600">{currentThemeMeta.name}</strong>
@@ -529,10 +519,7 @@ export default function SidebarThemeSettings({ targetCompanyId = null } = {}) {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Accent Colors */}
         <Card className="p-5">
-          <h4 className="text-sm font-bold text-slate-900 mb-1">Theme Accent Color</h4>
-          <p className="text-[11px] text-slate-500 mb-3">
-            Highlight color for active menu pills, notification dots, and focus rings.
-          </p>
+          <h4 className="text-sm font-bold text-slate-900 mb-3">Theme Accent Color</h4>
           <div className="flex flex-wrap gap-2">
             {ACCENT_COLORS.map((col) => {
               const isSelected = (localTheme.accentColor || 'indigo') === col.id;
@@ -560,10 +547,7 @@ export default function SidebarThemeSettings({ targetCompanyId = null } = {}) {
 
         {/* Icon Badge Shape */}
         <Card className="p-5">
-          <h4 className="text-sm font-bold text-slate-900 mb-1">Icon Badge Contour</h4>
-          <p className="text-[11px] text-slate-500 mb-3">
-            Shape silhouette surrounding icons in navigation items.
-          </p>
+          <h4 className="text-sm font-bold text-slate-900 mb-3">Icon Badge Contour</h4>
           <div className="grid grid-cols-2 gap-2">
             {ICON_BADGE_SHAPES.map((shape) => {
               const isSelected = (localTheme.iconBadgeShape || 'squircle') === shape.id;
@@ -592,10 +576,7 @@ export default function SidebarThemeSettings({ targetCompanyId = null } = {}) {
 
         {/* Material Icon Style */}
         <Card className="p-5">
-          <h4 className="text-sm font-bold text-slate-900 mb-1">Icon Style Aesthetics</h4>
-          <p className="text-[11px] text-slate-500 mb-3">
-            Contour rendering style for Google Material Symbols.
-          </p>
+          <h4 className="text-sm font-bold text-slate-900 mb-3">Icon Style Aesthetics</h4>
           <div className="space-y-1.5">
             {ICON_STYLES.map((style) => {
               const isSelected = (localTheme.iconStyle || 'rounded') === style.id;
@@ -628,9 +609,6 @@ export default function SidebarThemeSettings({ targetCompanyId = null } = {}) {
               <Sliders size={16} className="text-indigo-600" />
               <span>3. Sidebar Layout, Dimensions &amp; Typography</span>
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Customize width dimensions, floating rounded borders, icon sizes, and menu vertical spacing.
-            </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -881,18 +859,13 @@ export default function SidebarThemeSettings({ targetCompanyId = null } = {}) {
       {/* ── SECTION 4: NAVIGATION MENU ITEMS & ORDERING MANAGEMENT ── */}
       <Card className="p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 border-b border-slate-100 pb-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-indigo-100 text-indigo-600">
-                <Sliders size={14} />
-              </span>
-              <h3 className="text-base font-black text-slate-900 tracking-tight">
-                4. Navigation Menu Ordering, Labels, Routes &amp; Icons
-              </h3>
-            </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Reorder items using ▲ and ▼, rename menu labels, change routes, assign icons from Google Material Symbols, Lucide, Tabler, Iconoir or Font Awesome.
-            </p>
+          <div className="flex items-center gap-2">
+            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-indigo-100 text-indigo-600">
+              <Sliders size={14} />
+            </span>
+            <h3 className="text-base font-black text-slate-900 tracking-tight">
+              4. Navigation Menu Ordering, Labels, Routes &amp; Icons
+            </h3>
           </div>
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700">
             {localSidebar.length} Top-level Items
@@ -1167,14 +1140,9 @@ export default function SidebarThemeSettings({ targetCompanyId = null } = {}) {
                 <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
                   <Sparkles size={16} />
                 </span>
-                <div>
-                  <h3 className="text-sm font-black text-slate-900">
-                    Selectable Icon Library
-                  </h3>
-                  <p className="text-[11px] text-slate-500">
-                    Google Material Symbols, Lucide, Tabler, Iconoir &amp; Font Awesome.
-                  </p>
-                </div>
+                <h3 className="text-sm font-black text-slate-900">
+                  Selectable Icon Library
+                </h3>
               </div>
               <button
                 type="button"

@@ -292,16 +292,11 @@ export default function RecycleBin() {
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-100 text-rose-600 shadow-xs">
             <Trash2 size={24} />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-black text-slate-900 tracking-tight">Recycle Bin</h1>
-              <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-bold text-rose-700">
-                {items.length} records
-              </span>
-            </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Soft-deleted and voided system records. Excluded from dashboard metrics &amp; financial reports.
-            </p>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-black text-slate-900 tracking-tight">Recycle Bin</h1>
+            <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-bold text-rose-700">
+              {items.length} records
+            </span>
           </div>
         </div>
 
@@ -647,10 +642,7 @@ export default function RecycleBin() {
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
                 <AlertTriangle size={26} />
               </div>
-              <div>
-                <h3 className="text-lg font-black text-slate-900">Move All Operational Data to Recycle Bin</h3>
-                <p className="text-xs text-slate-500">Safely void &amp; archive all transactions without data loss</p>
-              </div>
+              <h3 className="text-lg font-black text-slate-900">Move All Operational Data to Recycle Bin</h3>
             </div>
 
             <div className="space-y-3 text-xs text-slate-600 bg-amber-50/60 border border-amber-200 rounded-xl p-4 leading-relaxed">

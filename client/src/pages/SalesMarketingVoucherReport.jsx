@@ -791,9 +791,6 @@ export default function SalesMarketingVoucherReport() {
               <Receipt className="text-emerald-400" size={26} />
               <span>Sales &amp; Marketing Voucher Report</span>
             </h1>
-            <p className="text-xs text-slate-300 max-w-3xl">
-              Comprehensive operational report displaying all sales transactions performed across Cash Sales, Credit Sales, and Zeroing vouchers. Includes voucher numbers, issued dates, customer profiles, TINs, quantities, subtotals, VAT, grand totals, payment methods, and workflow states.
-            </p>
           </div>
 
           {/* Quick Action Buttons */}

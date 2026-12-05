@@ -287,12 +287,7 @@ export default function ModuleManagement({ targetCompanyId = null } = {}) {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-lg font-black text-slate-900">System Module Control Center</h2>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Activate or deactivate system modules. All data remains preserved when disabled.
-          </p>
-        </div>
+        <h2 className="text-lg font-black text-slate-900">System Module Control Center</h2>
         <div className="flex items-center gap-1.5 rounded-xl bg-indigo-50 border border-indigo-200 px-3 py-1.5">
           <ShieldAlert size={13} className="text-indigo-600" />
           <span className="text-xs font-bold text-indigo-700">Developer Control Panel</span>

@@ -165,10 +165,7 @@ export default function Employees() {
 
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-ink-900">Employee Management</h1>
-          <p className="text-xs text-ink-400 mt-0.5">Register and manage company staff by department</p>
-        </div>
+        <h1 className="text-xl font-bold text-ink-900">Employee Management</h1>
         <div className="flex items-center gap-2">
           <ExportDropdown
             data={exportData}

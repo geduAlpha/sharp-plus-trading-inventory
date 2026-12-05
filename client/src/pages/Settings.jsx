@@ -2690,9 +2690,6 @@ export default function Settings() {
           <h1 className="font-display text-2xl sm:text-3xl font-black tracking-tight text-ink-900">
             Account &amp; System Settings
           </h1>
-          <p className="text-xs font-semibold text-ink-400 mt-1">
-            Manage your personal credentials, profile identity, and {companyInfo?.companyName || 'Bloom Bar and Restaurant Café/hotel'} management configurations
-          </p>
         </div>
 
         <div className="flex items-center gap-3 self-start sm:self-center flex-wrap">
@@ -2883,12 +2880,9 @@ export default function Settings() {
           </Card>
           {/* Edit Profile Form */}
           <Card className="lg:col-span-2">
-            <h3 className="font-display text-base font-bold text-ink-900 mb-1">
+            <h3 className="font-display text-base font-bold text-ink-900 mb-5">
               Personal Information
             </h3>
-            <p className="text-xs text-ink-400 mb-5">
-              Update your display name and email address used for sign-in and audit logs
-            </p>
 
             {profileSuccess && (
               <div className="mb-4 flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-700">
@@ -2964,7 +2958,7 @@ export default function Settings() {
       {currentTab === 'security' && (
         <div className="max-w-2xl">
           <Card>
-            <div className="flex items-center gap-2 mb-1">
+            <div className="flex items-center gap-2 mb-5">
               <span className="rounded-lg bg-blue-50 p-1.5 text-blue-600">
                 <KeyRound size={16} />
               </span>
@@ -2972,9 +2966,6 @@ export default function Settings() {
                 Change Password
               </h3>
             </div>
-            <p className="text-xs text-ink-400 mb-5">
-              Ensure your account uses a secure password to protect stock transactions and sign-offs
-            </p>
 
             {passwordSuccess && (
               <div className="mb-4 flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-700">
@@ -3059,7 +3050,7 @@ export default function Settings() {
 
           {/* Session Inactivity Timeout Card */}
           <Card className="mt-6">
-            <div className="flex items-center justify-between mb-1">
+            <div className="flex items-center justify-between mb-5">
               <div className="flex items-center gap-2">
                 <span className="rounded-lg bg-amber-50 p-1.5 text-amber-600">
                   <Clock size={16} />
@@ -3075,9 +3066,6 @@ export default function Settings() {
                 {timeoutMinutes === 0 ? 'Auto-Logout: Disabled' : `Active Policy: ${timeoutMinutes} min idle`}
               </span>
             </div>
-            <p className="text-xs text-ink-400 mb-5">
-              Automatically logs out when idle (no mouse, typing, or touch activity) to prevent unauthorized access at storerooms, reception, or cash counters.
-            </p>
 
             {sessionTimeoutSuccess && (
               <div className="mb-4 flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-700 animate-in fade-in">
@@ -3150,7 +3138,7 @@ export default function Settings() {
       {currentTab === 'system' && hasRole('admin') && (
         <div className="space-y-6">
           <Card className="max-w-3xl">
-            <div className="flex items-center justify-between mb-1">
+            <div className="flex items-center justify-between mb-6">
               <div className="flex items-center gap-2">
                 <span className="rounded-lg bg-brass-100 p-1.5 text-brass-700">
                   <Building size={16} />
@@ -3163,9 +3151,6 @@ export default function Settings() {
                 Admin Exclusive
               </span>
             </div>
-            <p className="text-xs text-ink-400 mb-6">
-              Configure company branding, currency symbols, and default stock safety thresholds
-            </p>
 
             {systemSuccess && (
               <div className="mb-4 flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-700">
@@ -3449,7 +3434,7 @@ export default function Settings() {
 
           {/* ── Pricing & Cost Parameters Card ── */}
           <Card className="mt-6 max-w-3xl">
-            <div className="flex items-center justify-between mb-1">
+            <div className="flex items-center justify-between mb-6">
               <div className="flex items-center gap-2">
                 <span className="rounded-lg bg-emerald-50 p-1.5 text-emerald-600">
                   <Coins size={16} />
@@ -3458,9 +3443,6 @@ export default function Settings() {
               </div>
               <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-700">Admin Exclusive</span>
             </div>
-            <p className="text-xs text-ink-400 mb-6">
-              Configure contingency, overhead, Article cost %, and raw material price adjustments. These are applied automatically when calculating recipe costs and suggested selling prices on all products.
-            </p>
 
             {/* Live Preview */}
             {(() => {
@@ -3765,7 +3747,6 @@ export default function Settings() {
                   </div>
                   <div>
                     <h3 className="font-bold text-sm text-ink-900">Company Appearance &amp; Brand Color Theme</h3>
-                    <p className="text-xs text-ink-400 mt-0.5">Customize your company sidebar and branding colors</p>
                   </div>
                 </div>
                 <span className="rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-bold px-2 py-0.5 border border-emerald-200">
@@ -3817,7 +3798,7 @@ export default function Settings() {
       {currentTab === 'permissions' && (hasRole('admin') || user?.role === 'developer') && (
         <div className="space-y-6 w-full max-w-6xl">
           {systemSuccess && currentTab === 'permissions' && (
-            <div className="sticky top-2 z-40 flex items-center justify-between gap-3 rounded-2xl bg-emerald-600 text-white p-4 shadow-xl border border-emerald-500 animate-in fade-in duration-300">
+            <div className="flex items-center justify-between gap-3 rounded-2xl bg-emerald-600 text-white p-4 shadow-sm border border-emerald-500 animate-in fade-in duration-300">
               <div className="flex items-center gap-3">
                 <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/20 text-white flex-shrink-0">
                   <CheckCircle2 size={22} className="stroke-[2.5]" />
@@ -3843,7 +3824,7 @@ export default function Settings() {
           )}
 
           {systemError && currentTab === 'permissions' && (
-            <div className="sticky top-2 z-40 flex items-center justify-between gap-3 rounded-2xl bg-rose-600 text-white p-4 shadow-xl border border-rose-500 animate-in fade-in duration-300">
+            <div className="flex items-center justify-between gap-3 rounded-2xl bg-rose-600 text-white p-4 shadow-sm border border-rose-500 animate-in fade-in duration-300">
               <div className="flex items-center gap-3">
                 <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/20 text-white flex-shrink-0">
                   <AlertCircle size={22} className="stroke-[2.5]" />
@@ -3868,30 +3849,23 @@ export default function Settings() {
             </div>
           )}
 
-          {/* Role Privileges Sticky Header: Scope Switcher & Single Save Action */}
-          <div className="sticky top-2 z-30 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white/95 backdrop-blur-md p-4 rounded-2xl border border-ink-100 shadow-sm">
-            <div className="flex items-center gap-3">
+          {/* Role Privileges Header: Scope Switcher & Single Save Action */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-ink-100 shadow-xs">
+            <div className="flex items-center gap-3 min-w-0">
               <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-xs flex-shrink-0">
                 {privilegeScope === 'user' ? <User size={22} /> : <Shield size={22} />}
               </div>
-              <div>
-                <h3 className="text-base font-black text-ink-900 tracking-tight">
-                  {privilegeScope === 'user' ? 'Selected User Access & Individual Privileges' : 'System Role Privileges & Visibility Matrix'}
-                </h3>
-                <p className="text-xs text-ink-500 mt-0.5">
-                  {privilegeScope === 'user'
-                    ? 'Configure granular access, capability permissions, and sidebar visibility for a specific selected staff user'
-                    : 'Configure global baseline permissions, visibility, and CRUD actions across all standard system roles'}
-                </p>
-              </div>
+              <h3 className="text-base font-black text-ink-900 tracking-tight">
+                {privilegeScope === 'user' ? 'Selected User Access & Individual Privileges' : 'System Role Privileges & Visibility Matrix'}
+              </h3>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-auto">
-              <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200">
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0 self-start lg:self-auto">
+              <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200 shrink-0">
                 <button
                   type="button"
                   onClick={() => setPrivilegeScope('role')}
-                  className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${privilegeScope === 'role'
+                  className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition cursor-pointer ${privilegeScope === 'role'
                       ? 'bg-white text-blue-700 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
                     }`}
@@ -3902,7 +3876,7 @@ export default function Settings() {
                 <button
                   type="button"
                   onClick={() => setPrivilegeScope('user')}
-                  className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${privilegeScope === 'user'
+                  className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition cursor-pointer ${privilegeScope === 'user'
                       ? 'bg-blue-600 text-white shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
                     }`}
@@ -3922,7 +3896,7 @@ export default function Settings() {
                 type="button"
                 onClick={privilegeScope === 'user' ? handleSaveUserPermissions : handleSystemSubmit}
                 disabled={privilegeScope === 'user' ? (savingUserPerms || !selectedUserId) : systemSaving}
-                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold text-white shadow-sm transition active:scale-[0.98] disabled:opacity-50 cursor-pointer ${
+                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold text-white whitespace-nowrap shrink-0 shadow-sm transition active:scale-[0.98] disabled:opacity-50 cursor-pointer ${
                   (privilegeScope === 'user' ? hasUnsavedUserPerms : hasUnsavedPerms)
                     ? 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 ring-2 ring-amber-300/60'
                     : 'bg-blue-600 hover:bg-blue-700'
@@ -3959,14 +3933,9 @@ export default function Settings() {
                     <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 border border-blue-100 text-blue-600">
                       <Shield size={22} className="stroke-[2.2]" />
                     </div>
-                    <div>
-                      <h2 className="text-lg font-black text-ink-900 tracking-tight">
-                        System Roles &amp; Permissions Matrix
-                      </h2>
-                      <p className="text-xs text-ink-400 mt-0.5">
-                        Your current assigned role is <span className="font-bold text-ink-700">{user?.role === 'developer' ? 'Dev' : user?.role}</span>. You can modify the system permissions below.
-                      </p>
-                    </div>
+                    <h2 className="text-lg font-black text-ink-900 tracking-tight">
+                      System Roles &amp; Permissions Matrix
+                    </h2>
                   </div>
 
                   <div className="flex items-center gap-2 self-end sm:self-auto">
@@ -4097,11 +4066,6 @@ export default function Settings() {
                     </tbody>
                   </table>
                 </div>
-
-                {/* Save notice footer */}
-                <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-ink-400 pt-3 border-t border-ink-50">
-                  <p>💡 Changes made to capabilities take effect in real-time across user sessions once saved from the header.</p>
-                </div>
               </Card>
 
               {/* ── Sidebar Navigation Visibility Matrix Card (Matching Screenshot) ── */}
@@ -4112,14 +4076,9 @@ export default function Settings() {
                     <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600">
                       <Layers size={22} className="stroke-[2.2]" />
                     </div>
-                    <div>
-                      <h3 className="text-lg font-black text-ink-900 tracking-tight">
-                        Sidebar Menus &amp; Task Access Visibility
-                      </h3>
-                      <p className="text-xs text-ink-400 mt-0.5">
-                        Word-by-word sidebar sections, dropdown groups, and individual task menus. Give or deny access per role to control sidebar visibility and page task execution.
-                      </p>
-                    </div>
+                    <h3 className="text-lg font-black text-ink-900 tracking-tight">
+                      Sidebar Menus &amp; Task Access Visibility
+                    </h3>
                   </div>
 
                   <div className="flex items-center gap-2 self-end sm:self-auto">
@@ -4394,11 +4353,6 @@ export default function Settings() {
                     </tbody>
                   </table>
                 </div>
-
-                {/* Table Footer */}
-                <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-ink-400 border-t border-ink-50">
-                  <p>🔒 Checking/unchecking a parent folder toggles all submenus beneath it, or expand any group to grant/deny individual task menus word by word.</p>
-                </div>
               </Card>
 
               {/* ── Upgraded 7-Action Role-Based Permission Matrix Card ── */}
@@ -4409,18 +4363,13 @@ export default function Settings() {
                     <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600 border border-blue-200/60 shadow-xs flex-shrink-0">
                       <Shield size={20} />
                     </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="font-display text-base font-bold text-ink-900">
-                          CRUD Action Privileges — Role-Based Permission Matrix
-                        </h3>
-                        <span className="rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-blue-700">
-                          7 Actions
-                        </span>
-                      </div>
-                      <p className="text-xs text-ink-400 mt-0.5">
-                        Control which roles can <strong className="text-emerald-600">View</strong>, <strong className="text-blue-600">Create</strong>, <strong className="text-amber-500">Edit</strong>, <strong className="text-red-600">Delete</strong>, <strong className="text-purple-600">Approve</strong>, <strong className="text-rose-800">Reject</strong>, and <strong className="text-slate-600">Print / Export</strong> records in each module.
-                      </p>
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-display text-base font-bold text-ink-900">
+                        CRUD Action Privileges — Role-Based Permission Matrix
+                      </h3>
+                      <span className="rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-blue-700">
+                        7 Actions
+                      </span>
                     </div>
                   </div>
 
@@ -4685,14 +4634,9 @@ export default function Settings() {
                     <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 border border-blue-100 text-blue-600">
                       <User size={22} className="stroke-[2.2]" />
                     </div>
-                    <div>
                       <h3 className="text-lg font-black text-ink-900 tracking-tight">
                         Selected User Access &amp; Individual Privileges
                       </h3>
-                      <p className="text-xs text-ink-400 mt-0.5">
-                        Choose any staff user below to inspect their effective permissions and configure custom overrides.
-                      </p>
-                    </div>
                   </div>
 
                   <div className="flex items-center gap-2 self-end sm:self-auto">
@@ -4874,10 +4818,6 @@ export default function Settings() {
                           <span>Revert to Base Role Defaults</span>
                         </button>
                       </div>
-
-                      <div className="text-[11px] text-ink-400 italic">
-                        Tip: Toggled items take immediate effect on save without requiring relogin.
-                      </div>
                     </div>
                   </div>
                 ) : (
@@ -4898,14 +4838,9 @@ export default function Settings() {
                         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 border border-blue-100 text-blue-600">
                           <SlidersHorizontal size={20} className="stroke-[2.2]" />
                         </div>
-                        <div>
-                          <h3 className="text-base font-black text-ink-900 tracking-tight">
-                            System Capabilities for {selectedUserObj.name}
-                          </h3>
-                          <p className="text-xs text-ink-400 mt-0.5">
-                            Toggle individual operational capabilities. Unmodified capabilities inherit default {selectedUserObj.role} privileges.
-                          </p>
-                        </div>
+                        <h3 className="text-base font-black text-ink-900 tracking-tight">
+                          System Capabilities for {selectedUserObj.name}
+                        </h3>
                       </div>
 
                       <div className="flex items-center gap-2 text-xs">
@@ -5018,14 +4953,9 @@ export default function Settings() {
                         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600">
                           <Layers size={20} className="stroke-[2.2]" />
                         </div>
-                        <div>
-                          <h3 className="text-base font-black text-ink-900 tracking-tight">
-                            Sidebar Menus &amp; Task Access for {selectedUserObj.name}
-                          </h3>
-                          <p className="text-xs text-ink-400 mt-0.5">
-                            Grant or deny each word-by-word sidebar menu &amp; sub-task individually for this user. Disabling a parent menu cascades to hide all its submenus.
-                          </p>
-                        </div>
+                        <h3 className="text-base font-black text-ink-900 tracking-tight">
+                          Sidebar Menus &amp; Task Access for {selectedUserObj.name}
+                        </h3>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -5255,14 +5185,9 @@ export default function Settings() {
                         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-purple-50 border border-purple-100 text-purple-600">
                           <KeyRound size={20} className="stroke-[2.2]" />
                         </div>
-                        <div>
-                          <h3 className="text-base font-black text-ink-900 tracking-tight">
-                            Module Action Privileges (7 Actions) for {selectedUserObj.name}
-                          </h3>
-                          <p className="text-xs text-ink-400 mt-0.5">
-                            Configure granular View, Create, Edit, Delete, Approve, Reject, and Print/Export rights across business modules for this user.
-                          </p>
-                        </div>
+                        <h3 className="text-base font-black text-ink-900 tracking-tight">
+                          Module Action Privileges (7 Actions) for {selectedUserObj.name}
+                        </h3>
                       </div>
 
                       <div className="flex items-center gap-2 text-xs">
@@ -5373,23 +5298,16 @@ export default function Settings() {
                       </table>
                     </div>
 
-                    {/* Bottom Info & Reset Bar for User */}
-                    <div className="pt-4 border-t border-ink-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="flex items-center gap-2 text-xs text-ink-500 font-semibold">
-                        <Sparkles size={14} className="text-blue-600" />
-                        <span>User custom privileges take precedence over all role-based visibility and capability defaults. Click Save Changes in the header above to apply.</span>
-                      </div>
-
-                      <div className="flex items-center gap-2 self-end sm:self-auto">
-                        <button
-                          type="button"
-                          onClick={handleResetUserToBaseRole}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-ink-200 bg-white hover:bg-slate-100 text-ink-700 px-3.5 py-2 text-xs font-bold transition shadow-xs"
-                        >
-                          <RotateCcw size={13} />
-                          <span>Reset to Base Role</span>
-                        </button>
-                      </div>
+                    {/* Bottom Reset Bar for User */}
+                    <div className="pt-4 border-t border-ink-100 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={handleResetUserToBaseRole}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-ink-200 bg-white hover:bg-slate-100 text-ink-700 px-3.5 py-2 text-xs font-bold transition shadow-xs"
+                      >
+                        <RotateCcw size={13} />
+                        <span>Reset to Base Role</span>
+                      </button>
                     </div>
                   </Card>
                 </>
@@ -5407,12 +5325,7 @@ export default function Settings() {
               <span className="rounded-lg bg-blue-50 p-1.5 text-blue-600">
                 <Send size={16} />
               </span>
-              <div>
-                <h3 className="font-bold text-base text-ink-900">Telegram Bot Subscribers</h3>
-                <p className="text-xs text-ink-400 mt-0.5">
-                  Everyone who started <strong>@Sharp PlusBot</strong> and receives notifications
-                </p>
-              </div>
+              <h3 className="font-bold text-base text-ink-900">Telegram Bot Subscribers</h3>
             </div>
             <button
               onClick={loadTgSubscribers}
@@ -5713,7 +5626,6 @@ export default function Settings() {
                     </div>
                     <div>
                       <h3 className="font-bold text-ink-900 text-sm">Edit Telegram Subscriber</h3>
-                      <p className="text-[11px] text-ink-500">Update subscriber details and OTP phone</p>
                     </div>
                   </div>
                   <button
@@ -5817,12 +5729,7 @@ export default function Settings() {
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-cyan-50 border border-cyan-100 text-cyan-600">
                   <Printer size={20} />
                 </div>
-                <div>
-                  <h3 className="text-base font-bold text-ink-900">Order &amp; POS Receipt Printers</h3>
-                  <p className="text-xs text-ink-400 mt-0.5">
-                    Configure thermal receipt slips, kitchen/counter ticket routing, and office A4 vouchers
-                  </p>
-                </div>
+                <h3 className="text-base font-bold text-ink-900">Order &amp; POS Receipt Printers</h3>
               </div>
 
               <div className="flex items-center gap-2">
@@ -5972,12 +5879,7 @@ export default function Settings() {
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600">
                   <Globe size={20} />
                 </div>
-                <div>
-                  <h3 className="text-base font-bold text-ink-900">Third-Party System API Integration Fields</h3>
-                  <p className="text-xs text-ink-400 mt-0.5">
-                    Configure API gateway credentials, access headers, scopes, and remote third-party ERP connection fields
-                  </p>
-                </div>
+                <h3 className="text-base font-bold text-ink-900">Third-Party System API Integration Fields</h3>
               </div>
 
               <div className="flex items-center gap-2 flex-wrap">
@@ -6125,12 +6027,7 @@ export default function Settings() {
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600">
                   <Server size={20} />
                 </div>
-                <div>
-                  <h3 className="text-base font-bold text-ink-900">Third-Party Remote ERP Connection Fields</h3>
-                  <p className="text-xs text-ink-400 mt-0.5">
-                    Store the remote system&apos;s API Base URL, authentication key/token, secret, and webhook callback URL
-                  </p>
-                </div>
+                <h3 className="text-base font-bold text-ink-900">Third-Party Remote ERP Connection Fields</h3>
               </div>
 
               <button
@@ -6333,10 +6230,7 @@ export default function Settings() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-ink-100">
               <div className="flex items-center gap-2.5">
                 <KeyRound size={18} className="text-indigo-600" />
-                <div>
-                  <h3 className="text-sm font-bold text-ink-900">Issued Third-Party API Keys</h3>
-                  <p className="text-xs text-ink-400">Quickly generate an access key for your external system</p>
-                </div>
+                <h3 className="text-sm font-bold text-ink-900">Issued Third-Party API Keys</h3>
               </div>
 
               <div className="flex items-center gap-2">
@@ -6439,12 +6333,7 @@ export default function Settings() {
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 border border-blue-100 text-blue-600">
                   <FileBadge2 size={20} />
                 </div>
-                <div>
-                  <h3 className="text-base font-bold text-ink-900">Company &amp; Customer Registration Form</h3>
-                  <p className="text-xs text-ink-400 mt-0.5">
-                    Register a company with full system access enabled automatically, identified by TIN Number and dedicated API Key
-                  </p>
-                </div>
+                <h3 className="text-base font-bold text-ink-900">Company &amp; Customer Registration Form</h3>
               </div>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-[11px] font-bold text-emerald-700">
                 <CheckCircle2 size={13} />
@@ -6770,14 +6659,9 @@ export default function Settings() {
           {/* Directory: Registered Companies Identified by TIN No & API Key */}
           <Card className="p-6 border border-ink-100 shadow-sm rounded-2xl bg-white space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-ink-100">
-              <div>
-                <h3 className="text-sm font-bold text-ink-900">
-                  Registered Customer Companies (Identified by TIN No &amp; API Key)
-                </h3>
-                <p className="text-xs text-ink-400">
-                  Search by TIN Number to verify active full-system access and manage customer API credentials
-                </p>
-              </div>
+              <h3 className="text-sm font-bold text-ink-900">
+                Registered Customer Companies (Identified by TIN No &amp; API Key)
+              </h3>
 
               <div className="flex items-center gap-2">
                 <div className="relative">
@@ -6920,9 +6804,6 @@ export default function Settings() {
                       OWNER ONLY
                     </span>
                   </div>
-                  <p className="text-xs text-ink-400 mt-0.5">
-                    Manage module licensing, lock/unlock restaurant subsystem per customer installation.
-                  </p>
                 </div>
               </div>
 
@@ -7367,14 +7248,9 @@ export default function Settings() {
                 <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-100">
                   <SlidersHorizontal size={16} />
                 </div>
-                <div>
-                  <h4 className="text-sm font-bold text-ink-900">
-                    Full Enterprise Module Catalog &amp; Advanced Theme Studio
-                  </h4>
-                  <p className="text-xs text-ink-400">
-                    Access detailed granular sub-module configurations and deep custom theme options
-                  </p>
-                </div>
+                <h4 className="text-sm font-bold text-ink-900">
+                  Full Enterprise Module Catalog &amp; Advanced Theme Studio
+                </h4>
               </div>
               <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-600">
                 <span>{showGranularCRUD ? 'Collapse' : 'Expand Advanced Studio'}</span>

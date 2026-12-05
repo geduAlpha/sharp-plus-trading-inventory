@@ -772,9 +772,6 @@ export default function StockManagementVoucherReport() {
               <Boxes className="text-teal-400" size={26} />
               <span>Stock Management Voucher Report</span>
             </h1>
-            <p className="text-xs text-slate-300 max-w-3xl">
-              Comprehensive stock movement ledger displaying all inventory vouchers across Cash Goods Receiving (CGRV), Credit Goods Receiving (CRGV), Positive Stock Adjustment (PSAV), Negative Stock Adjustment (NSAV), Inventory Counts, and Inventory Closings.
-            </p>
           </div>
 
           {/* Quick Action Buttons */}

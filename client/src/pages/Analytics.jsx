@@ -259,14 +259,9 @@ export default function Analytics() {
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white shadow-md">
               <TrendingUp size={22} />
             </div>
-            <div>
-              <h1 className="text-2xl font-black tracking-tight text-ink-900">
-                P&amp;L &amp; Stock Analytics
-              </h1>
-              <p className="text-xs text-ink-500 font-medium">
-                International company &amp; Business Standard · POS Sales, Recipe COGS, Article Cost % &amp; Par Predictions
-              </p>
-            </div>
+            <h1 className="text-2xl font-black tracking-tight text-ink-900">
+              P&amp;L &amp; Stock Analytics
+            </h1>
           </div>
         </div>
 
@@ -404,10 +399,7 @@ export default function Analytics() {
           {/* Daily Trend Chart */}
           <Card>
             <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between mb-4">
-              <div>
-                <h3 className="font-bold text-ink-900 text-base">Revenue vs. Ingredient Cost Trend</h3>
-                <p className="text-xs text-ink-400">Daily performance breakdown from imported POS transactions</p>
-              </div>
+              <h3 className="font-bold text-ink-900 text-base">Revenue vs. Ingredient Cost Trend</h3>
               <div className="flex items-center gap-4 text-xs font-semibold">
                 <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-blue-500 inline-block" /> Revenue</span>
                 <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-orange-400 inline-block" /> COGS (Cost)</span>
@@ -456,30 +448,25 @@ export default function Analytics() {
           {/* Menu Engineering & Product P&L Matrix */}
           <Card>
             <div className="flex flex-col gap-3 border-b border-ink-100 pb-4 xl:flex-row xl:items-center xl:justify-between">
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="font-bold text-ink-900 text-base">Menu Engineering &amp; Profit Matrix</h3>
-                  <span className="rounded-md bg-purple-100 px-2 py-0.5 text-[10px] font-bold text-purple-700">
-                    Kasavana &amp; Smith Standard
-                  </span>
-                </div>
-                <p className="text-xs text-ink-400 mt-1 flex flex-wrap items-center gap-1.5">
-                  <span>Itemized profitability, recipe Article cost percentage, and popularity analysis ·</span>
-                  <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-2 py-0.5 font-semibold text-blue-700 border border-blue-200">
-                    <Calendar size={11} />
-                    {dateRange === 'daily' || dateRange === 'today'
-                      ? `Daily Report: ${selectedDay}`
-                      : dateRange === 'monthly'
-                        ? `Monthly Report: ${selectedMonth}`
-                        : dateRange === '7d'
-                          ? 'Last 7 Days'
-                          : dateRange === '30d'
-                            ? 'Last 30 Days'
-                            : dateRange === 'custom'
-                              ? `Custom: ${customFrom || 'Start'} → ${customTo || 'Now'}`
-                              : 'All Time Summary'}
-                  </span>
-                </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="font-bold text-ink-900 text-base">Menu Engineering &amp; Profit Matrix</h3>
+                <span className="rounded-md bg-purple-100 px-2 py-0.5 text-[10px] font-bold text-purple-700">
+                  Kasavana &amp; Smith Standard
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700 border border-blue-200">
+                  <Calendar size={11} />
+                  {dateRange === 'daily' || dateRange === 'today'
+                    ? `Daily Report: ${selectedDay}`
+                    : dateRange === 'monthly'
+                      ? `Monthly Report: ${selectedMonth}`
+                      : dateRange === '7d'
+                        ? 'Last 7 Days'
+                        : dateRange === '30d'
+                          ? 'Last 30 Days'
+                          : dateRange === 'custom'
+                            ? `Custom: ${customFrom || 'Start'} → ${customTo || 'Now'}`
+                            : 'All Time Summary'}
+                </span>
               </div>
 
               {/* Filters toolbar — Daily & Monthly Date Controls (User requested) */}
@@ -786,20 +773,12 @@ export default function Analytics() {
             <h3 className="text-sm font-bold text-blue-900 flex items-center gap-2">
               <Layers size={18} /> Recipe Ingredient Consumption Breakdown
             </h3>
-            <p className="text-xs text-blue-700 mt-1">
-              Analyze how each POS product consumed Items from inventory based on recipe yields. Click on any product below to expand its precise recipe and ingredient deduction details.
-            </p>
           </div>
 
           {/* Product-by-Product Recipe Consumption Drilldown */}
           <Card>
             <div className="flex flex-col gap-3 border-b border-ink-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h3 className="font-bold text-ink-900 text-base">One Product → Ingredients Consumed</h3>
-                <p className="text-xs text-ink-400">
-                  Exact recipe deduction per unit and aggregate consumption for each sold item
-                </p>
-              </div>
+              <h3 className="font-bold text-ink-900 text-base">One Product → Ingredients Consumed</h3>
 
               <div className="relative">
                 <Search size={14} className="absolute left-2.5 top-2.5 text-ink-400" />
@@ -909,12 +888,7 @@ export default function Analytics() {
           {/* Aggregate Items Depletion Leaderboard */}
           <Card>
             <div className="flex flex-col gap-3 border-b border-ink-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h3 className="font-bold text-ink-900 text-base">Total Stock Depletion Leaderboard</h3>
-                <p className="text-xs text-ink-400">
-                  Highest consumed Items across all recipes during this period
-                </p>
-              </div>
+              <h3 className="font-bold text-ink-900 text-base">Total Stock Depletion Leaderboard</h3>
 
               <div className="relative">
                 <Search size={14} className="absolute left-2.5 top-2.5 text-ink-400" />
@@ -1024,10 +998,7 @@ export default function Analytics() {
 
           {/* 7-Day Future Projections */}
           <Card>
-            <h3 className="font-bold text-ink-900 text-base mb-1">7-Day Sales &amp; Profit Forecast</h3>
-            <p className="text-xs text-ink-400 mb-4">
-              Projected daily revenue, COGS, and gross profit using weighted 7-day moving averages
-            </p>
+            <h3 className="font-bold text-ink-900 text-base mb-4">7-Day Sales &amp; Profit Forecast</h3>
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-7">
               {predictionData?.predictions?.map((day, idx) => (
@@ -1049,18 +1020,13 @@ export default function Analytics() {
 
           {/* Stock Coverage & Automated Reorder Suggestions */}
           <Card>
-            <div className="border-b border-ink-100 pb-4">
-              <div className="flex items-center gap-2">
-                <h3 className="font-bold text-ink-900 text-base">
-                  Inventory Run-Out Forecast &amp; Suggested Par Reorders
-                </h3>
-                <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-                  Par Level: 14 Days
-                </span>
-              </div>
-              <p className="text-xs text-ink-400 mt-1">
-                Calculates days of stock remaining for each ingredient based on actual sales burn rate and recommends exact reorder quantities
-              </p>
+            <div className="border-b border-ink-100 pb-4 flex items-center gap-2">
+              <h3 className="font-bold text-ink-900 text-base">
+                Inventory Run-Out Forecast &amp; Suggested Par Reorders
+              </h3>
+              <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                Par Level: 14 Days
+              </span>
             </div>
 
             <div className="overflow-x-auto mt-2">
@@ -1134,12 +1100,7 @@ export default function Analytics() {
       {activeTab === 'records' && (
         <Card>
           <div className="flex flex-col gap-3 border-b border-ink-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h3 className="font-bold text-ink-900 text-base">Imported POS Batches History</h3>
-              <p className="text-xs text-ink-400">
-                Log of all uploaded sales files, total revenues, ingredient deductions, and P&amp;L records
-              </p>
-            </div>
+            <h3 className="font-bold text-ink-900 text-base">Imported POS Batches History</h3>
             <a
               href="/sales-import"
               className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white shadow hover:bg-blue-700 transition"

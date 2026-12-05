@@ -474,10 +474,6 @@ export default function DeveloperConsole() {
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
               Multi-Company &amp; Staff Access Governance
             </h1>
-            <p className="text-sm text-slate-300 max-w-2xl leading-relaxed">
-              As the System Developer and Owner, you have complete authority to provision companies,
-              grant or deny tenant access, and oversee all staff accounts across the entire ecosystem.
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -808,10 +804,6 @@ export default function DeveloperConsole() {
                   <Database size={20} className="text-blue-600" />
                   <span>Full Database Snapshot &amp; Disaster Recovery Export</span>
                 </h2>
-                <p className="text-xs text-slate-500 mt-1">
-                  Generates an encrypted, audited point-in-time snapshot of all companies, staff profiles,
-                  inventory records, purchase orders, vouchers, and audit trails.
-                </p>
               </div>
               <button
                 type="button"
@@ -856,9 +848,6 @@ export default function DeveloperConsole() {
                 <RotateCcw size={20} className="text-indigo-600" />
                 <span>Audited Record Recovery Tool (Developer Privilege)</span>
               </h2>
-              <p className="text-xs text-slate-500 mt-1">
-                Recover voided, soft-deleted, or cleared records across the system. An audited justification note is mandatory.
-              </p>
             </div>
 
             <form onSubmit={handleExecuteRecovery} className="space-y-4 max-w-2xl pt-2">
@@ -1055,9 +1044,6 @@ export default function DeveloperConsole() {
                 <h3 className="text-lg font-black text-slate-900">
                   Company Staff Access Management
                 </h3>
-                <p className="text-xs text-slate-500">
-                  Manage individual staff access, change roles, or assign permissions for this company.
-                </p>
               </div>
 
               <div className="flex items-center gap-2">
@@ -1302,9 +1288,6 @@ export default function DeveloperConsole() {
                 <h3 className="font-extrabold text-slate-900 text-lg">
                   Provision New Company Tenant
                 </h3>
-                <p className="text-xs text-slate-500">
-                  Register a new entrance company and provision its initial Owner account.
-                </p>
               </div>
               <button
                 onClick={() => setShowCreateCompanyModal(false)}

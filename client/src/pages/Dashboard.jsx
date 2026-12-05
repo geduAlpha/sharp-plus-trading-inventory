@@ -487,7 +487,6 @@ export default function Dashboard() {
         <div className="lg:col-span-5 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_2px_10px_rgba(0,0,0,0.03)] flex flex-col justify-between">
           <div>
             <h3 className="text-base font-bold text-slate-800 tracking-tight">{t('stock_by_category', 'Stock by Category & Ratio')}</h3>
-            <p className="text-xs text-slate-400 mt-0.5">{t('category_desc', 'Inventory safety & movement distribution')}</p>
           </div>
 
           <div className="my-6 grid grid-cols-2 gap-4 items-center justify-items-center">
@@ -676,10 +675,7 @@ export default function Dashboard() {
         {/* Time Admitted (Golden Wave Area Chart) */}
         <div className="lg:col-span-5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_10px_rgba(0,0,0,0.03)] flex flex-col justify-between">
           <div className="flex items-center justify-between mb-2">
-            <div>
-              <h3 className="text-sm font-bold text-slate-800">Time Admitted &amp; Flow Curve</h3>
-              <p className="text-[11px] text-slate-400">Valuation trajectory across cycles</p>
-            </div>
+            <h3 className="text-sm font-bold text-slate-800">Time Admitted &amp; Flow Curve</h3>
             <span className="text-slate-300">
               <MoreHorizontal size={16} />
             </span>
@@ -760,12 +756,9 @@ export default function Dashboard() {
               <span className="rounded-xl bg-gradient-to-br from-rose-500 to-orange-500 p-2 text-white shadow-sm">
                 <AlertTriangle size={15} />
               </span>
-              <div>
-                <h3 className="font-display text-base font-bold text-ink-900 leading-tight">
-                  Urgent Reorder Checklist
-                </h3>
-                <p className="text-[11px] text-ink-400 font-medium">Items below safety threshold</p>
-              </div>
+              <h3 className="font-display text-base font-bold text-ink-900 leading-tight">
+                Urgent Reorder Checklist
+              </h3>
             </div>
             <Link
               to="/purchases"
@@ -829,12 +822,9 @@ export default function Dashboard() {
               <span className="rounded-xl bg-gradient-to-br from-slate-600 to-slate-800 p-2 text-white shadow-sm">
                 <Clock size={15} />
               </span>
-              <div>
-                <h3 className="font-display text-base font-bold text-ink-900 leading-tight">
-                  Recent Stock Activity
-                </h3>
-                <p className="text-[11px] text-ink-400 font-medium">Latest transaction audit trail</p>
-              </div>
+              <h3 className="font-display text-base font-bold text-ink-900 leading-tight">
+                Recent Stock Activity
+              </h3>
             </div>
             <Link
               to="/transactions"

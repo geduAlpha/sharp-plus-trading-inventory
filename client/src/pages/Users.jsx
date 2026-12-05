@@ -380,10 +380,6 @@ const Users = () => {
               <span>Identity &amp; Granular Access Control</span>
             </div>
             <h1 className="text-2xl font-black tracking-tight text-white">Staff &amp; Role Management</h1>
-            <p className="text-xs sm:text-sm text-slate-300 max-w-xl">
-              Govern user accounts across Developer, Administrator, and Employee roles. Assign granular module permissions
-              and inspect audited staff transactions.
-            </p>
           </div>
 
           <div className="flex items-center gap-3">

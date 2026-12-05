@@ -593,15 +593,10 @@ export default function SalesImport() {
     <div className="space-y-6 pb-8">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-ink-900 flex items-center gap-2.5">
-            <UploadCloud className="h-7 w-7 text-blue-600" />
-            POS Sales Import
-          </h1>
-          <p className="text-sm text-ink-500 mt-1">
-            Matched items automatically deduct stock via recipes and record revenue &amp; Gross Profit.
-          </p>
-        </div>
+        <h1 className="text-2xl font-bold tracking-tight text-ink-900 flex items-center gap-2.5">
+          <UploadCloud className="h-7 w-7 text-blue-600" />
+          POS Sales Import
+        </h1>
       </div>
 
       <Card>
@@ -1427,10 +1422,7 @@ export default function SalesImport() {
                 <span className="h-9 w-9 rounded-xl bg-violet-100 flex items-center justify-center text-violet-600">
                   <ScanLine size={18} />
                 </span>
-                <div>
-                  <h2 className="text-base font-bold text-ink-900">OCR Image Scan Results</h2>
-                  <p className="text-xs text-ink-500">Review and correct detected rows before importing</p>
-                </div>
+                <h2 className="text-base font-bold text-ink-900">OCR Image Scan Results</h2>
               </div>
               <button onClick={() => setImageOcrOpen(false)} className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-100">
                 <X size={18} />
@@ -1563,10 +1555,7 @@ export default function SalesImport() {
                 <span className="h-9 w-9 rounded-xl bg-blue-100 flex items-center justify-center text-blue-600">
                   <PenLine size={18} />
                 </span>
-                <div>
-                  <h2 className="text-base font-bold text-ink-900">Manual Sales Entry</h2>
-                  <p className="text-xs text-ink-500">Add products sold — same as POS format. Stock deducted automatically.</p>
-                </div>
+                <h2 className="text-base font-bold text-ink-900">Manual Sales Entry</h2>
               </div>
               <button onClick={() => setManualOpen(false)} className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-100">
                 <X size={18} />

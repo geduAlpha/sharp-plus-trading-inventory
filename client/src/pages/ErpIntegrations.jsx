@@ -529,14 +529,9 @@ export default function ErpIntegrations() {
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 text-white shadow-sm">
               <Globe size={20} />
             </div>
-            <div>
-              <h1 className="font-display text-2xl font-black text-ink-900 tracking-tight">
-                Remote ERP Integrations &amp; External API
-              </h1>
-              <p className="text-xs font-medium text-ink-500">
-                Connect external ERP systems via REST API v1, signed webhooks, CSV feeds, and cross-system Stock Balance &amp; Sales Audit reconciliation
-              </p>
-            </div>
+            <h1 className="font-display text-2xl font-black text-ink-900 tracking-tight">
+              Remote ERP Integrations &amp; External API
+            </h1>
           </div>
         </div>
 

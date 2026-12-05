@@ -2202,14 +2202,9 @@ export default function Reports({ defaultTab } = {}) {
       {/* ── Standard Page heading for other report tabs ── */}
       {tab !== 'stock_balance' && (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-xl font-bold text-ink-900 flex items-center gap-2">
-              {currentTab?.label ?? 'Reports'}
-            </h1>
-            <p className="text-xs text-ink-500 mt-0.5">
-              Detailed inventory and transaction reports
-            </p>
-          </div>
+          <h1 className="text-xl font-bold text-ink-900 flex items-center gap-2">
+            {currentTab?.label ?? 'Reports'}
+          </h1>
 
           <div className="flex items-center gap-2">
             <ExportDropdown

@@ -392,16 +392,11 @@ export default function StockIssueRequest() {
 
       {/* ── Header ── */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight text-ink-900">Stock Issue & Request</h1>
-            <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700 border border-blue-200">
-              Live
-            </span>
-          </div>
-          <p className="text-sm text-ink-400 mt-0.5">
-            Manage inter-department stock requests and direct issues
-          </p>
+        <div className="flex items-center gap-2.5">
+          <h1 className="text-2xl font-bold tracking-tight text-ink-900">Stock Issue & Request</h1>
+          <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700 border border-blue-200">
+            Live
+          </span>
         </div>
         <div className="flex items-center gap-2">
           <button
