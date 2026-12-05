@@ -168,18 +168,18 @@ export const SUBMENU_TO_PARENT_MAIN_MENU = {
   creditSales: 'salesMarketing',
   sales_credit: 'salesMarketing',
 
-  // subSystem children
+  // subSystem hierarchy (top-level group -> nested group -> leaf task items)
   subsystem: 'subSystem',
   subsystem_stock_management: 'subSystem',
   subsystem_sales_marketing: 'subSystem',
-  subsystem_captain_order: 'subSystem',
-  subsystem_cash_sales: 'subSystem',
-  subsystem_credit_sales: 'subSystem',
-  subsystem_pos_ordering: 'subSystem',
-  subsystem_zeroing_voucher: 'subSystem',
-  subsystem_security_report: 'subSystem',
-  subsystem_sales_closing: 'subSystem',
-  subsystem_sales_route_mapping: 'subSystem',
+  subsystem_captain_order: 'subsystem_sales_marketing',
+  subsystem_cash_sales: 'subsystem_sales_marketing',
+  subsystem_credit_sales: 'subsystem_sales_marketing',
+  subsystem_pos_ordering: 'subsystem_sales_marketing',
+  subsystem_zeroing_voucher: 'subsystem_sales_marketing',
+  subsystem_security_report: 'subsystem_sales_marketing',
+  subsystem_sales_closing: 'subsystem_sales_marketing',
+  subsystem_sales_route_mapping: 'subsystem_sales_marketing',
 
   // reports children
   report_summary: 'reports',
@@ -212,6 +212,56 @@ export const SUBMENU_TO_PARENT_MAIN_MENU = {
   system_settings: 'settings',
 };
 
+const NAV_EXACT_ALIASES = {
+  materials: ['items', 'raw_materials', 'rawMaterials'],
+  items: ['materials', 'raw_materials', 'rawMaterials'],
+  sales_cash: ['cashSales'],
+  cashSales: ['sales_cash'],
+  sales_credit: ['creditSales'],
+  creditSales: ['sales_credit'],
+  stockManagementVoucherReportUnderStoreOps: ['stockManagementVoucherReport'],
+  stockManagementVoucherReport: ['stockManagementVoucherReportUnderStoreOps'],
+  staffAccounts: ['staff', 'staff_accounts', 'users'],
+  settings: ['system_settings'],
+  recycleBin: ['recycle_bin'],
+  analytics: ['analytics_pnl'],
+};
+
+const NAV_ROLE_FALLBACKS = {
+  movements_cash_grv: ['purchases', 'storeOps'],
+  movements_credit_grv: ['purchases', 'storeOps'],
+  movements_neg_adj: ['stockMovements', 'storeOps'],
+  movements_pos_adj: ['stockMovements', 'storeOps'],
+  movements_sales_import: ['stockMovements', 'storeOps'],
+  stockManagementVoucherReportUnderStoreOps: ['stockMovements', 'storeOps'],
+  stockManagementVoucherReport: ['stockMovements', 'storeOps'],
+  sales_cash: ['salesMarketing'],
+  sales_credit: ['salesMarketing'],
+  cashSales: ['salesMarketing'],
+  creditSales: ['salesMarketing'],
+  materials: ['allIds'],
+  items: ['allIds'],
+  employees: ['staffAccounts', 'allIds'],
+  suppliers: ['allIds'],
+  subsystem_sales_marketing: ['subSystem', 'salesMarketing'],
+  subsystem_cash_sales: ['subsystem_sales_marketing', 'subSystem', 'cashSales', 'salesMarketing'],
+  subsystem_credit_sales: ['subsystem_sales_marketing', 'subSystem', 'creditSales', 'salesMarketing'],
+  subsystem_zeroing_voucher: ['subsystem_sales_marketing', 'subSystem', 'salesMarketing'],
+  subsystem_security_report: ['subsystem_sales_marketing', 'subSystem', 'salesMarketing'],
+  subsystem_sales_closing: ['subsystem_sales_marketing', 'subSystem', 'salesMarketing'],
+  subsystem_sales_route_mapping: ['subsystem_sales_marketing', 'subSystem', 'salesMarketing'],
+  report_summary: ['reports', 'reports_analytics'],
+  report_balance: ['reports', 'reports_analytics'],
+  report_daily: ['reports', 'reports_analytics'],
+  report_cash_grv: ['reports', 'reports_analytics'],
+  report_credit_grv: ['reports', 'reports_analytics'],
+  report_pos_adj: ['reports', 'reports_analytics'],
+  report_neg_adj: ['reports', 'reports_analytics'],
+  report_levels: ['reports', 'reports_analytics'],
+  report_purchases: ['reports', 'reports_analytics'],
+  erpIntegrations: ['settings'],
+};
+
 export const DEFAULT_NAV_VISIBILITY = {
   dashboard: { employee: true, storekeeper: true, manager: true, admin: true, cashier: true },
   allIds: { employee: true, storekeeper: true, manager: true, admin: true, cashier: true },
@@ -221,6 +271,7 @@ export const DEFAULT_NAV_VISIBILITY = {
   subSystem: { employee: true, storekeeper: true, manager: true, admin: true, cashier: true },
   reports: { employee: false, storekeeper: false, manager: true, admin: true, cashier: false },
   staffAccounts: { employee: false, storekeeper: false, manager: false, admin: true, cashier: false },
+  erpIntegrations: { employee: false, storekeeper: false, manager: false, admin: true, cashier: false },
   recycleBin: { employee: false, storekeeper: false, manager: false, admin: true, cashier: false },
   settings: { employee: false, storekeeper: false, manager: false, admin: true, cashier: false },
   // aliases & submenus
@@ -814,7 +865,7 @@ export const AuthProvider = ({ children }) => {
     return true;
   };
 
-  /** Check whether a sidebar nav section is visible for this user's role and custom permissions */
+  /** Check whether a sidebar nav section or exact menu item is visible for this user's role and custom permissions */
   const canSeeNav = (navKey) => {
     if (!user) return false;
     // Developer role has universal owner access to every single section
@@ -829,14 +880,22 @@ export const AuthProvider = ({ children }) => {
         navKey === 'creditSales' ||
         navKey === 'sales_cash' ||
         navKey === 'sales_credit' ||
+        navKey === 'subSystem' ||
         navKey === 'subsystem' ||
+        navKey === 'subsystem_sales_marketing' ||
         navKey === 'subsystem_captain_order' ||
         navKey === 'subsystem_cash_sales' ||
+        navKey === 'subsystem_credit_sales' ||
+        navKey === 'subsystem_zeroing_voucher' ||
+        navKey === 'subsystem_security_report' ||
+        navKey === 'subsystem_sales_closing' ||
+        navKey === 'subsystem_sales_route_mapping' ||
         navKey === 'subsystem_pos_ordering';
       if (isSalesKey && modulesEnabled?.salesMarketing === false) return false;
 
       const isItemsKey =
         navKey === 'items' ||
+        navKey === 'materials' ||
         navKey === 'raw_materials' ||
         navKey === 'products' ||
         navKey === 'inventory_items';
@@ -856,45 +915,84 @@ export const AuthProvider = ({ children }) => {
 
     const nav = navVisibility ?? DEFAULT_NAV_VISIBILITY;
 
-    // 0. Direct User Custom Permissions Override (Highest Priority for Individual User)
-    if (user.customPermissions && typeof user.customPermissions === 'object') {
+    // Collect ancestor chain bottom-up -> top-down (supports multi-level groups like subSystem -> subsystem_sales_marketing -> leaf)
+    const ancestors = [];
+    let cursor = SUBMENU_TO_PARENT_MAIN_MENU[navKey];
+    const seenAncestors = new Set([navKey]);
+    while (cursor && !seenAncestors.has(cursor)) {
+      ancestors.push(cursor);
+      seenAncestors.add(cursor);
+      cursor = SUBMENU_TO_PARENT_MAIN_MENU[cursor];
+    }
+
+    // Helper to read explicit boolean from user customPermissions (customNav or top-level custom)
+    const readCustomKey = (k) => {
+      if (!user.customPermissions || typeof user.customPermissions !== 'object' || !k) return undefined;
       const custom = user.customPermissions;
-      const customNav = custom.navVisibility || custom;
-      const parentMenuKey = SUBMENU_TO_PARENT_MAIN_MENU[navKey];
+      const customNav = custom.navVisibility || {};
+      const candidates = [customNav[k], custom[k], customNav[k.toLowerCase()], custom[k.toLowerCase()]];
+      for (const val of candidates) {
+        if (typeof val === 'boolean') return val;
+        if (val && typeof val === 'object') {
+          if (typeof val.view === 'boolean') return val.view;
+          if (typeof val.read === 'boolean') return val.read;
+        }
+      }
+      return undefined;
+    };
 
-      // If parent menu is explicitly overridden for this user, enforce it
-      if (parentMenuKey && customNav[parentMenuKey] !== undefined) {
-        if (Boolean(customNav[parentMenuKey]) === false) return false;
+    // Helper to read explicit role boolean from navVisibility matrix
+    const readRoleNavKey = (k) => {
+      if (!nav || !k) return undefined;
+      const entry =
+        nav[k] ||
+        nav[k.toLowerCase()] ||
+        (k.toLowerCase() === 'items' ? (nav['Items'] || nav['items'] || nav['raw_materials'] || nav['rawMaterials']) : undefined);
+      if (entry && entry[user.role] !== undefined) {
+        return Boolean(entry[user.role]);
       }
+      return undefined;
+    };
 
-      // If exact navKey is explicitly set for this user
-      if (customNav[navKey] !== undefined && typeof customNav[navKey] === 'boolean') {
-        return customNav[navKey];
-      }
-      if (customNav[navKey] && typeof customNav[navKey] === 'object') {
-        if (typeof customNav[navKey].view === 'boolean') return customNav[navKey].view;
-        if (typeof customNav[navKey].read === 'boolean') return customNav[navKey].read;
-      }
-      const lower = navKey.toLowerCase();
-      if (customNav[lower] !== undefined && typeof customNav[lower] === 'boolean') {
-        return customNav[lower];
-      }
-      if (customNav[lower] && typeof customNav[lower] === 'object') {
-        if (typeof customNav[lower].view === 'boolean') return customNav[lower].view;
-        if (typeof customNav[lower].read === 'boolean') return customNav[lower].read;
+    // 0. Ancestor Cascade Check (applies user overrides first, then role navVisibility per ancestor)
+    // If any ancestor menu group is explicitly disabled for this user or their role, deny immediately.
+    for (const anc of ancestors) {
+      const ancCustom = readCustomKey(anc);
+      if (ancCustom === false) return false;
+      if (ancCustom === undefined) {
+        const ancRole = readRoleNavKey(anc);
+        if (ancRole === false) return false;
       }
     }
 
-    // 1. Parent main sidebar menu cascade check:
-    // If navKey is a submenu whose parent main sidebar menu is explicitly disabled for the user's role in navVisibility, deny access immediately
-    const parentMenuKey = SUBMENU_TO_PARENT_MAIN_MENU[navKey];
-    if (parentMenuKey && nav[parentMenuKey] && nav[parentMenuKey][user.role] !== undefined) {
-      if (Boolean(nav[parentMenuKey][user.role]) === false) {
-        return false;
-      }
+    // 1. Direct User Custom Permissions Override for this exact menu or its exact aliases
+    const exactAliases = NAV_EXACT_ALIASES[navKey] || [];
+    const exactValCustom = readCustomKey(navKey);
+    if (exactValCustom !== undefined) return exactValCustom;
+    for (const alias of exactAliases) {
+      const aliasCustom = readCustomKey(alias);
+      if (aliasCustom !== undefined) return aliasCustom;
     }
 
-    // 2. Direct navVisibility matrix check for this exact navKey or its aliases
+    // 2. Direct navVisibility matrix check for this exact navKey or its exact aliases
+    const exactRole = readRoleNavKey(navKey);
+    if (exactRole !== undefined) return exactRole;
+    for (const alias of exactAliases) {
+      const aliasRole = readRoleNavKey(alias);
+      if (aliasRole !== undefined) return aliasRole;
+    }
+
+    // 3. Fallback keys check (custom override first, then role matrix) when the granular menu key itself was not explicitly configured
+    const fallbacks = NAV_ROLE_FALLBACKS[navKey] || [];
+    for (const fb of fallbacks) {
+      const fbCustom = readCustomKey(fb);
+      if (fbCustom !== undefined) return fbCustom;
+    }
+    for (const fb of fallbacks) {
+      const fbRole = readRoleNavKey(fb);
+      if (fbRole !== undefined) return fbRole;
+    }
+
     const entry =
       nav[navKey] ||
       nav[navKey.toLowerCase()] ||
@@ -904,30 +1002,6 @@ export const AuthProvider = ({ children }) => {
       (navKey === 'stockRequests' ? (nav['stockRequests'] || nav['consumption']) : undefined) ||
       (navKey === 'expenses' ? (nav['expenses'] || nav['overhead_expenses']) : undefined) ||
       (navKey === 'staffAccounts' ? (nav['staffAccounts'] || nav['staff_accounts']) : undefined);
-
-    if (entry && entry[user.role] !== undefined) {
-      return Boolean(entry[user.role]);
-    }
-
-    // 3. Direct Employee Custom Permissions Override (Managed via Staff Accounts / User Permissions)
-    if (user.customPermissions && typeof user.customPermissions === 'object') {
-      const custom = user.customPermissions;
-      const lower = navKey.toLowerCase();
-
-      // Check exact key
-      if (typeof custom[navKey] === 'boolean') return custom[navKey];
-      if (custom[navKey] && typeof custom[navKey] === 'object') {
-        if (typeof custom[navKey].view === 'boolean') return custom[navKey].view;
-        if (typeof custom[navKey].read === 'boolean') return custom[navKey].read;
-      }
-
-      // Check lowercase alias
-      if (typeof custom[lower] === 'boolean') return custom[lower];
-      if (custom[lower] && typeof custom[lower] === 'object') {
-        if (typeof custom[lower].view === 'boolean') return custom[lower].view;
-        if (typeof custom[lower].read === 'boolean') return custom[lower].read;
-      }
-    }
 
     // 4. Special composite group checks (when not explicitly configured in navVisibility)
     if (navKey === 'salesMarketing' || navKey === 'subsystem' || navKey === 'subSystem' || navKey === 'subsystem_sales_marketing') {

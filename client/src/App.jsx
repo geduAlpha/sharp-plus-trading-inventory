@@ -49,19 +49,19 @@ function App() {
             }
           >
             <Route path="/" element={<ProtectedRoute navKey="dashboard"><Dashboard /></ProtectedRoute>} />
-            <Route path="/materials" element={<ModuleGuard moduleKey="items"><ProtectedRoute navKey="items"><Items /></ProtectedRoute></ModuleGuard>} />
+            <Route path="/materials" element={<ModuleGuard moduleKey="items"><ProtectedRoute navKey="materials"><Items /></ProtectedRoute></ModuleGuard>} />
             <Route path="/products" element={<ModuleGuard moduleKey="items"><ProtectedRoute navKey="products"><Products /></ProtectedRoute></ModuleGuard>} />
             <Route path="/analytics" element={<ModuleGuard moduleKey="accounting"><ProtectedRoute capability="viewReports" navKey="analytics"><Analytics /></ProtectedRoute></ModuleGuard>} />
             <Route path="/transactions" element={<ProtectedRoute navKey="stockMovements"><StockTransactions /></ProtectedRoute>} />
-            <Route path="/transactions/cash-grv" element={<ProtectedRoute navKey="purchases"><StockTransactions defaultVoucher="cash_grv" /></ProtectedRoute>} />
-            <Route path="/transactions/credit-grv" element={<ProtectedRoute navKey="purchases"><StockTransactions defaultVoucher="credit_grv" /></ProtectedRoute>} />
+            <Route path="/transactions/cash-grv" element={<ProtectedRoute navKey="movements_cash_grv"><StockTransactions defaultVoucher="cash_grv" /></ProtectedRoute>} />
+            <Route path="/transactions/credit-grv" element={<ProtectedRoute navKey="movements_credit_grv"><StockTransactions defaultVoucher="credit_grv" /></ProtectedRoute>} />
             <Route path="/transactions/fresh-bazaar" element={<Navigate to="/transactions" replace />} />
-            <Route path="/transactions/pos-adjustment" element={<ProtectedRoute navKey="stockMovements"><StockTransactions defaultVoucher="pos_adjustment" /></ProtectedRoute>} />
+            <Route path="/transactions/pos-adjustment" element={<ProtectedRoute navKey="movements_pos_adj"><StockTransactions defaultVoucher="pos_adjustment" /></ProtectedRoute>} />
             <Route path="/transactions/disposal" element={<ProtectedRoute navKey="stockMovements"><StockTransactions defaultVoucher="disposal" /></ProtectedRoute>} />
-            <Route path="/transactions/neg-adjustment" element={<ProtectedRoute navKey="stockMovements"><StockTransactions defaultVoucher="neg_adjustment" /></ProtectedRoute>} />
-            <Route path="/sales-import" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="salesMarketing"><SalesImport /></ProtectedRoute></ModuleGuard>} />
-            <Route path="/sales/cash" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="cashSales"><CashSales /></ProtectedRoute></ModuleGuard>} />
-            <Route path="/sales/credit" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="creditSales"><CreditSales /></ProtectedRoute></ModuleGuard>} />
+            <Route path="/transactions/neg-adjustment" element={<ProtectedRoute navKey="movements_neg_adj"><StockTransactions defaultVoucher="neg_adjustment" /></ProtectedRoute>} />
+            <Route path="/sales-import" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="movements_sales_import"><SalesImport /></ProtectedRoute></ModuleGuard>} />
+            <Route path="/sales/cash" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="sales_cash"><CashSales /></ProtectedRoute></ModuleGuard>} />
+            <Route path="/sales/credit" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="sales_credit"><CreditSales /></ProtectedRoute></ModuleGuard>} />
             <Route
               path="/stock-requests"
               element={
@@ -94,38 +94,38 @@ function App() {
                 </ProtectedRoute>
               }
             />
-            <Route path="/reports/summary" element={<ProtectedRoute capability="viewReports" navKey="reports"><Reports defaultTab="summary" /></ProtectedRoute>} />
-            <Route path="/reports/stock-balance" element={<ProtectedRoute capability="viewReports" navKey="reports"><Reports defaultTab="stock_balance" /></ProtectedRoute>} />
+            <Route path="/reports/summary" element={<ProtectedRoute capability="viewReports" navKey="report_summary"><Reports defaultTab="summary" /></ProtectedRoute>} />
+            <Route path="/reports/stock-balance" element={<ProtectedRoute capability="viewReports" navKey="report_balance"><Reports defaultTab="stock_balance" /></ProtectedRoute>} />
             <Route path="/reports/inventory-count" element={<ProtectedRoute capability="viewReports" navKey="inventoryCount"><Reports defaultTab="inventory_count" /></ProtectedRoute>} />
-            <Route path="/reports/daily" element={<ProtectedRoute capability="viewReports" navKey="reports"><Reports defaultTab="daily" /></ProtectedRoute>} />
-            <Route path="/reports/cash-grv" element={<ProtectedRoute capability="viewReports" navKey="reports"><Reports defaultTab="cash_grv" /></ProtectedRoute>} />
-            <Route path="/reports/credit-grv" element={<ProtectedRoute capability="viewReports" navKey="reports"><Reports defaultTab="credit_grv" /></ProtectedRoute>} />
+            <Route path="/reports/daily" element={<ProtectedRoute capability="viewReports" navKey="report_daily"><Reports defaultTab="daily" /></ProtectedRoute>} />
+            <Route path="/reports/cash-grv" element={<ProtectedRoute capability="viewReports" navKey="report_cash_grv"><Reports defaultTab="cash_grv" /></ProtectedRoute>} />
+            <Route path="/reports/credit-grv" element={<ProtectedRoute capability="viewReports" navKey="report_credit_grv"><Reports defaultTab="credit_grv" /></ProtectedRoute>} />
             <Route path="/reports/fresh-bazaar" element={<Navigate to="/reports" replace />} />
-            <Route path="/reports/pos-adjustment" element={<ProtectedRoute capability="viewReports" navKey="reports"><Reports defaultTab="pos_adjustment" /></ProtectedRoute>} />
+            <Route path="/reports/pos-adjustment" element={<ProtectedRoute capability="viewReports" navKey="report_pos_adj"><Reports defaultTab="pos_adjustment" /></ProtectedRoute>} />
             <Route path="/reports/disposal" element={<ProtectedRoute capability="viewReports" navKey="reports"><Reports defaultTab="disposal" /></ProtectedRoute>} />
-            <Route path="/reports/neg-adjustment" element={<ProtectedRoute capability="viewReports" navKey="reports"><Reports defaultTab="neg_adjustment" /></ProtectedRoute>} />
-            <Route path="/reports/stock-levels" element={<ProtectedRoute capability="viewReports" navKey="reports"><Reports defaultTab="stock" /></ProtectedRoute>} />
-            <Route path="/reports/purchases" element={<ProtectedRoute capability="viewReports" navKey="reports"><Reports defaultTab="purchases" /></ProtectedRoute>} />
+            <Route path="/reports/neg-adjustment" element={<ProtectedRoute capability="viewReports" navKey="report_neg_adj"><Reports defaultTab="neg_adjustment" /></ProtectedRoute>} />
+            <Route path="/reports/stock-levels" element={<ProtectedRoute capability="viewReports" navKey="report_levels"><Reports defaultTab="stock" /></ProtectedRoute>} />
+            <Route path="/reports/purchases" element={<ProtectedRoute capability="viewReports" navKey="report_purchases"><Reports defaultTab="purchases" /></ProtectedRoute>} />
             <Route
               path="/sub-system/sales-marketing-voucher-report"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute navKey="subSystem">
                   <SalesMarketingVoucherReport />
                 </ProtectedRoute>
               }
             />
             {/* Sales & Marketing Subsystem 6 Functional Menus */}
             <Route path="/sub-system/sales-marketing" element={<Navigate to="/sub-system/sales-marketing/cash-sales" replace />} />
-            <Route path="/sub-system/sales-marketing/cash-sales" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="salesMarketing"><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
-            <Route path="/sub-system/sales-marketing/credit-sales" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="salesMarketing"><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
-            <Route path="/sub-system/sales-marketing/zeroing-voucher" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="salesMarketing"><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
-            <Route path="/sub-system/sales-marketing/security-report" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="salesMarketing"><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
-            <Route path="/sub-system/sales-marketing/sales-closing" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="salesMarketing"><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
-            <Route path="/sub-system/sales-marketing/sales-route-mapping" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="salesMarketing"><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
+            <Route path="/sub-system/sales-marketing/cash-sales" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="subsystem_cash_sales"><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
+            <Route path="/sub-system/sales-marketing/credit-sales" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="subsystem_credit_sales"><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
+            <Route path="/sub-system/sales-marketing/zeroing-voucher" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="subsystem_zeroing_voucher"><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
+            <Route path="/sub-system/sales-marketing/security-report" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="subsystem_security_report"><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
+            <Route path="/sub-system/sales-marketing/sales-closing" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="subsystem_sales_closing"><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
+            <Route path="/sub-system/sales-marketing/sales-route-mapping" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="subsystem_sales_route_mapping"><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
             <Route
               path="/sub-system/stock-management-voucher-report"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute navKey="stockManagementVoucherReportUnderStoreOps">
                   <StockManagementVoucherReport />
                 </ProtectedRoute>
               }
@@ -137,7 +137,7 @@ function App() {
             <Route
               path="/users"
               element={
-                <ProtectedRoute capability="manageAccounts">
+                <ProtectedRoute capability="manageAccounts" navKey="staffAccounts">
                   <Users />
                 </ProtectedRoute>
               }
@@ -147,7 +147,7 @@ function App() {
             <Route
               path="/erp-integrations"
               element={
-                <ProtectedRoute roles={['admin', 'developer']}>
+                <ProtectedRoute roles={['admin', 'developer']} navKey="erpIntegrations">
                   <ErpIntegrations />
                 </ProtectedRoute>
               }
@@ -164,7 +164,7 @@ function App() {
             <Route
               path="/recycle-bin"
               element={
-                <ProtectedRoute roles={['admin', 'developer']}>
+                <ProtectedRoute roles={['admin', 'developer']} navKey="recycleBin">
                   <RecycleBin />
                 </ProtectedRoute>
               }
@@ -172,7 +172,7 @@ function App() {
             <Route
               path="/employees"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute navKey="employees">
                   <Employees />
                 </ProtectedRoute>
               }

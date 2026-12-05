@@ -25,7 +25,9 @@ const ProtectedRoute = ({ children, roles, capability, navKey }) => {
   const hasCapAccess = capability ? can(capability) : false;
 
   const isNavDenied = navKey && !hasNavAccess;
-  const isCapDenied = capability && !hasCapAccess;
+  // When a route binds to a sidebar menu item via navKey, sidebar visibility controls entry cleanly;
+  // capability checks still enforce entry on routes without navKey.
+  const isCapDenied = !navKey && capability && !hasCapAccess;
   // If access was explicitly granted via navKey or capability matrix by Admin/Developer, do NOT block by hardcoded role!
   const isRoleDenied = roles && !hasNavAccess && !hasCapAccess && !roles.includes(user.role);
 

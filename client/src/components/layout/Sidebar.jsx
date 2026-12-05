@@ -403,19 +403,20 @@ export default function Sidebar({ open, onClose, collapsed = true, onToggleColla
     if (isAvoidedNavItem(item)) return false;
     if (item.visible === false) return false;
 
-    // For groups, verify if the parent group itself is permitted AND at least one leaf child is displayable
-    if (item.isGroup) {
-      const groupKey = item.id || item.navKey;
-      if (groupKey && !canSeeNav(groupKey)) {
-        return false;
-      }
-      return (item.children || []).some((kid) => {
-        if (kid.isGroup) {
-          return (kid.children || []).some(sub => canDisplayItem(sub));
+      if (item.isGroup) {
+        const groupKey = item.id || item.navKey;
+        if (groupKey && !canSeeNav(groupKey)) {
+          return false;
         }
-        return canDisplayItem(kid);
-      });
-    }
+        return (item.children || []).some((kid) => {
+          if (kid.isGroup) {
+            const subKey = kid.id || kid.navKey;
+            if (subKey && !canSeeNav(subKey)) return false;
+            return (kid.children || []).some(sub => canDisplayItem(sub));
+          }
+          return canDisplayItem(kid);
+        });
+      }
 
     // STRICT REQUIREMENT: Hide ERP Integrations from all roles except System Developer and System Admin
     if (item.id === 'erpIntegrations' || item.to === '/erp-integrations') {
@@ -451,13 +452,11 @@ export default function Sidebar({ open, onClose, collapsed = true, onToggleColla
       if (modulesEnabled.staff === false && (item.id === 'staff' || item.id === 'staffAccounts' || item.to?.startsWith('/staff'))) return false;
     }
 
+    // Prioritize exact item.id first so per-submenu toggles in Role Privileges override broad group navKeys
+    if (item.id) return Boolean(canSeeNav(item.id));
+    if (item.navKey) return Boolean(canSeeNav(item.navKey));
     const resolvedKey = resolveItemNavKey(item);
-    if (resolvedKey && canSeeNav(resolvedKey)) return true;
-    if (item.navKey && canSeeNav(item.navKey)) return true;
-    if (item.id && canSeeNav(item.id)) return true;
-    if (resolvedKey && !canSeeNav(resolvedKey)) return false;
-    if (item.id && !canSeeNav(item.id)) return false;
-    if (item.navKey && !canSeeNav(item.navKey)) return false;
+    if (resolvedKey) return Boolean(canSeeNav(resolvedKey));
     return true;
   }, [canSeeNav, isDev, modulesEnabled]);
 

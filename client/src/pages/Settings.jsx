@@ -37,6 +37,7 @@ import {
   Receipt,
   FileText,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   SlidersHorizontal,
   Sliders,
@@ -106,46 +107,116 @@ export const SIDEBAR_NAV_ITEMS = [
   {
     key: 'dashboard',
     label: 'Dashboard',
+    section: 'MAIN',
     route: '/',
     navKey: 'dashboard',
-    desc: 'Main executive inventory, financial metrics & activity dashboard',
-    submenus: ['Overview KPI Cards', 'Quick Action Buttons', 'Recent Activity Stream'],
+    desc: 'View executive inventory summary, financial KPIs, charts & recent stock activity',
+    aliases: ['dashboard'],
     childrenKeys: ['dashboard'],
   },
   {
     key: 'allIds',
-    label: "All ID's (Master Registry)",
-    route: 'Dropdown Group',
+    label: "All ID's",
+    section: 'MAIN',
+    route: 'Sidebar Menu',
     navKey: 'allIds',
-    desc: 'Master directory of stock items, finished products, staff employees, and suppliers',
-    submenus: ['Items (Raw Materials)', 'Products (Finished Goods)', 'Employees Directory', 'Suppliers Directory'],
-    childrenKeys: ['allIds', 'items', 'materials', 'products', 'employees', 'suppliers', 'raw_materials'],
+    isGroup: true,
+    desc: 'Master registry directory for Items catalogue, Employees & Suppliers',
+    children: [
+      {
+        key: 'materials',
+        label: 'Items',
+        route: '/materials',
+        aliases: ['items', 'raw_materials', 'rawMaterials'],
+        fallbacks: ['allIds'],
+        desc: 'View, create, edit, and manage stock items & master catalogue',
+      },
+      {
+        key: 'employees',
+        label: 'Employees',
+        route: '/employees',
+        aliases: [],
+        fallbacks: ['staffAccounts', 'allIds'],
+        desc: 'View and manage company staff & employee directory profiles',
+      },
+      {
+        key: 'suppliers',
+        label: 'Suppliers',
+        route: '/suppliers',
+        aliases: [],
+        fallbacks: ['allIds'],
+        desc: 'Create, update, and manage vendor/supplier accounts & contacts',
+      },
+    ],
+    childrenKeys: ['allIds', 'materials', 'items', 'raw_materials', 'rawMaterials', 'employees', 'suppliers'],
   },
   {
     key: 'analytics',
     label: 'Analytics & P&L',
+    section: 'MAIN',
     route: '/analytics',
     navKey: 'analytics',
-    desc: 'Business intelligence, profit & loss statements, revenue and operational financial analysis',
-    submenus: ['Revenue vs Expense', 'P&L Statement', 'Financial Indicators'],
-    childrenKeys: ['analytics', 'finance', 'overhead_expenses', 'expenses'],
+    aliases: ['analytics_pnl', 'finance', 'overhead_expenses', 'expenses'],
+    desc: 'View Profit & Loss statements, revenue vs. expense trends & financial indicators',
+    childrenKeys: ['analytics', 'analytics_pnl', 'finance', 'overhead_expenses', 'expenses'],
   },
   {
     key: 'storeOps',
     label: 'Stock Management System',
-    route: 'Dropdown Group',
+    section: 'OPERATIONS',
+    route: 'Sidebar Menu',
     navKey: 'storeOps',
-    desc: 'Core warehouse receiving, issuing, adjustment vouchers, and physical stock operations',
-    submenus: [
-      'Cash Goods Receiving Voucher (GRV)',
-      'Credit Goods Receiving Voucher (GRV)',
-      'Negative Stock Adjustment Voucher',
-      'Positive Stock Adjustment Voucher',
-      'Inventory Count',
-      'All Documents / Transactions',
-      'Import Sales Report',
-      'Stock Issue & Request',
-      'Stock Management Voucher Report'
+    isGroup: true,
+    desc: 'Warehouse goods receiving (GRV), stock adjustments, sales import & voucher reports',
+    children: [
+      {
+        key: 'movements_cash_grv',
+        label: 'Cash Goods Receiving Voucher',
+        route: '/transactions/cash-grv',
+        aliases: [],
+        fallbacks: ['purchases', 'storeOps'],
+        desc: 'Create and process Cash GRV inbound stock receiving vouchers',
+      },
+      {
+        key: 'movements_credit_grv',
+        label: 'Credit Goods Receiving Voucher',
+        route: '/transactions/credit-grv',
+        aliases: [],
+        fallbacks: ['purchases', 'storeOps'],
+        desc: 'Create and process Credit GRV supplier invoice stock receipts',
+      },
+      {
+        key: 'movements_neg_adj',
+        label: 'Negative Stock Adjustment Voucher',
+        route: '/transactions/neg-adjustment',
+        aliases: [],
+        fallbacks: ['stockMovements', 'storeOps'],
+        desc: 'Record downward stock adjustments, write-offs, or shrinkage deductions',
+      },
+      {
+        key: 'movements_pos_adj',
+        label: 'Positive Stock Adjustment Voucher',
+        route: '/transactions/pos-adjustment',
+        aliases: [],
+        fallbacks: ['stockMovements', 'storeOps'],
+        desc: 'Record upward stock adjustments and inventory surplus additions',
+      },
+      {
+        key: 'movements_sales_import',
+        label: 'Import Sales Report',
+        route: '/sales-import',
+        aliases: [],
+        fallbacks: ['stockMovements', 'storeOps'],
+        desc: 'Upload and import external sales spreadsheets into stock balances',
+      },
+      {
+        key: 'stockManagementVoucherReportUnderStoreOps',
+        label: 'Stock Management Voucher Report',
+        route: '/sub-system/stock-management-voucher-report',
+        aliases: ['stockManagementVoucherReport'],
+        fallbacks: ['stockMovements', 'storeOps'],
+        desc: 'View, filter, approve, and print Stock Management Voucher reports',
+      },
     ],
     childrenKeys: [
       'storeOps',
@@ -158,39 +229,107 @@ export const SIDEBAR_NAV_ITEMS = [
       'movements_pos_adj',
       'stockMovements',
       'stock_movements',
-      'inventoryCount',
-      'report_inventory_count',
-      'movements_all',
       'movements_sales_import',
-      'stockRequests',
-      'stock_requests',
-      'consumption',
       'stockManagementVoucherReportUnderStoreOps',
-      'stockManagementVoucherReport'
+      'stockManagementVoucherReport',
     ],
   },
   {
     key: 'salesMarketing',
     label: 'Sales and Marketing MS',
-    route: 'Dropdown Group',
+    section: 'OPERATIONS',
+    route: 'Sidebar Menu',
     navKey: 'salesMarketing',
-    desc: 'Point-of-sale customer checkout and direct sales transaction vouchers',
-    submenus: ['Cash Sales Voucher', 'Credit Sales Voucher'],
-    childrenKeys: ['salesMarketing', 'cashSales', 'creditSales', 'sales_cash', 'sales_credit'],
+    isGroup: true,
+    desc: 'Point-of-sale customer checkout for direct Cash Sales and Credit Sales',
+    children: [
+      {
+        key: 'sales_cash',
+        label: 'Cash Sales',
+        route: '/sales/cash',
+        aliases: ['cashSales'],
+        fallbacks: ['salesMarketing'],
+        desc: 'Create, save, and print Cash Sales (CSV) customer invoices',
+      },
+      {
+        key: 'sales_credit',
+        label: 'Credit Sales',
+        route: '/sales/credit',
+        aliases: ['creditSales'],
+        fallbacks: ['salesMarketing'],
+        desc: 'Create, save, and track Credit Sales (CrSV) customer receivables',
+      },
+    ],
+    childrenKeys: ['salesMarketing', 'sales_cash', 'cashSales', 'sales_credit', 'creditSales'],
   },
   {
     key: 'subSystem',
     label: 'Sub System',
-    route: 'Dropdown Group',
+    section: 'OPERATIONS',
+    route: 'Sidebar Menu',
     navKey: 'subSystem',
-    desc: 'Subsystem sales execution, vouchers, sales closing, route mapping, and security audit modules',
-    submenus: [
-      'Cash Sales Voucher',
-      'Credit Sales Voucher',
-      'Zeroing Voucher',
-      'Security Report',
-      'Sales Closing',
-      'Sales Route Mapping'
+    isGroup: true,
+    desc: 'Subsystem workflows under Sales and Marketing Management System',
+    children: [
+      {
+        key: 'subsystem_sales_marketing',
+        label: 'Sales and Marketing Management System',
+        route: 'Sub-Menu Group',
+        isGroup: true,
+        aliases: [],
+        fallbacks: ['subSystem', 'salesMarketing'],
+        desc: 'Subsystem workbench for sales vouchers, zeroing, closing, security & routes',
+        children: [
+          {
+            key: 'subsystem_cash_sales',
+            label: 'Cash Sales Voucher',
+            route: '/sub-system/sales-marketing/cash-sales',
+            aliases: [],
+            fallbacks: ['subsystem_sales_marketing', 'subSystem', 'cashSales', 'salesMarketing'],
+            desc: 'Process, review, approve & print subsystem Cash Sales Vouchers',
+          },
+          {
+            key: 'subsystem_credit_sales',
+            label: 'Credit Sales Voucher',
+            route: '/sub-system/sales-marketing/credit-sales',
+            aliases: [],
+            fallbacks: ['subsystem_sales_marketing', 'subSystem', 'creditSales', 'salesMarketing'],
+            desc: 'Process, review, approve & track subsystem Credit Sales Vouchers',
+          },
+          {
+            key: 'subsystem_zeroing_voucher',
+            label: 'Zeroing Voucher',
+            route: '/sub-system/sales-marketing/zeroing-voucher',
+            aliases: [],
+            fallbacks: ['subsystem_sales_marketing', 'subSystem', 'salesMarketing'],
+            desc: 'Create and reconcile route/shift Zeroing Vouchers',
+          },
+          {
+            key: 'subsystem_security_report',
+            label: 'Security Report',
+            route: '/sub-system/sales-marketing/security-report',
+            aliases: [],
+            fallbacks: ['subsystem_sales_marketing', 'subSystem', 'salesMarketing'],
+            desc: 'Inspect subsystem security alerts, edits & audit activity report',
+          },
+          {
+            key: 'subsystem_sales_closing',
+            label: 'Sales Closing',
+            route: '/sub-system/sales-marketing/sales-closing',
+            aliases: [],
+            fallbacks: ['subsystem_sales_marketing', 'subSystem', 'salesMarketing'],
+            desc: 'Perform daily end-of-day Cash & Credit Sales Closing reconciliation',
+          },
+          {
+            key: 'subsystem_sales_route_mapping',
+            label: 'Sales Route Mapping',
+            route: '/sub-system/sales-marketing/sales-route-mapping',
+            aliases: [],
+            fallbacks: ['subsystem_sales_marketing', 'subSystem', 'salesMarketing'],
+            desc: 'Assign and manage customer territories & delivery route mappings',
+          },
+        ],
+      },
     ],
     childrenKeys: [
       'subSystem',
@@ -208,28 +347,91 @@ export const SIDEBAR_NAV_ITEMS = [
   },
   {
     key: 'reports',
-    label: 'Reports & Audits',
-    route: 'Dropdown Group',
+    label: 'Reports',
+    section: 'OPERATIONS',
+    route: 'Sidebar Menu',
     navKey: 'reports',
-    desc: 'Comprehensive stock balances, GRV audit trails, daily activity logs, and stock levels',
-    submenus: [
-      'Overview Summary',
-      'Stock Balance Report (Evaluations & Bincard)',
-      'Inventory Count',
-      'Daily Transaction Report',
-      'Cash GRV Audit Report',
-      'Credit GRV Audit Report',
-      '+ve Stock Adjustment Report',
-      '−ve Stock Adjustment Report',
-      'Stock Levels & Reorder Thresholds',
-      'Purchase History Audit'
+    isGroup: true,
+    desc: 'View, filter, print, and export stock balances, BinCard & voucher audit reports',
+    children: [
+      {
+        key: 'report_summary',
+        label: 'Overview',
+        route: '/reports/summary',
+        aliases: [],
+        fallbacks: ['reports', 'reports_analytics'],
+        desc: 'View overall stock valuation and transaction summary report',
+      },
+      {
+        key: 'report_balance',
+        label: 'Stock Balance Report',
+        route: '/reports/stock-balance',
+        aliases: [],
+        fallbacks: ['reports', 'reports_analytics'],
+        desc: 'Run Stock Only, BinCard Summary, BinCard, Expiry, ABC & Dead Item reports',
+      },
+      {
+        key: 'report_daily',
+        label: 'Daily Report',
+        route: '/reports/daily',
+        aliases: [],
+        fallbacks: ['reports', 'reports_analytics'],
+        desc: 'View daily chronological stock movement & voucher activity report',
+      },
+      {
+        key: 'report_cash_grv',
+        label: 'Cash GRV Report',
+        route: '/reports/cash-grv',
+        aliases: [],
+        fallbacks: ['reports', 'reports_analytics'],
+        desc: 'Audit Cash Goods Receiving Voucher purchases & line values',
+      },
+      {
+        key: 'report_credit_grv',
+        label: 'Credit GRV Report',
+        route: '/reports/credit-grv',
+        aliases: [],
+        fallbacks: ['reports', 'reports_analytics'],
+        desc: 'Audit Credit Goods Receiving Voucher invoices & supplier balances',
+      },
+      {
+        key: 'report_pos_adj',
+        label: '+ve Adjustment Report',
+        route: '/reports/pos-adjustment',
+        aliases: [],
+        fallbacks: ['reports', 'reports_analytics'],
+        desc: 'View Positive Stock Adjustment voucher history & valuation',
+      },
+      {
+        key: 'report_neg_adj',
+        label: '−ve Adjustment Report',
+        route: '/reports/neg-adjustment',
+        aliases: [],
+        fallbacks: ['reports', 'reports_analytics'],
+        desc: 'View Negative Stock Adjustment & write-off audit history',
+      },
+      {
+        key: 'report_levels',
+        label: 'Stock Levels',
+        route: '/reports/stock-levels',
+        aliases: [],
+        fallbacks: ['reports', 'reports_analytics'],
+        desc: 'Monitor current stock quantities against minimum & reorder thresholds',
+      },
+      {
+        key: 'report_purchases',
+        label: 'Purchase History',
+        route: '/reports/purchases',
+        aliases: [],
+        fallbacks: ['reports', 'reports_analytics'],
+        desc: 'Review historical GRV purchases & supplier cost history',
+      },
     ],
     childrenKeys: [
       'reports',
       'reports_analytics',
       'report_summary',
       'report_balance',
-      'report_inventory_count',
       'report_daily',
       'report_cash_grv',
       'report_credit_grv',
@@ -237,42 +439,156 @@ export const SIDEBAR_NAV_ITEMS = [
       'report_neg_adj',
       'report_levels',
       'report_purchases',
-      'report_disposal'
     ],
   },
   {
     key: 'staffAccounts',
     label: 'Staff Accounts',
+    section: 'ADMIN',
     route: '/users',
     navKey: 'staffAccounts',
-    desc: 'Staff roster directory, system user logins, and credential account administration',
-    submenus: ['User Accounts Directory', 'Staff Access Profiles'],
+    aliases: ['staff', 'staff_accounts', 'users'],
+    desc: 'Create user logins, assign roles, reset passwords & activate/deactivate staff',
     childrenKeys: ['staffAccounts', 'staff', 'staff_accounts', 'users'],
+  },
+  {
+    key: 'settings',
+    label: 'Settings & Studio',
+    section: 'ADMIN',
+    route: '/settings',
+    navKey: 'settings',
+    aliases: ['system_settings'],
+    desc: 'Configure Role Privileges, Company Profile, Order Printers & System Settings',
+    childrenKeys: ['settings', 'system_settings'],
+  },
+  {
+    key: 'erpIntegrations',
+    label: 'ERP Integrations',
+    section: 'ADMIN',
+    route: '/erp-integrations',
+    navKey: 'erpIntegrations',
+    aliases: [],
+    fallbacks: ['settings'],
+    adminDeveloperOnly: true,
+    desc: 'Manage REST API keys, webhooks & external ERP connectors (Admin & Developer only)',
+    childrenKeys: ['erpIntegrations'],
   },
   {
     key: 'recycleBin',
     label: 'Recycle Bin',
+    section: 'ADMIN',
     route: '/recycle-bin',
     navKey: 'recycleBin',
-    desc: 'Soft-deleted master items and historical records safety vault with restore controls',
-    submenus: ['Deleted Items Restoration', 'Audit Tombstones'],
+    aliases: ['recycle_bin'],
+    desc: 'Inspect and restore soft-deleted items, records & transaction history',
     childrenKeys: ['recycleBin', 'recycle_bin'],
-  },
-  {
-    key: 'settings',
-    label: 'Settings & Administration',
-    route: '/settings',
-    navKey: 'settings',
-    desc: 'Role privileges matrix, theme customizer, company profile, and hardware configurations',
-    submenus: ['Role Privileges', 'System Configuration', 'Theme & Sidebar Styles', 'Printers & Backups'],
-    childrenKeys: ['settings', 'system_settings'],
   },
 ];
 
 export const MAIN_SIDEBAR_NAV_ITEMS = SIDEBAR_NAV_ITEMS;
 
+const SECTION_META = {
+  MAIN: { title: 'MAIN', subtitle: 'Executive overview, registries & financial analysis' },
+  OPERATIONS: { title: 'OPERATIONS', subtitle: 'Daily warehouse, sales, subsystem & report tasks' },
+  ADMIN: { title: 'ADMIN & SYSTEM', subtitle: 'User management, integrations, vault & configuration' },
+};
+
+const SIDEBAR_NODE_INDEX = {};
+const buildSidebarIndex = (nodes, parentKeys = []) => {
+  nodes.forEach((node) => {
+    const descendantNodes = [];
+    const collectDesc = (children) => {
+      (children || []).forEach((child) => {
+        descendantNodes.push(child);
+        if (child.children) collectDesc(child.children);
+      });
+    };
+    collectDesc(node.children);
+    const leafNodes = descendantNodes.filter((d) => !d.children || d.children.length === 0);
+    SIDEBAR_NODE_INDEX[node.key] = {
+      node,
+      parentKeys,
+      descendantNodes,
+      leafNodes,
+    };
+    if (node.children) {
+      buildSidebarIndex(node.children, [...parentKeys, node.key]);
+    }
+  });
+};
+buildSidebarIndex(SIDEBAR_NAV_ITEMS);
+
+const getAllNavGroupKeys = () => {
+  const map = {};
+  Object.values(SIDEBAR_NODE_INDEX).forEach(({ node }) => {
+    if (node.children && node.children.length > 0) {
+      map[node.key] = true;
+    }
+  });
+  return map;
+};
+
+const nodeMatchesQuery = (node, query) => {
+  if (!query) return true;
+  if (
+    node.label.toLowerCase().includes(query) ||
+    node.key.toLowerCase().includes(query) ||
+    (node.desc && node.desc.toLowerCase().includes(query)) ||
+    (node.route && node.route.toLowerCase().includes(query))
+  ) {
+    return true;
+  }
+  return Array.isArray(node.children) && node.children.some((c) => nodeMatchesQuery(c, query));
+};
+
+const flattenSidebarRows = (items, expandedMap, rawQuery = '') => {
+  const query = rawQuery.toLowerCase().trim();
+  const rows = [];
+  let lastSection = null;
+
+  const pushNode = (node, depth, parentKeys) => {
+    const isGroup = Array.isArray(node.children) && node.children.length > 0;
+    const isExpanded = query ? true : expandedMap[node.key] !== false;
+    const meta = SIDEBAR_NODE_INDEX[node.key];
+    rows.push({
+      type: 'node',
+      node,
+      depth,
+      parentKeys,
+      isGroup,
+      isExpanded,
+      leafNodes: meta?.leafNodes || [],
+    });
+    if (isGroup && isExpanded) {
+      node.children.forEach((child) => {
+        if (!query || nodeMatchesQuery(child, query)) {
+          pushNode(child, depth + 1, [...parentKeys, node.key]);
+        }
+      });
+    }
+  };
+
+  items.forEach((item) => {
+    if (query && !nodeMatchesQuery(item, query)) return;
+    const secKey = item.section || 'MAIN';
+    if (secKey !== lastSection) {
+      lastSection = secKey;
+      rows.push({
+        type: 'section',
+        sectionKey: secKey,
+        meta: SECTION_META[secKey] || { title: secKey, subtitle: '' },
+      });
+    }
+    pushNode(item, 0, []);
+  });
+
+  return rows;
+};
+
 export const MAIN_MENU_CONTROLLED_SUBMENUS = SIDEBAR_NAV_ITEMS.reduce((acc, item) => {
-  acc[item.key] = item.childrenKeys || [];
+  const meta = SIDEBAR_NODE_INDEX[item.key];
+  const allDescKeys = (meta?.descendantNodes || []).flatMap((d) => [d.key, ...(d.aliases || [])]);
+  acc[item.key] = Array.from(new Set([...(item.childrenKeys || []), ...allDescKeys]));
   return acc;
 }, {});
 
@@ -285,8 +601,9 @@ export const SCREENSHOT_NAV_DEFAULTS = {
   subSystem: { storekeeper: true, cashier: true, waiter: true, supervisor: true, manager: true, admin: true },
   reports: { storekeeper: false, cashier: true, waiter: false, supervisor: true, manager: true, admin: true },
   staffAccounts: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: false, admin: true },
-  recycleBin: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: false, admin: true },
   settings: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: false, admin: true },
+  erpIntegrations: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: false, admin: true },
+  recycleBin: { storekeeper: false, cashier: false, waiter: false, supervisor: false, manager: false, admin: true },
 };
 
 export const CRUD_ACTIONS = [
@@ -431,6 +748,9 @@ export default function Settings() {
   const [devSubTab, setDevSubTab] = useState('modules'); // 'modules' | 'appearance' | 'delegation' | 'audit'
   const [navSearch, setNavSearch] = useState('');
   const [navRoleFilter, setNavRoleFilter] = useState('all'); // 'all' or role key
+  const [userNavSearch, setUserNavSearch] = useState('');
+  const [expandedRoleNavGroups, setExpandedRoleNavGroups] = useState(() => getAllNavGroupKeys());
+  const [expandedUserNavGroups, setExpandedUserNavGroups] = useState(() => getAllNavGroupKeys());
 
   // Profile state
   const [profileForm, setProfileForm] = useState({
@@ -1257,45 +1577,139 @@ export default function Settings() {
     setTimeout(() => setSystemSuccess(''), 6000);
   };
 
-  // Dedicated helper to safely resolve navigation visibility for any item and role
-  const getNavVisibility = (itemKey, roleKey) => {
-    const item = SIDEBAR_NAV_ITEMS.find((i) => i.key === itemKey);
-    const nav = systemForm.navVisibility || {};
+  // Helper: Resolve effective role visibility respecting ancestor cascade, exact key, aliases, and legacy fallbacks
+  const resolveRoleNavEffective = useCallback((navObj, itemKey, roleKey) => {
+    const meta = SIDEBAR_NODE_INDEX[itemKey];
+    const nav = navObj || {};
+    if (meta?.node?.adminDeveloperOnly && roleKey !== 'admin' && roleKey !== 'developer') {
+      return false;
+    }
+
+    // 1. Check ancestor hierarchy (if any parent/grandparent group is disabled for this role, return false)
+    if (meta?.parentKeys?.length) {
+      for (const ancKey of meta.parentKeys) {
+        const ancVal = nav[ancKey]?.[roleKey] !== undefined
+          ? Boolean(nav[ancKey][roleKey])
+          : SCREENSHOT_NAV_DEFAULTS[ancKey]?.[roleKey];
+        if (ancVal === false) return false;
+      }
+    }
+
+    // 2. Exact item key
     if (nav[itemKey]?.[roleKey] !== undefined) {
       return Boolean(nav[itemKey][roleKey]);
     }
-    if (item?.navKey && nav[item.navKey]?.[roleKey] !== undefined) {
-      return Boolean(nav[item.navKey][roleKey]);
+
+    // 3. Exact aliases
+    if (meta?.node?.aliases?.length) {
+      for (const alias of meta.node.aliases) {
+        if (nav[alias]?.[roleKey] !== undefined) {
+          return Boolean(nav[alias][roleKey]);
+        }
+      }
+    }
+
+    // 4. Legacy fallbacks (when granular child key has not been explicitly configured yet)
+    if (meta?.node?.fallbacks?.length) {
+      for (const fb of meta.node.fallbacks) {
+        if (nav[fb]?.[roleKey] !== undefined) {
+          return Boolean(nav[fb][roleKey]);
+        }
+      }
+    }
+
+    // 5. System baseline default
+    if (meta?.node?.navKey && nav[meta.node.navKey]?.[roleKey] !== undefined) {
+      return Boolean(nav[meta.node.navKey][roleKey]);
     }
     const defaultVal = SCREENSHOT_NAV_DEFAULTS[itemKey]?.[roleKey];
     if (defaultVal !== undefined) return Boolean(defaultVal);
     return true;
+  }, []);
+
+  // Dedicated helper to safely resolve navigation visibility for any sidebar menu/submenu and role
+  const getNavVisibility = (itemKey, roleKey) => {
+    return resolveRoleNavEffective(systemForm.navVisibility, itemKey, roleKey);
   };
 
-  // Handle Hierarchical Sidebar Navigation Visibility Toggle:
-  // Toggling any main sidebar menu directly cascades to all of its controlled submenus
+  // Handle Hierarchical Sidebar Navigation Visibility Toggle (Parent <-> Submenu Bidirectional Sync)
   const handleNavVisibilityToggle = (itemKey, roleKey, checked) => {
+    const meta = SIDEBAR_NODE_INDEX[itemKey];
+    if (meta?.node?.adminDeveloperOnly && roleKey !== 'admin' && roleKey !== 'developer') {
+      return;
+    }
     setHasUnsavedPerms(true);
     setSystemForm((prev) => {
-      const nav = { ...(prev.navVisibility || {}) };
-      const item = SIDEBAR_NAV_ITEMS.find((i) => i.key === itemKey);
+      const prevNav = prev.navVisibility || {};
+      const nav = { ...prevNav };
 
-      // 1. Set main sidebar menu visibility for this role
-      nav[itemKey] = { ...(nav[itemKey] || {}), [roleKey]: checked };
+      const writeKey = (k, val) => {
+        nav[k] = { ...(nav[k] || {}), [roleKey]: val };
+      };
+      const writeNodeAndAliases = (nodeObj, val) => {
+        if (!nodeObj) return;
+        writeKey(nodeObj.key, val);
+        (nodeObj.aliases || []).forEach((ak) => writeKey(ak, val));
+      };
 
-      // Sync primary navKey alias if different
-      if (item?.navKey && item.navKey !== itemKey) {
-        nav[item.navKey] = { ...(nav[item.navKey] || {}), [roleKey]: checked };
-      }
-
-      // 2. Cascade control: Set all submenus controlled by this main menu to the same value
-      if (item?.childrenKeys && Array.isArray(item.childrenKeys)) {
-        item.childrenKeys.forEach((ck) => {
-          nav[ck] = { ...(nav[ck] || {}), [roleKey]: checked };
+      // If enabling a child while an ancestor group was previously OFF, snapshot sibling states first
+      if (checked && meta?.parentKeys?.length) {
+        meta.parentKeys.forEach((ancKey) => {
+          const ancEffective = resolveRoleNavEffective(prevNav, ancKey, roleKey);
+          if (!ancEffective) {
+            const ancMeta = SIDEBAR_NODE_INDEX[ancKey];
+            (ancMeta?.descendantNodes || []).forEach((descNode) => {
+              if (descNode.key !== itemKey && !meta.descendantNodes?.some((d) => d.key === descNode.key)) {
+                const sibVal = resolveRoleNavEffective(prevNav, descNode.key, roleKey);
+                writeNodeAndAliases(descNode, sibVal);
+              }
+            });
+          }
+          writeNodeAndAliases(SIDEBAR_NODE_INDEX[ancKey]?.node, true);
         });
       }
 
+      // Apply to clicked node & aliases
+      writeNodeAndAliases(meta?.node || { key: itemKey }, checked);
+
+      // If group/sub-group, cascade to all descendants cleanly
+      if (meta?.descendantNodes?.length) {
+        meta.descendantNodes.forEach((descNode) => {
+          writeNodeAndAliases(descNode, checked);
+        });
+      }
+
+      // If disabling a leaf/sub-group made all siblings under immediate parent OFF, auto-disable parent too
+      if (!checked && meta?.parentKeys?.length) {
+        for (let idx = meta.parentKeys.length - 1; idx >= 0; idx -= 1) {
+          const ancKey = meta.parentKeys[idx];
+          const ancNode = SIDEBAR_NODE_INDEX[ancKey]?.node;
+          if (ancNode?.children?.length) {
+            const anyChildOn = ancNode.children.some((c) => {
+              if (c.adminDeveloperOnly && roleKey !== 'admin' && roleKey !== 'developer') return false;
+              return resolveRoleNavEffective(nav, c.key, roleKey);
+            });
+            if (!anyChildOn) {
+              writeNodeAndAliases(ancNode, false);
+            }
+          }
+        }
+      }
+
       return { ...prev, navVisibility: nav };
+    });
+  };
+
+  // Bulk helper to apply role visibility across a list of roles & entire sidebar hierarchy
+  const applyBulkRoleNav = (nav, targetRoles, forceValue) => {
+    Object.values(SIDEBAR_NODE_INDEX).forEach(({ node }) => {
+      targetRoles.forEach((rKey) => {
+        const val = node.adminDeveloperOnly && rKey !== 'admin' && rKey !== 'developer' ? false : forceValue;
+        nav[node.key] = { ...(nav[node.key] || {}), [rKey]: val };
+        (node.aliases || []).forEach((ak) => {
+          nav[ak] = { ...(nav[ak] || {}), [rKey]: val };
+        });
+      });
     });
   };
 
@@ -1304,31 +1718,7 @@ export default function Settings() {
     setHasUnsavedPerms(true);
     setSystemForm((prev) => {
       const nav = { ...(prev.navVisibility || {}) };
-      SIDEBAR_NAV_ITEMS.forEach((item) => {
-        const itemObj = { ...(nav[item.key] || {}) };
-        displayedRoles.forEach((r) => {
-          itemObj[r.key] = forceValue;
-        });
-        nav[item.key] = itemObj;
-
-        if (item.navKey && item.navKey !== item.key) {
-          const altObj = { ...(nav[item.navKey] || {}) };
-          displayedRoles.forEach((r) => {
-            altObj[r.key] = forceValue;
-          });
-          nav[item.navKey] = altObj;
-        }
-
-        if (item.childrenKeys && Array.isArray(item.childrenKeys)) {
-          item.childrenKeys.forEach((ck) => {
-            const childObj = { ...(nav[ck] || {}) };
-            displayedRoles.forEach((r) => {
-              childObj[r.key] = forceValue;
-            });
-            nav[ck] = childObj;
-          });
-        }
-      });
+      applyBulkRoleNav(nav, displayedRoles.map((r) => r.key), forceValue);
       return { ...prev, navVisibility: nav };
     });
   };
@@ -1337,17 +1727,7 @@ export default function Settings() {
     setHasUnsavedPerms(true);
     setSystemForm((prev) => {
       const nav = { ...(prev.navVisibility || {}) };
-      SIDEBAR_NAV_ITEMS.forEach((item) => {
-        nav[item.key] = { ...(nav[item.key] || {}), [roleKey]: true };
-        if (item.navKey && item.navKey !== item.key) {
-          nav[item.navKey] = { ...(nav[item.navKey] || {}), [roleKey]: true };
-        }
-        if (item.childrenKeys && Array.isArray(item.childrenKeys)) {
-          item.childrenKeys.forEach((ck) => {
-            nav[ck] = { ...(nav[ck] || {}), [roleKey]: true };
-          });
-        }
-      });
+      applyBulkRoleNav(nav, [roleKey], true);
       return { ...prev, navVisibility: nav };
     });
   };
@@ -1356,45 +1736,24 @@ export default function Settings() {
     setHasUnsavedPerms(true);
     setSystemForm((prev) => {
       const nav = { ...(prev.navVisibility || {}) };
-      SIDEBAR_NAV_ITEMS.forEach((item) => {
-        nav[item.key] = { ...(nav[item.key] || {}), [roleKey]: false };
-        if (item.navKey && item.navKey !== item.key) {
-          nav[item.navKey] = { ...(nav[item.navKey] || {}), [roleKey]: false };
-        }
-        if (item.childrenKeys && Array.isArray(item.childrenKeys)) {
-          item.childrenKeys.forEach((ck) => {
-            nav[ck] = { ...(nav[ck] || {}), [roleKey]: false };
-          });
-        }
-      });
+      applyBulkRoleNav(nav, [roleKey], false);
       return { ...prev, navVisibility: nav };
     });
   };
 
   const handleToggleNavRow = (itemKey, forceValue) => {
-    setHasUnsavedPerms(true);
-    setSystemForm((prev) => {
-      const nav = { ...(prev.navVisibility || {}) };
-      const item = SIDEBAR_NAV_ITEMS.find((i) => i.key === itemKey);
-      let targetVal = forceValue;
-      if (typeof targetVal !== 'boolean') {
-        const allChecked = displayedRoles.every((r) => getNavVisibility(itemKey, r.key));
-        targetVal = !allChecked;
+    const meta = SIDEBAR_NODE_INDEX[itemKey];
+    let targetVal = forceValue;
+    if (typeof targetVal !== 'boolean') {
+      const allChecked = displayedRoles
+        .filter((r) => !(meta?.node?.adminDeveloperOnly && r.key !== 'admin'))
+        .every((r) => getNavVisibility(itemKey, r.key));
+      targetVal = !allChecked;
+    }
+    displayedRoles.forEach((r) => {
+      if (!(meta?.node?.adminDeveloperOnly && r.key !== 'admin')) {
+        handleNavVisibilityToggle(itemKey, r.key, targetVal);
       }
-
-      displayedRoles.forEach((r) => {
-        nav[itemKey] = { ...(nav[itemKey] || {}), [r.key]: targetVal };
-        if (item?.navKey && item.navKey !== itemKey) {
-          nav[item.navKey] = { ...(nav[item.navKey] || {}), [r.key]: targetVal };
-        }
-        if (item?.childrenKeys && Array.isArray(item.childrenKeys)) {
-          item.childrenKeys.forEach((ck) => {
-            nav[ck] = { ...(nav[ck] || {}), [r.key]: targetVal };
-          });
-        }
-      });
-
-      return { ...prev, navVisibility: nav };
     });
   };
 
@@ -1402,18 +1761,19 @@ export default function Settings() {
     if (!window.confirm('Reset all sidebar navigation visibility settings to standard system defaults?')) return;
     setHasUnsavedPerms(true);
     setSystemForm((prev) => {
-      const nav = { ...(prev.navVisibility || {}) };
+      const nav = {};
       Object.entries(SCREENSHOT_NAV_DEFAULTS).forEach(([key, roleMap]) => {
-        nav[key] = { ...(nav[key] || {}), ...roleMap };
-        const item = SIDEBAR_NAV_ITEMS.find((i) => i.key === key);
-        if (item?.navKey && item.navKey !== key) {
-          nav[item.navKey] = { ...(nav[item.navKey] || {}), ...roleMap };
-        }
-        if (item?.childrenKeys && Array.isArray(item.childrenKeys)) {
-          item.childrenKeys.forEach((ck) => {
-            nav[ck] = { ...(nav[ck] || {}), ...roleMap };
+        nav[key] = { ...roleMap };
+        const meta = SIDEBAR_NODE_INDEX[key];
+        (meta?.node?.aliases || []).forEach((ak) => {
+          nav[ak] = { ...roleMap };
+        });
+        (meta?.descendantNodes || []).forEach((descNode) => {
+          nav[descNode.key] = { ...roleMap };
+          (descNode.aliases || []).forEach((ak) => {
+            nav[ak] = { ...roleMap };
           });
-        }
+        });
       });
       return { ...prev, navVisibility: nav };
     });
@@ -1828,46 +2188,135 @@ export default function Settings() {
     });
   };
 
-  const getUserNavVisibility = (navKey) => {
-    const customNav = userPermissionsForm.navVisibility || {};
-    if (customNav[navKey] !== undefined) return Boolean(customNav[navKey]);
-    if (userPermissionsForm[navKey] !== undefined && typeof userPermissionsForm[navKey] === 'boolean') {
-      return Boolean(userPermissionsForm[navKey]);
+  const readUserCustomNavKey = (formObj, k) => {
+    if (!formObj || !k) return undefined;
+    const customNav = formObj.navVisibility || {};
+    if (typeof customNav[k] === 'boolean') return customNav[k];
+    if (typeof formObj[k] === 'boolean') return formObj[k];
+    return undefined;
+  };
+
+  const resolveUserNavEffective = useCallback((customForm, roleKey, navKey) => {
+    const meta = SIDEBAR_NODE_INDEX[navKey];
+    if (meta?.node?.adminDeveloperOnly && roleKey !== 'admin' && roleKey !== 'developer') {
+      return false;
     }
+
+    // 1. Check ancestors bottom-up (user custom parent override takes precedence over role default)
+    if (meta?.parentKeys?.length) {
+      for (const ancKey of meta.parentKeys) {
+        const ancCustom = readUserCustomNavKey(customForm, ancKey);
+        if (ancCustom === false) return false;
+        if (ancCustom === undefined) {
+          const ancRole = resolveRoleNavEffective(systemForm.navVisibility, ancKey, roleKey);
+          if (ancRole === false) return false;
+        }
+      }
+    }
+
+    // 2. Direct user custom key or alias override
+    const directVal = readUserCustomNavKey(customForm, navKey);
+    if (directVal !== undefined) return directVal;
+    if (meta?.node?.aliases?.length) {
+      for (const ak of meta.node.aliases) {
+        const aliasVal = readUserCustomNavKey(customForm, ak);
+        if (aliasVal !== undefined) return aliasVal;
+      }
+    }
+
+    // 3. Fallback to base role effective permission
+    return resolveRoleNavEffective(systemForm.navVisibility, navKey, roleKey);
+  }, [resolveRoleNavEffective, systemForm.navVisibility]);
+
+  const getUserNavVisibility = (navKey) => {
     const roleKey = selectedUserObj?.role || 'employee';
-    return getNavVisibility(navKey, roleKey);
+    return resolveUserNavEffective(userPermissionsForm, roleKey, navKey);
   };
 
   const isUserNavOverridden = (navKey) => {
-    const customNav = userPermissionsForm.navVisibility || {};
-    return customNav[navKey] !== undefined || typeof userPermissionsForm[navKey] === 'boolean';
+    const meta = SIDEBAR_NODE_INDEX[navKey];
+    if (readUserCustomNavKey(userPermissionsForm, navKey) !== undefined) return true;
+    return Boolean(meta?.node?.aliases?.some((ak) => readUserCustomNavKey(userPermissionsForm, ak) !== undefined));
   };
 
   const handleUserNavVisibilityToggle = (navKey, checked) => {
+    const roleKey = selectedUserObj?.role || 'employee';
+    const meta = SIDEBAR_NODE_INDEX[navKey];
+    if (meta?.node?.adminDeveloperOnly && roleKey !== 'admin' && roleKey !== 'developer') {
+      return;
+    }
     setHasUnsavedUserPerms(true);
     setUserPermissionsForm((prev) => {
       const prevNav = { ...(prev.navVisibility || {}) };
-      prevNav[navKey] = checked;
-      const controlled = MAIN_MENU_CONTROLLED_SUBMENUS[navKey] || [];
-      controlled.forEach((sub) => {
-        prevNav[sub] = checked;
-      });
+      const writeUserKey = (nodeObj, val) => {
+        if (!nodeObj) return;
+        prevNav[nodeObj.key] = val;
+        (nodeObj.aliases || []).forEach((ak) => {
+          prevNav[ak] = val;
+        });
+      };
+
+      // If enabling a child whose ancestor was OFF for this user/role, snapshot siblings cleanly before flipping ancestor ON
+      if (checked && meta?.parentKeys?.length) {
+        meta.parentKeys.forEach((ancKey) => {
+          const ancEff = resolveUserNavEffective({ ...prev, navVisibility: prevNav }, roleKey, ancKey);
+          if (!ancEff) {
+            const ancMeta = SIDEBAR_NODE_INDEX[ancKey];
+            (ancMeta?.descendantNodes || []).forEach((descNode) => {
+              if (descNode.key !== navKey && !meta.descendantNodes?.some((d) => d.key === descNode.key)) {
+                const sibVal = resolveUserNavEffective(prev, roleKey, descNode.key);
+                writeUserKey(descNode, sibVal);
+              }
+            });
+          }
+          writeUserKey(SIDEBAR_NODE_INDEX[ancKey]?.node, true);
+        });
+      }
+
+      // Update clicked node + aliases
+      writeUserKey(meta?.node || { key: navKey }, checked);
+
+      // Cascade to descendants if this is a group or sub-group
+      if (meta?.descendantNodes?.length) {
+        meta.descendantNodes.forEach((descNode) => {
+          writeUserKey(descNode, checked);
+        });
+      }
+
+      // If disabling made all children under parent OFF, turn parent OFF automatically
+      if (!checked && meta?.parentKeys?.length) {
+        const tempForm = { ...prev, navVisibility: prevNav };
+        for (let idx = meta.parentKeys.length - 1; idx >= 0; idx -= 1) {
+          const ancKey = meta.parentKeys[idx];
+          const ancNode = SIDEBAR_NODE_INDEX[ancKey]?.node;
+          if (ancNode?.children?.length) {
+            const anyChildOn = ancNode.children.some((c) =>
+              resolveUserNavEffective(tempForm, roleKey, c.key)
+            );
+            if (!anyChildOn) {
+              writeUserKey(ancNode, false);
+            }
+          }
+        }
+      }
+
       return {
         ...prev,
-        [navKey]: checked,
         navVisibility: prevNav,
       };
     });
   };
 
   const handleBulkToggleUserNav = (forceValue) => {
+    const roleKey = selectedUserObj?.role || 'employee';
     setHasUnsavedUserPerms(true);
     setUserPermissionsForm((prev) => {
       const newNav = { ...(prev.navVisibility || {}) };
-      MAIN_SIDEBAR_NAV_ITEMS.forEach((m) => {
-        newNav[m.key] = forceValue;
-        (MAIN_MENU_CONTROLLED_SUBMENUS[m.key] || []).forEach((sub) => {
-          newNav[sub] = forceValue;
+      Object.values(SIDEBAR_NODE_INDEX).forEach(({ node }) => {
+        const val = node.adminDeveloperOnly && roleKey !== 'admin' && roleKey !== 'developer' ? false : forceValue;
+        newNav[node.key] = val;
+        (node.aliases || []).forEach((ak) => {
+          newNav[ak] = val;
         });
       });
       return {
@@ -1879,17 +2328,22 @@ export default function Settings() {
 
   const handleRevertUserNav = (navKey) => {
     setHasUnsavedUserPerms(true);
+    const meta = SIDEBAR_NODE_INDEX[navKey];
     setUserPermissionsForm((prev) => {
       const next = { ...prev };
-      if (next.navVisibility) {
-        const nextNav = { ...next.navVisibility };
-        delete nextNav[navKey];
-        (MAIN_MENU_CONTROLLED_SUBMENUS[navKey] || []).forEach((sub) => {
-          delete nextNav[sub];
+      const nextNav = { ...(next.navVisibility || {}) };
+      const clearNode = (nodeObj) => {
+        if (!nodeObj) return;
+        delete nextNav[nodeObj.key];
+        if (typeof next[nodeObj.key] === 'boolean') delete next[nodeObj.key];
+        (nodeObj.aliases || []).forEach((ak) => {
+          delete nextNav[ak];
+          if (typeof next[ak] === 'boolean') delete next[ak];
         });
-        next.navVisibility = nextNav;
-      }
-      delete next[navKey];
+      };
+      clearNode(meta?.node || { key: navKey });
+      (meta?.descendantNodes || []).forEach(clearNode);
+      next.navVisibility = nextNav;
       return next;
     });
   };
@@ -1966,13 +2420,15 @@ export default function Settings() {
   };
 
   const handleGrantAllUserAccess = () => {
+    const roleKey = selectedUserObj?.role || 'employee';
     setHasUnsavedUserPerms(true);
     const newPerms = {};
     CAPABILITIES.forEach((c) => { newPerms[c.key] = true; });
     const newNav = {};
-    MAIN_SIDEBAR_NAV_ITEMS.forEach((m) => {
-      newNav[m.key] = true;
-      (MAIN_MENU_CONTROLLED_SUBMENUS[m.key] || []).forEach((sub) => { newNav[sub] = true; });
+    Object.values(SIDEBAR_NODE_INDEX).forEach(({ node }) => {
+      const val = node.adminDeveloperOnly && roleKey !== 'admin' && roleKey !== 'developer' ? false : true;
+      newNav[node.key] = val;
+      (node.aliases || []).forEach((ak) => { newNav[ak] = val; });
     });
     newPerms.navVisibility = newNav;
     CRUD_MODULE_ROWS.forEach((m) => {
@@ -1986,9 +2442,9 @@ export default function Settings() {
     const newPerms = {};
     CAPABILITIES.forEach((c) => { newPerms[c.key] = false; });
     const newNav = {};
-    MAIN_SIDEBAR_NAV_ITEMS.forEach((m) => {
-      newNav[m.key] = false;
-      (MAIN_MENU_CONTROLLED_SUBMENUS[m.key] || []).forEach((sub) => { newNav[sub] = false; });
+    Object.values(SIDEBAR_NODE_INDEX).forEach(({ node }) => {
+      newNav[node.key] = false;
+      (node.aliases || []).forEach((ak) => { newNav[ak] = false; });
     });
     newPerms.navVisibility = newNav;
     CRUD_MODULE_ROWS.forEach((m) => {
@@ -2167,20 +2623,24 @@ export default function Settings() {
     setTimeout(() => setCopiedLink(false), 2500);
   };
 
-  // Filtered Navigation Items & Roles for Visibility Matrix
-  const filteredNavItems = React.useMemo(() => {
-    return SIDEBAR_NAV_ITEMS.filter((item) => {
-      if (!navSearch.trim()) return true;
-      const query = navSearch.toLowerCase().trim();
-      return (
-        item.label.toLowerCase().includes(query) ||
-        item.key.toLowerCase().includes(query) ||
-        (item.desc && item.desc.toLowerCase().includes(query)) ||
-        (item.route && item.route.toLowerCase().includes(query)) ||
-        (item.submenus && item.submenus.some((s) => s.toLowerCase().includes(query)))
-      );
-    });
-  }, [navSearch]);
+  // Flattened hierarchical sidebar rows for Role & User Access matrices
+  const roleNavRows = React.useMemo(
+    () => flattenSidebarRows(SIDEBAR_NAV_ITEMS, expandedRoleNavGroups, navSearch),
+    [expandedRoleNavGroups, navSearch]
+  );
+
+  const userNavRows = React.useMemo(
+    () => flattenSidebarRows(SIDEBAR_NAV_ITEMS, expandedUserNavGroups, userNavSearch),
+    [expandedUserNavGroups, userNavSearch]
+  );
+
+  const toggleRoleNavGroup = (key) => {
+    setExpandedRoleNavGroups((prev) => ({ ...prev, [key]: prev[key] === false }));
+  };
+
+  const toggleUserNavGroup = (key) => {
+    setExpandedUserNavGroups((prev) => ({ ...prev, [key]: prev[key] === false }));
+  };
 
   const displayedRoles = React.useMemo(() => {
     if (navRoleFilter === 'all') return MATRIX_ROLES;
@@ -3671,9 +4131,11 @@ export default function Settings() {
                       <Layers size={22} className="stroke-[2.2]" />
                     </div>
                     <div>
-                      <h3 className="text-lg font-black text-ink-900 tracking-tight">Sidebar Navigation Visibility</h3>
+                      <h3 className="text-lg font-black text-ink-900 tracking-tight">
+                        Sidebar Menus &amp; Task Access Visibility
+                      </h3>
                       <p className="text-xs text-ink-400 mt-0.5">
-                        Control which sidebar menu items each role can see. Unchecking a section hides it completely for that role.
+                        Word-by-word sidebar sections, dropdown groups, and individual task menus. Give or deny access per role to control sidebar visibility and page task execution.
                       </p>
                     </div>
                   </div>
@@ -3708,18 +4170,36 @@ export default function Settings() {
                         Visibility Controls
                       </span>
                       <span className="text-[11px] text-ink-400">
-                        (Bulk toggle sidebar menu visibility across active roles)
+                        (Expand groups or bulk toggle menu &amp; task access across roles)
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedRoleNavGroups(getAllNavGroupKeys())}
+                        className="inline-flex items-center gap-1 rounded-lg border border-ink-200 bg-white hover:bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-ink-600 shadow-xs transition"
+                      >
+                        <ChevronDown size={13} /> Expand All
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const collapsedMap = {};
+                          Object.keys(getAllNavGroupKeys()).forEach((k) => { collapsedMap[k] = false; });
+                          setExpandedRoleNavGroups(collapsedMap);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-ink-200 bg-white hover:bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-ink-600 shadow-xs transition"
+                      >
+                        <ChevronRight size={13} /> Collapse All
+                      </button>
                       <button
                         type="button"
                         onClick={() => handleSelectAllNav(true)}
                         className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
                       >
                         <CheckSquare size={13} className="text-emerald-600" />
-                        <span>All Visible (ON)</span>
+                        <span>All Allowed (ON)</span>
                       </button>
                       <button
                         type="button"
@@ -3727,7 +4207,7 @@ export default function Settings() {
                         className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-red-50 hover:border-red-300 hover:text-red-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
                       >
                         <Square size={13} className="text-red-600" />
-                        <span>Hide All (OFF)</span>
+                        <span>Deny All (OFF)</span>
                       </button>
                     </div>
                   </div>
@@ -3741,7 +4221,7 @@ export default function Settings() {
                       type="text"
                       value={navSearch}
                       onChange={(e) => setNavSearch(e.target.value)}
-                      placeholder="Search sidebar menus and submenus..."
+                      placeholder="Search exact sidebar menus or tasks..."
                       className="w-full rounded-xl border border-ink-200 pl-9 pr-8 py-2 text-xs outline-none focus:border-emerald-500 bg-white"
                     />
                     {navSearch && (
@@ -3778,9 +4258,9 @@ export default function Settings() {
                   <table className="min-w-full text-xs text-left">
                     <thead>
                       <tr className="border-b border-ink-100 bg-slate-50/80 text-ink-700 font-bold">
-                        <th className="py-3 px-4 font-bold text-[13px]">Sidebar Section</th>
+                        <th className="py-3 px-4 font-bold text-[13px] min-w-[360px]">Sidebar Menu / Task Context</th>
                         {displayedRoles.map((r) => (
-                          <th key={r.key} className="py-3 px-3 text-center font-bold text-[13px]">
+                          <th key={r.key} className="py-3 px-3 text-center font-bold text-[13px] min-w-[100px]">
                             <div className="flex flex-col items-center gap-1">
                               <span>{r.label}</span>
                               <div className="flex items-center gap-1 text-[10px] font-normal text-ink-400">
@@ -3806,42 +4286,104 @@ export default function Settings() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-ink-50 text-ink-700">
-                      {filteredNavItems.length === 0 ? (
+                      {roleNavRows.length === 0 ? (
                         <tr>
                           <td colSpan={displayedRoles.length + 1} className="py-8 text-center text-xs text-ink-400 italic">
-                            No sidebar items match "{navSearch}".
+                            No sidebar menus or tasks match "{navSearch}".
                           </td>
                         </tr>
                       ) : (
-                        filteredNavItems.map((nav) => {
-                          return (
-                            <tr key={nav.key} className="hover:bg-slate-50/70 transition-colors bg-white">
-                              <td className="py-2.5 px-4 font-semibold text-ink-900">
-                                <div className="flex items-center justify-between gap-2">
+                        roleNavRows.map((row) => {
+                          if (row.type === 'section') {
+                            return (
+                              <tr key={`sec-${row.sectionKey}`} className="bg-slate-100/80 border-y border-slate-200/80">
+                                <td colSpan={displayedRoles.length + 1} className="py-2 px-4">
                                   <div className="flex items-center gap-2">
-                                    <span className="text-[13px] text-ink-900 font-bold" title={nav.desc || nav.label}>
-                                      {nav.label}
+                                    <span className="text-[11px] font-black uppercase tracking-widest text-slate-700">
+                                      {row.meta.title}
                                     </span>
-                                    {nav.route && (
-                                      <code className="hidden sm:inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-mono text-ink-500">
-                                        {nav.route}
-                                      </code>
+                                    {row.meta.subtitle && (
+                                      <span className="text-[11px] text-slate-500 font-medium">
+                                        — {row.meta.subtitle}
+                                      </span>
                                     )}
                                   </div>
-                                  <div className="flex items-center gap-1 text-[10px] font-bold opacity-75 hover:opacity-100">
+                                </td>
+                              </tr>
+                            );
+                          }
+
+                          const { node, depth, isGroup, isExpanded, leafNodes } = row;
+                          const paddingLeft = depth === 0 ? 'pl-4' : depth === 1 ? 'pl-9' : 'pl-14';
+
+                          return (
+                            <tr
+                              key={node.key}
+                              className={`transition-colors ${
+                                isGroup ? 'bg-slate-50/55 hover:bg-slate-100/60' : 'bg-white hover:bg-emerald-50/20'
+                              }`}
+                            >
+                              <td className={`py-2.5 pr-4 ${paddingLeft}`}>
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="flex items-start gap-2 min-w-0">
+                                    {isGroup ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => toggleRoleNavGroup(node.key)}
+                                        className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 cursor-pointer"
+                                        title={isExpanded ? 'Collapse menu tasks' : 'Expand menu tasks'}
+                                      >
+                                        {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                                      </button>
+                                    ) : depth > 0 ? (
+                                      <span className="mt-0.5 text-slate-300 font-mono text-xs select-none shrink-0">└─</span>
+                                    ) : (
+                                      <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />
+                                    )}
+
+                                    <div className="min-w-0">
+                                      <div className="flex items-center gap-2 flex-wrap">
+                                        <span className={`text-[13px] ${isGroup ? 'font-extrabold text-ink-900' : 'font-semibold text-ink-800'}`}>
+                                          {node.label}
+                                        </span>
+                                        {isGroup && leafNodes.length > 0 && (
+                                          <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+                                            {leafNodes.length} {leafNodes.length === 1 ? 'task' : 'tasks'}
+                                          </span>
+                                        )}
+                                        {node.adminDeveloperOnly && (
+                                          <span className="rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                                            Admin &amp; Developer Only
+                                          </span>
+                                        )}
+                                        {node.route && !isGroup && (
+                                          <code className="hidden sm:inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-mono text-ink-500">
+                                            {node.route}
+                                          </code>
+                                        )}
+                                      </div>
+                                      {node.desc && (
+                                        <p className="text-[11px] text-ink-400 mt-0.5 leading-snug">
+                                          {node.desc}
+                                        </p>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <div className="flex items-center gap-1 text-[10px] font-bold opacity-75 hover:opacity-100 shrink-0 mt-0.5">
                                     <button
                                       type="button"
-                                      onClick={() => handleToggleNavRow(nav.key, true)}
+                                      onClick={() => handleToggleNavRow(node.key, true)}
                                       className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition"
-                                      title={`Make ${nav.label} visible for all roles`}
+                                      title={`Allow "${node.label}" for roles`}
                                     >
                                       All
                                     </button>
                                     <button
                                       type="button"
-                                      onClick={() => handleToggleNavRow(nav.key, false)}
+                                      onClick={() => handleToggleNavRow(node.key, false)}
                                       className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 hover:bg-red-100 transition"
-                                      title={`Hide ${nav.label} for all roles`}
+                                      title={`Deny "${node.label}" for roles`}
                                     >
                                       None
                                     </button>
@@ -3849,15 +4391,24 @@ export default function Settings() {
                                 </div>
                               </td>
                               {displayedRoles.map((r) => {
-                                const isChecked = getNavVisibility(nav.key, r.key);
+                                const isChecked = getNavVisibility(node.key, r.key);
+                                const isLocked = Boolean(node.adminDeveloperOnly && r.key !== 'admin');
 
                                 return (
                                   <td key={r.key} className="py-3 px-3 text-center align-middle">
                                     <input
                                       type="checkbox"
                                       checked={isChecked}
-                                      onChange={(e) => handleNavVisibilityToggle(nav.key, r.key, e.target.checked)}
-                                      className="h-4 w-4 rounded border-ink-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer transition hover:border-emerald-400"
+                                      disabled={isLocked}
+                                      onChange={(e) => handleNavVisibilityToggle(node.key, r.key, e.target.checked)}
+                                      title={
+                                        isLocked
+                                          ? `${node.label} is restricted strictly to System Admin & Developer`
+                                          : `${r.label}: ${node.label} — ${isChecked ? 'Allowed' : 'Denied'}`
+                                      }
+                                      className={`h-4 w-4 rounded border-ink-300 text-emerald-600 focus:ring-emerald-500 transition ${
+                                        isLocked ? 'opacity-35 cursor-not-allowed' : 'cursor-pointer hover:border-emerald-400'
+                                      }`}
                                     />
                                   </td>
                                 );
@@ -3872,7 +4423,7 @@ export default function Settings() {
 
                 {/* Table Footer */}
                 <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-ink-400 border-t border-ink-50">
-                  <p>🔒 Parent items automatically control submenus. Unchecking a menu item immediately hides it from that role's sidebar and prevents URL navigation.</p>
+                  <p>🔒 Checking/unchecking a parent folder toggles all submenus beneath it, or expand any group to grant/deny individual task menus word by word.</p>
                   <button
                     type="button"
                     onClick={handleSystemSubmit}
@@ -4542,22 +5093,40 @@ export default function Settings() {
                         </div>
                         <div>
                           <h3 className="text-base font-black text-ink-900 tracking-tight">
-                            Sidebar Navigation Visibility for {selectedUserObj.name}
+                            Sidebar Menus &amp; Task Access for {selectedUserObj.name}
                           </h3>
                           <p className="text-xs text-ink-400 mt-0.5">
-                            Control which sidebar navigation menus are visible to this user. Note: Disabling a main menu automatically cascades to hide all subordinate submenus.
+                            Grant or deny each word-by-word sidebar menu &amp; sub-task individually for this user. Disabling a parent menu cascades to hide all its submenus.
                           </p>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 text-xs">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => setExpandedUserNavGroups(getAllNavGroupKeys())}
+                          className="inline-flex items-center gap-1 rounded-lg border border-ink-200 bg-white hover:bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-ink-600 shadow-xs transition"
+                        >
+                          <ChevronDown size={13} /> Expand All
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const collapsedMap = {};
+                            Object.keys(getAllNavGroupKeys()).forEach((k) => { collapsedMap[k] = false; });
+                            setExpandedUserNavGroups(collapsedMap);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-ink-200 bg-white hover:bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-ink-600 shadow-xs transition"
+                        >
+                          <ChevronRight size={13} /> Collapse All
+                        </button>
                         <button
                           type="button"
                           onClick={() => handleBulkToggleUserNav(true)}
                           className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-emerald-50 hover:text-emerald-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
                         >
                           <CheckSquare size={13} className="text-emerald-600" />
-                          <span>Show All</span>
+                          <span>Allow All</span>
                         </button>
                         <button
                           type="button"
@@ -4565,87 +5134,188 @@ export default function Settings() {
                           className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-red-50 hover:text-red-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
                         >
                           <Square size={13} className="text-red-600" />
-                          <span>Hide All</span>
+                          <span>Deny All</span>
                         </button>
                       </div>
+                    </div>
+
+                    {/* Search filter for selected user sidebar tasks */}
+                    <div className="relative max-w-sm">
+                      <Search size={14} className="absolute left-3.5 top-2.5 text-ink-400" />
+                      <input
+                        type="text"
+                        value={userNavSearch}
+                        onChange={(e) => setUserNavSearch(e.target.value)}
+                        placeholder={`Search sidebar menus & tasks for ${selectedUserObj.name}...`}
+                        className="w-full rounded-xl border border-ink-200 pl-9 pr-8 py-1.5 text-xs outline-none focus:border-emerald-500 bg-white"
+                      />
+                      {userNavSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setUserNavSearch('')}
+                          className="absolute right-2.5 top-2 text-xs text-ink-400 hover:text-ink-600"
+                        >
+                          ✕
+                        </button>
+                      )}
                     </div>
 
                     <div className="overflow-x-auto rounded-xl border border-ink-100">
                       <table className="w-full text-left text-xs">
                         <thead>
                           <tr className="border-b border-ink-100 bg-slate-50/70 text-ink-700 font-bold">
-                            <th className="py-3 px-4">Sidebar Section &amp; Subordinate Menus</th>
+                            <th className="py-3 px-4 min-w-[360px]">Sidebar Menu / Task Context</th>
                             <th className="py-3 px-4 w-36 text-center">Base Role ({selectedUserObj.role})</th>
-                            <th className="py-3 px-4 w-44 text-center">Visibility for User</th>
+                            <th className="py-3 px-4 w-44 text-center">Task Access for User</th>
                             <th className="py-3 px-4 w-40 text-center">Source</th>
                             <th className="py-3 px-4 w-28 text-center">Action</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-ink-50 text-ink-700">
-                          {MAIN_SIDEBAR_NAV_ITEMS.map((nav) => {
-                            const isVisible = getUserNavVisibility(nav.key);
-                            const overridden = isUserNavOverridden(nav.key);
-                            const roleDefault = Boolean(getNavVisibility(nav.key, selectedUserObj.role));
+                          {userNavRows.length === 0 ? (
+                            <tr>
+                              <td colSpan={5} className="py-8 text-center text-xs text-ink-400 italic">
+                                No sidebar menus or tasks match "{userNavSearch}".
+                              </td>
+                            </tr>
+                          ) : (
+                            userNavRows.map((row) => {
+                              if (row.type === 'section') {
+                                return (
+                                  <tr key={`u-sec-${row.sectionKey}`} className="bg-slate-100/80 border-y border-slate-200/80">
+                                    <td colSpan={5} className="py-2 px-4">
+                                      <div className="flex items-center gap-2">
+                                        <span className="text-[11px] font-black uppercase tracking-widest text-slate-700">
+                                          {row.meta.title}
+                                        </span>
+                                        {row.meta.subtitle && (
+                                          <span className="text-[11px] text-slate-500 font-medium">
+                                            — {row.meta.subtitle}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </td>
+                                  </tr>
+                                );
+                              }
 
-                            return (
-                              <tr key={nav.key} className={`hover:bg-slate-50/60 transition ${overridden ? 'bg-emerald-50/20' : ''}`}>
-                                <td className="py-2.5 px-4">
-                                  <div className="font-bold text-ink-900 text-[13px] flex items-center gap-2">
-                                    <span title={nav.desc || nav.label}>{nav.label}</span>
-                                    {nav.route && (
-                                      <span className="text-[10px] font-mono text-ink-400 bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200">
-                                        {nav.route}
+                              const { node, depth, isGroup, isExpanded, leafNodes } = row;
+                              const paddingLeft = depth === 0 ? 'pl-4' : depth === 1 ? 'pl-9' : 'pl-14';
+                              const isVisible = getUserNavVisibility(node.key);
+                              const overridden = isUserNavOverridden(node.key);
+                              const roleDefault = Boolean(getNavVisibility(node.key, selectedUserObj.role));
+                              const isLocked = Boolean(
+                                node.adminDeveloperOnly &&
+                                selectedUserObj.role !== 'admin' &&
+                                selectedUserObj.role !== 'developer'
+                              );
+
+                              return (
+                                <tr
+                                  key={node.key}
+                                  className={`transition ${
+                                    overridden
+                                      ? 'bg-emerald-50/25 hover:bg-emerald-50/40'
+                                      : isGroup
+                                      ? 'bg-slate-50/55 hover:bg-slate-100/60'
+                                      : 'hover:bg-slate-50/60'
+                                  }`}
+                                >
+                                  <td className={`py-2.5 pr-4 ${paddingLeft}`}>
+                                    <div className="flex items-start gap-2 min-w-0">
+                                      {isGroup ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => toggleUserNavGroup(node.key)}
+                                          className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 cursor-pointer"
+                                          title={isExpanded ? 'Collapse menu tasks' : 'Expand menu tasks'}
+                                        >
+                                          {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                                        </button>
+                                      ) : depth > 0 ? (
+                                        <span className="mt-0.5 text-slate-300 font-mono text-xs select-none shrink-0">└─</span>
+                                      ) : (
+                                        <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />
+                                      )}
+
+                                      <div className="min-w-0">
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                          <span className={`text-[13px] ${isGroup ? 'font-extrabold text-ink-900' : 'font-semibold text-ink-800'}`}>
+                                            {node.label}
+                                          </span>
+                                          {isGroup && leafNodes.length > 0 && (
+                                            <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+                                              {leafNodes.length} {leafNodes.length === 1 ? 'task' : 'tasks'}
+                                            </span>
+                                          )}
+                                          {node.adminDeveloperOnly && (
+                                            <span className="rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                                              Admin &amp; Developer Only
+                                            </span>
+                                          )}
+                                          {node.route && !isGroup && (
+                                            <span className="text-[10px] font-mono text-ink-400 bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200">
+                                              {node.route}
+                                            </span>
+                                          )}
+                                        </div>
+                                        {node.desc && (
+                                          <p className="text-[11px] text-ink-400 mt-0.5 leading-snug">
+                                            {node.desc}
+                                          </p>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </td>
+                                  <td className="py-3 px-4 text-center">
+                                    <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${roleDefault ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500 border border-slate-200'
+                                      }`}>
+                                      {roleDefault ? 'Allowed' : 'Denied'}
+                                    </span>
+                                  </td>
+                                  <td className="py-3 px-4 text-center">
+                                    <label className={`inline-flex items-center gap-2 select-none ${isLocked ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}>
+                                      <input
+                                        type="checkbox"
+                                        checked={isVisible}
+                                        disabled={isLocked}
+                                        onChange={(e) => handleUserNavVisibilityToggle(node.key, e.target.checked)}
+                                        className="h-5 w-5 rounded border-ink-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer disabled:cursor-not-allowed"
+                                      />
+                                      <span className={`text-xs font-bold ${isVisible ? 'text-emerald-700' : 'text-rose-600'}`}>
+                                        {isVisible ? 'ALLOWED' : 'DENIED'}
+                                      </span>
+                                    </label>
+                                  </td>
+                                  <td className="py-3 px-4 text-center">
+                                    {overridden ? (
+                                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-300">
+                                        <Sparkles size={11} className="text-emerald-600" /> Custom Override
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold text-slate-600 bg-slate-100 border border-slate-200">
+                                        Inherited ({selectedUserObj.role})
                                       </span>
                                     )}
-                                  </div>
-                                </td>
-                                <td className="py-3.5 px-4 text-center">
-                                  <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${roleDefault ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500 border border-slate-200'
-                                    }`}>
-                                    {roleDefault ? 'Visible' : 'Hidden'}
-                                  </span>
-                                </td>
-                                <td className="py-3.5 px-4 text-center">
-                                  <label className="inline-flex items-center gap-2 cursor-pointer select-none">
-                                    <input
-                                      type="checkbox"
-                                      checked={isVisible}
-                                      onChange={(e) => handleUserNavVisibilityToggle(nav.key, e.target.checked)}
-                                      className="h-5 w-5 rounded border-ink-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-                                    />
-                                    <span className={`text-xs font-bold ${isVisible ? 'text-emerald-700' : 'text-slate-500'}`}>
-                                      {isVisible ? 'SHOWN' : 'HIDDEN'}
-                                    </span>
-                                  </label>
-                                </td>
-                                <td className="py-3.5 px-4 text-center">
-                                  {overridden ? (
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-300">
-                                      <Sparkles size={11} className="text-emerald-600" /> Custom Override
-                                    </span>
-                                  ) : (
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold text-slate-600 bg-slate-100 border border-slate-200">
-                                      Inherited ({selectedUserObj.role})
-                                    </span>
-                                  )}
-                                </td>
-                                <td className="py-3.5 px-4 text-center">
-                                  {overridden ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleRevertUserNav(nav.key)}
-                                      className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 hover:text-amber-900 hover:underline"
-                                      title="Revert back to role default"
-                                    >
-                                      <RotateCcw size={11} /> Revert
-                                    </button>
-                                  ) : (
-                                    <span className="text-[11px] text-ink-300">—</span>
-                                  )}
-                                </td>
-                              </tr>
-                            );
-                          })}
+                                  </td>
+                                  <td className="py-3 px-4 text-center">
+                                    {overridden ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRevertUserNav(node.key)}
+                                        className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 hover:text-amber-900 hover:underline"
+                                        title="Revert back to role default"
+                                      >
+                                        <RotateCcw size={11} /> Revert
+                                      </button>
+                                    ) : (
+                                      <span className="text-[11px] text-ink-300">—</span>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
                         </tbody>
                       </table>
                     </div>

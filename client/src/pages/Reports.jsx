@@ -12,6 +12,7 @@ import {
   Package, Bell, Archive, ShoppingBag, CreditCard, Ban,
 } from 'lucide-react';
 import api from '../api/axios';
+import { useAuth } from '../context/AuthContext';
 import Card from '../components/ui/Card';
 import DataTable from '../components/ui/DataTable';
 import Button from '../components/ui/Button';
@@ -76,17 +77,17 @@ const TABS = [
 ];
 
 const ALL_REPORT_TABS = [
-  { key: 'summary', label: 'Overview', path: '/reports/summary', icon: BarChart3 },
-  { key: 'stock_balance', label: 'Stock Balance', path: '/reports/stock-balance', icon: Scale },
-  { key: 'cash_grv', label: 'Cash GRV', path: '/reports/cash-grv', icon: ShoppingBag, group: 'grv' },
-  { key: 'credit_grv', label: 'Credit GRV', path: '/reports/credit-grv', icon: CreditCard, group: 'grv' },
-  { key: 'pos_adjustment', label: '+ve Adjustment', path: '/reports/pos-adjustment', icon: TrendingUp, group: 'adj' },
-  { key: 'neg_adjustment', label: '−ve Adjustment', path: '/reports/neg-adjustment', icon: TrendingDown, group: 'adj' },
-  { key: 'disposal', label: 'Disposal', path: '/reports/disposal', icon: Trash2 },
-  { key: 'daily', label: 'Daily Report', path: '/reports/daily', icon: Calendar },
-  { key: 'stock', label: 'Stock Levels', path: '/reports/stock-levels', icon: PackageSearch },
-  { key: 'purchases', label: 'Purchases', path: '/reports/purchases', icon: ClipboardList },
-  { key: 'inventory_count', label: 'Inventory Count', path: '/reports/inventory-count', icon: Store },
+  { key: 'summary', navKey: 'report_summary', label: 'Overview', path: '/reports/summary', icon: BarChart3 },
+  { key: 'stock_balance', navKey: 'report_balance', label: 'Stock Balance', path: '/reports/stock-balance', icon: Scale },
+  { key: 'cash_grv', navKey: 'report_cash_grv', label: 'Cash GRV', path: '/reports/cash-grv', icon: ShoppingBag, group: 'grv' },
+  { key: 'credit_grv', navKey: 'report_credit_grv', label: 'Credit GRV', path: '/reports/credit-grv', icon: CreditCard, group: 'grv' },
+  { key: 'pos_adjustment', navKey: 'report_pos_adj', label: '+ve Adjustment', path: '/reports/pos-adjustment', icon: TrendingUp, group: 'adj' },
+  { key: 'neg_adjustment', navKey: 'report_neg_adj', label: '−ve Adjustment', path: '/reports/neg-adjustment', icon: TrendingDown, group: 'adj' },
+  { key: 'disposal', navKey: 'report_disposal', label: 'Disposal', path: '/reports/disposal', icon: Trash2 },
+  { key: 'daily', navKey: 'report_daily', label: 'Daily Report', path: '/reports/daily', icon: Calendar },
+  { key: 'stock', navKey: 'report_levels', label: 'Stock Levels', path: '/reports/stock-levels', icon: PackageSearch },
+  { key: 'purchases', navKey: 'report_purchases', label: 'Purchases', path: '/reports/purchases', icon: ClipboardList },
+  { key: 'inventory_count', navKey: 'report_inventory_count', label: 'Inventory Count', path: '/reports/inventory-count', icon: Store },
 ];
 
 
@@ -953,6 +954,7 @@ function InventoryCountPanel() {
 
 // ── Main component ────────────────────────────────────────────────────
 export default function Reports({ defaultTab } = {}) {
+  const { canSeeNav } = useAuth();
   const navigate = useNavigate();
   const [tab, setTab] = useState(defaultTab || 'stock_balance');
   const [data, setData] = useState(null);
@@ -2231,7 +2233,8 @@ export default function Reports({ defaultTab } = {}) {
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white px-4 py-2.5 rounded-xl border border-slate-200 shadow-xs text-xs">
         {/* Report Sublist Tabs */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
-          {(showAllReportTabs ? ALL_REPORT_TABS : ALL_REPORT_TABS.filter(rt => {
+          {(showAllReportTabs ? ALL_REPORT_TABS.filter((rt) => (!rt.navKey || canSeeNav(rt.navKey))) : ALL_REPORT_TABS.filter(rt => {
+            if (rt.navKey && !canSeeNav(rt.navKey)) return false;
             if (['cash_grv', 'credit_grv'].includes(tab)) {
               return ['cash_grv', 'credit_grv'].includes(rt.key);
             }
