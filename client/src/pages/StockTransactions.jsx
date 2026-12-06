@@ -452,8 +452,12 @@ export default function StockTransactions({ defaultVoucher } = {}) {
     setViewMode('preparation');
   }, [activeVoucherKey, isAdjustmentVoucher, employees, fetchNextVoucherNo]);
 
-  // ── Open Form to Edit an Existing Voucher (Only in Prepared/Pending status, or unrestricted for Developer) ──
+  // ── Open Form to Edit an Existing Voucher (Never editable once Posted or Voided) ──
   const handleOpenEdit = useCallback((txn) => {
+    if (txn.status === 'posted' || txn.status === 'voided') {
+      alert(`Cannot edit voucher in "${txn.status}" status. Once performed and posted, a transaction cannot be edited again.`);
+      return;
+    }
     if (txn.status && txn.status !== 'pending' && user?.role !== 'developer') {
       alert(`Cannot edit voucher in "${txn.status}" status. Only Prepared (pending) vouchers can be modified.`);
       return;
@@ -930,6 +934,11 @@ export default function StockTransactions({ defaultVoucher } = {}) {
     };
 
     try {
+      if (editingTxn && ['posted', 'voided'].includes(editingTxn.status)) {
+        setFormError(`Voucher ${editingTxn.voucherNo || ''} is already "${editingTxn.status}" and cannot be edited again.`);
+        setSubmitting(false);
+        return;
+      }
       let savedDoc = null;
       if (editingTxn) {
         const res = await api.put(`/transactions/${editingTxn._id}`, payload);
@@ -1407,9 +1416,9 @@ export default function StockTransactions({ defaultVoucher } = {}) {
             <button
               type="button"
               onClick={handleFormSave}
-              disabled={submitting}
-              className="flex flex-col items-center justify-center min-w-[76px] py-2 px-3 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 shadow-xs transition active:scale-95 group"
-              title="Save voucher (stock effect performed immediately in real balance at preparation time)"
+              disabled={submitting || (editingTxn && ['posted', 'voided'].includes(editingTxn.status))}
+              className="flex flex-col items-center justify-center min-w-[76px] py-2 px-3 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 shadow-xs transition active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed group"
+              title={editingTxn && ['posted', 'voided'].includes(editingTxn.status) ? 'Posted transactions cannot be edited again' : 'Save voucher (stock effect performed immediately in real balance at preparation time)'}
             >
               <Save size={20} className="text-blue-700 group-hover:scale-110 mb-0.5" />
               <span className="text-xs font-medium">{submitting ? 'Saving...' : 'Save'}</span>
@@ -2610,7 +2619,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                         <tr
                           key={t._id}
                           onClick={() => setSelectedRowId(t._id)}
-                          onDoubleClick={() => handleOpenEdit(t)}
+                          onDoubleClick={() => (['posted', 'voided'].includes(t.status) ? handleShowDetails(t) : handleOpenEdit(t))}
                           className={`cursor-pointer transition select-none ${
                             isSelected
                               ? 'bg-blue-50/90 font-medium text-blue-950'
@@ -2669,7 +2678,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                               >
                                 <Eye size={14} />
                               </button>
-                              {(t.status === 'pending' || user?.role === 'developer') && canEdit && (
+                              {!['posted', 'voided'].includes(t.status) && (t.status === 'pending' || user?.role === 'developer') && canEdit && (
                                 <button
                                   type="button"
                                   onClick={() => handleOpenEdit(t)}
@@ -3336,7 +3345,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                     Void Voucher
                   </Button>
                 )}
-                {(detailTxn.status === 'pending' || user?.role === 'developer') && canEdit && (
+                {!['posted', 'voided'].includes(detailTxn.status) && (detailTxn.status === 'pending' || user?.role === 'developer') && canEdit && (
                   <Button variant="primary" onClick={() => { setDetailOpen(false); handleOpenEdit(detailTxn); }}>
                     Edit in Preparation
                   </Button>

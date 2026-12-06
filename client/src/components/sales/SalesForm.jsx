@@ -241,9 +241,9 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
       const usedFromMats = data.map((m) => (m.category ? String(m.category).trim() : '')).filter(Boolean);
       const usedFromApi = Array.isArray(catRes.data)
         ? catRes.data
-            .filter((c) => c && (c.itemCount === undefined || Number(c.itemCount) > 0))
-            .map((c) => String(c.name || c).trim())
-            .filter((name) => usedFromMats.some((mCat) => mCat.toLowerCase() === name.toLowerCase()))
+          .filter((c) => c && (c.itemCount === undefined || Number(c.itemCount) > 0))
+          .map((c) => String(c.name || c).trim())
+          .filter((name) => usedFromMats.some((mCat) => mCat.toLowerCase() === name.toLowerCase()))
         : [];
       const mergedCategories = Array.from(new Set([...usedFromMats, ...usedFromApi])).sort((a, b) =>
         a.localeCompare(b)
@@ -830,6 +830,11 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
       try {
         let savedSale = null;
         if (editingSale) {
+          if (['posted', 'voided'].includes(editingSale.status)) {
+            setError(`Voucher #${editingSale.voucherNo || ''} is already "${editingSale.status}" and cannot be edited again.`);
+            setSubmitting(false);
+            return;
+          }
           const res = await api.put(`/transactions/${editingSale._id}`, payload);
           savedSale = res.data;
           setEditingSale(null);
@@ -914,6 +919,10 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
 
   // ── Edit / Approval / Customer Creation Helpers ──────────────────────────
   const handleStartEditSale = (sale) => {
+    if (sale.status === 'posted' || sale.status === 'voided') {
+      setError(`Cannot edit voucher #${sale.voucherNo || ''} because it is already "${sale.status}". Once performed and posted, transactions cannot be edited again.`);
+      return;
+    }
     setEditingSale(sale);
     const mode = sale.voucherType === 'credit_sale' || sale.voucherType === 'credit_sales' ? 'credit_sale' : 'cash_sale';
     setSalesMode(mode);
@@ -1093,8 +1102,8 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
               onClick={handleSaveVoucher}
               disabled={submitting}
               className={`flex flex-col items-center justify-center min-w-[80px] min-h-[54px] px-3.5 py-1.5 rounded-xl border-2 text-white shadow-sm hover:shadow-md active:scale-95 transition cursor-pointer group disabled:opacity-50 ${isCredit
-                  ? 'bg-gradient-to-b from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 border-amber-700'
-                  : 'bg-gradient-to-b from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 border-blue-800'
+                ? 'bg-gradient-to-b from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 border-amber-700'
+                : 'bg-gradient-to-b from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 border-blue-800'
                 }`}
               title="Validate and Save / Post Sales Voucher (F5)"
             >
@@ -1110,8 +1119,8 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
 
             <label
               className={`hidden sm:flex flex-col items-center justify-center min-w-[74px] min-h-[54px] px-2.5 py-1.5 rounded-xl border-2 cursor-pointer text-[11px] font-bold shadow-xs hover:shadow-md active:scale-95 transition select-none ${autoPrintOnSave
-                  ? 'bg-gradient-to-b from-violet-100 to-purple-100 border-violet-500 text-violet-950'
-                  : 'bg-gradient-to-b from-violet-50/80 to-white hover:from-violet-100/70 hover:to-violet-50 border-violet-300 text-violet-900'
+                ? 'bg-gradient-to-b from-violet-100 to-purple-100 border-violet-500 text-violet-950'
+                : 'bg-gradient-to-b from-violet-50/80 to-white hover:from-violet-100/70 hover:to-violet-50 border-violet-300 text-violet-900'
                 }`}
               title="Automatically open Print Voucher view immediately after F5 Save"
             >
@@ -1354,10 +1363,10 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                     <option value="">-- Select Article --</option>
                     {(draftCategory
                       ? materials.filter(
-                          (m) =>
-                            String(m._id) === String(draftArticleId) ||
-                            (m.category || '').trim().toLowerCase() === draftCategory.trim().toLowerCase()
-                        )
+                        (m) =>
+                          String(m._id) === String(draftArticleId) ||
+                          (m.category || '').trim().toLowerCase() === draftCategory.trim().toLowerCase()
+                      )
                       : materials
                     ).map((m) => (
                       <option key={m._id} value={m._id}>
@@ -1705,7 +1714,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
 
               {/* Value / Unit Price */}
               <div className="grid grid-cols-12 items-center gap-2">
-                <label className="col-span-4 font-semibold text-slate-700">Value (U.Price)</label>
+                <label className="col-span-4 font-semibold text-slate-700">U-Price</label>
                 <input
                   type="number"
                   step="0.01"
@@ -1746,7 +1755,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                   />
                   <span className="ml-auto text-[11px] text-slate-500 font-mono">
                     Line Est:{' '}
-                    <b className="text-slate-900">U_Price
+                    <b className="text-slate-900">Value
                       {formatNum(computeLineAmounts(draftQty, draftValue, draftDiscount, taxRate, isVatInclusive).totalAmount, 2)}
                     </b>
                   </span>
@@ -1867,8 +1876,8 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
               {/* Explicit Cash vs Credit Accounting / Settlement Cue */}
               <div
                 className={`rounded border px-2.5 py-1.5 text-[10px] flex items-center justify-between ${isCredit
-                    ? 'border-amber-200 bg-amber-50 text-amber-900'
-                    : 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                  ? 'border-amber-200 bg-amber-50 text-amber-900'
+                  : 'border-emerald-200 bg-emerald-50 text-emerald-900'
                   }`}
               >
                 <span className="font-semibold truncate">
@@ -2039,7 +2048,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                           >
                             <FileText size={14} />
                           </button>
-                          {(sale.status === 'pending' || isDeveloper || isAdmin) && (
+                          {!['posted', 'voided'].includes(sale.status) && (sale.status === 'pending' || isDeveloper || isAdmin) && (
                             <button
                               type="button"
                               onClick={() => handleStartEditSale(sale)}

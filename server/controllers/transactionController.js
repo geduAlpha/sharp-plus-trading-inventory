@@ -868,7 +868,12 @@ const updateTransaction = asyncHandler(async (req, res) => {
     throw new Error('Transaction not found');
   }
 
-  // System Developer & Owner has unrestricted authority to edit any transaction/task
+  // Once performed and posted (or voided), a transaction is permanently locked and cannot be edited by anyone
+  if (transaction.status === 'posted' || transaction.status === 'voided') {
+    res.status(400);
+    throw new Error(`Cannot edit transaction in "${transaction.status}" status. Once performed and posted, it is not editable again.`);
+  }
+  // Pending rule for non-developer accounts
   if (transaction.status !== 'pending' && req.user?.role !== 'developer') {
     res.status(400);
     throw new Error(`Cannot edit transaction in "${transaction.status}" status. Only pending transactions can be edited.`);
