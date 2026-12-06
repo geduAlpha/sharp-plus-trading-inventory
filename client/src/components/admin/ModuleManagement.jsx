@@ -338,17 +338,6 @@ export default function ModuleManagement({ targetCompanyId = null } = {}) {
                   <h3 className="text-sm font-black text-slate-900">{mod.name}</h3>
                 </div>
 
-                {/* Affected menus */}
-                <div className="rounded-lg bg-slate-50 border border-slate-100 px-3 py-2.5 space-y-1">
-                  <div className="flex flex-wrap gap-1">
-                    {mod.affectedMenus.map((m) => (
-                      <span key={m} className="rounded-md bg-slate-100 border border-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                        {m}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
                 {/* Toggle */}
                 <div className="flex items-center justify-between pt-1">
                   <div className="flex items-center gap-2">
