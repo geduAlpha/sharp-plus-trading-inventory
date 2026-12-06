@@ -19,6 +19,8 @@ const {
   testRemoteConnection,
   reconcileRemoteErp,
   pushSnapshotToRemoteErp,
+  fetchRemoteErpData,
+  fetchFromSettingsConfig,
   getIntegrationLogs,
   clearIntegrationLogs,
   getExternalStockBalance,
@@ -56,6 +58,7 @@ router.post('/webhooks/:id/test', testWebhook);
 router.route('/remote-erp')
   .get(getRemoteConnections)
   .post(createRemoteConnection);
+router.post('/remote-erp/fetch-from-settings', fetchFromSettingsConfig);
 router.route('/remote-erp/:id')
   .patch(updateRemoteConnection)
   .put(updateRemoteConnection)
@@ -63,6 +66,7 @@ router.route('/remote-erp/:id')
 router.post('/remote-erp/:id/test', testRemoteConnection);
 router.post('/remote-erp/:id/reconcile', reconcileRemoteErp);
 router.post('/remote-erp/:id/push', pushSnapshotToRemoteErp);
+router.post('/remote-erp/:id/fetch', fetchRemoteErpData);
 
 // Integration Logs
 router.get('/logs', getIntegrationLogs);

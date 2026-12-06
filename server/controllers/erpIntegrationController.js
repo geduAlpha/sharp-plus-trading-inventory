@@ -16,9 +16,11 @@ const {
 const { hashApiKey } = require('../middleware/apiKeyAuthMiddleware');
 const { deliverToEndpoint } = require('../utils/webhookDispatcher');
 const {
+  normalizeRemoteBaseUrl,
   buildRemoteHeaders,
   joinUrl,
   performDirectHandshakeAndSync,
+  pullAndSyncFromRemoteErp,
 } = require('../utils/erpAutoSyncScheduler');
 const {
   buildRangeFilter,
@@ -1242,13 +1244,11 @@ const createRemoteConnection = asyncHandler(async (req, res) => {
     res.status(400);
     throw new Error('Remote ERP name and base URL are required.');
   }
-  const parsed = new URL(baseUrl);
-  if (!['http:', 'https:'].includes(parsed.protocol)) {
+  const normalizedBase = normalizeRemoteBaseUrl(baseUrl);
+  if (!normalizedBase) {
     res.status(400);
-    throw new Error('Base URL must use http:// or https://');
+    throw new Error('Base URL must be a valid host, IP:Port (e.g. 196.191.244.129:7864), or http(s):// URL.');
   }
-
-  const normalizedBase = String(baseUrl).trim().replace(/\/+$/, '');
   const safeHeader = authHeaderName && /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(authHeaderName.trim())
     ? authHeaderName.trim()
     : 'X-API-Key';
@@ -1306,7 +1306,14 @@ const updateRemoteConnection = asyncHandler(async (req, res) => {
   const { name, erpType, baseUrl, authType, authHeaderName, authCredentials, endpoints, isActive, notes } = req.body;
   if (name !== undefined) doc.name = String(name).trim();
   if (erpType !== undefined) doc.erpType = erpType;
-  if (baseUrl !== undefined) doc.baseUrl = String(baseUrl).trim().replace(/\/+$/, '');
+  if (baseUrl !== undefined) {
+    const normalized = normalizeRemoteBaseUrl(baseUrl);
+    if (!normalized) {
+      res.status(400);
+      throw new Error('Invalid Base URL format.');
+    }
+    doc.baseUrl = normalized;
+  }
   if (authType !== undefined) doc.authType = authType;
   if (authHeaderName !== undefined) doc.authHeaderName = authHeaderName;
   if (authCredentials !== undefined && authCredentials !== '••••••••') doc.authCredentials = authCredentials;
@@ -1679,6 +1686,125 @@ const pushSnapshotToRemoteErp = asyncHandler(async (req, res) => {
   }
 });
 
+// @desc    Fetch remote transactions & stock balances by item code and sync Whole Stock Value
+// @route   POST /api/integrations/remote-erp/:id/fetch
+const fetchRemoteErpData = asyncHandler(async (req, res) => {
+  const conn = await RemoteErpConnection.findById(req.params.id);
+  if (!conn) {
+    res.status(404);
+    throw new Error('Remote ERP connection not found.');
+  }
+
+  const {
+    from,
+    to,
+    applyTransactions = true,
+    syncStockBalances = true,
+    createMissingItems = true,
+  } = req.body || {};
+
+  const result = await pullAndSyncFromRemoteErp(conn, {
+    from,
+    to,
+    applyTransactions: Boolean(applyTransactions),
+    syncStockBalances: Boolean(syncStockBalances),
+    createMissingItems: Boolean(createMissingItems),
+    actor: req.user,
+  });
+
+  if (!result.connected) {
+    return res.status(502).json(result);
+  }
+  return res.json(result);
+});
+
+// @desc    Fetch remote transactions & whole stock value directly from Settings Third-Party config (supports IP:Port)
+// @route   POST /api/integrations/remote-erp/fetch-from-settings
+const fetchFromSettingsConfig = asyncHandler(async (req, res) => {
+  const bodyCfg = req.body || {};
+  const companyId = bodyCfg.companyId || req.user?.company || null;
+  let setting = companyId ? await Setting.findOne({ company: companyId }).lean() : null;
+  if (!setting) setting = await Setting.findOne().lean();
+
+  const savedCfg = setting?.externalApiConfig || {};
+  const mergedCfg = {
+    ...savedCfg,
+    ...(bodyCfg.thirdPartyName !== undefined ? { thirdPartyName: bodyCfg.thirdPartyName } : {}),
+    ...(bodyCfg.thirdPartyPlatform !== undefined ? { thirdPartyPlatform: bodyCfg.thirdPartyPlatform } : {}),
+    ...(bodyCfg.thirdPartyBaseUrl !== undefined ? { thirdPartyBaseUrl: bodyCfg.thirdPartyBaseUrl } : {}),
+    ...(bodyCfg.thirdPartyAuthType !== undefined ? { thirdPartyAuthType: bodyCfg.thirdPartyAuthType } : {}),
+    ...(bodyCfg.thirdPartyAuthHeader !== undefined ? { thirdPartyAuthHeader: bodyCfg.thirdPartyAuthHeader } : {}),
+    ...(bodyCfg.thirdPartyApiKey !== undefined ? { thirdPartyApiKey: bodyCfg.thirdPartyApiKey } : {}),
+    ...(bodyCfg.thirdPartySecretKey !== undefined ? { thirdPartySecretKey: bodyCfg.thirdPartySecretKey } : {}),
+    ...(bodyCfg.thirdPartyHealthPath !== undefined ? { thirdPartyHealthPath: bodyCfg.thirdPartyHealthPath } : {}),
+    ...(bodyCfg.thirdPartyStockPath !== undefined ? { thirdPartyStockPath: bodyCfg.thirdPartyStockPath } : {}),
+    ...(bodyCfg.thirdPartyTransactionsPath !== undefined ? { thirdPartyTransactionsPath: bodyCfg.thirdPartyTransactionsPath } : {}),
+    ...(bodyCfg.thirdPartyPushPath !== undefined ? { thirdPartyPushPath: bodyCfg.thirdPartyPushPath } : {}),
+  };
+
+  const normalizedBase = normalizeRemoteBaseUrl(mergedCfg.thirdPartyBaseUrl);
+  if (!normalizedBase) {
+    res.status(400);
+    throw new Error('Enter a valid Third-Party API address (e.g. 196.191.244.129:7864 or https://...).');
+  }
+
+  let conn = await RemoteErpConnection.findOne({ baseUrl: normalizedBase });
+  const credentials = mergedCfg.thirdPartyApiKey || mergedCfg.thirdPartySecretKey || conn?.authCredentials || '';
+  const safeAuthHeader =
+    mergedCfg.thirdPartyAuthHeader && /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(String(mergedCfg.thirdPartyAuthHeader).trim())
+      ? String(mergedCfg.thirdPartyAuthHeader).trim()
+      : 'X-API-Key';
+
+  if (!conn) {
+    conn = await RemoteErpConnection.create({
+      name: String(mergedCfg.thirdPartyName || '').trim() || `Third-Party API (${normalizedBase})`,
+      erpType: mergedCfg.thirdPartyPlatform || 'generic_rest',
+      baseUrl: normalizedBase,
+      authType: mergedCfg.thirdPartyAuthType || 'api_key',
+      authHeaderName: safeAuthHeader,
+      authCredentials: credentials,
+      endpoints: {
+        healthPath: mergedCfg.thirdPartyHealthPath || '/ping',
+        stockBalancePath: mergedCfg.thirdPartyStockPath || '/stock-balance',
+        transactionsPath: mergedCfg.thirdPartyTransactionsPath || '/transactions',
+        salesAuditPath: '/sales-audit',
+        pushPath: mergedCfg.thirdPartyPushPath || '/sync/receive',
+      },
+      isActive: true,
+      createdBy: req.user?._id || null,
+    });
+  } else {
+    if (mergedCfg.thirdPartyName) conn.name = String(mergedCfg.thirdPartyName).trim();
+    if (mergedCfg.thirdPartyPlatform) conn.erpType = mergedCfg.thirdPartyPlatform;
+    if (mergedCfg.thirdPartyAuthType) conn.authType = mergedCfg.thirdPartyAuthType;
+    conn.authHeaderName = safeAuthHeader;
+    if (credentials) conn.authCredentials = credentials;
+    conn.endpoints = {
+      ...(conn.endpoints || {}),
+      ...(mergedCfg.thirdPartyHealthPath ? { healthPath: mergedCfg.thirdPartyHealthPath } : {}),
+      ...(mergedCfg.thirdPartyStockPath ? { stockBalancePath: mergedCfg.thirdPartyStockPath } : {}),
+      ...(mergedCfg.thirdPartyTransactionsPath ? { transactionsPath: mergedCfg.thirdPartyTransactionsPath } : {}),
+      ...(mergedCfg.thirdPartyPushPath ? { pushPath: mergedCfg.thirdPartyPushPath } : {}),
+    };
+    conn.isActive = true;
+    await conn.save();
+  }
+
+  const result = await pullAndSyncFromRemoteErp(conn, {
+    from: bodyCfg.from,
+    to: bodyCfg.to,
+    applyTransactions: bodyCfg.applyTransactions !== false,
+    syncStockBalances: bodyCfg.syncStockBalances !== false,
+    createMissingItems: bodyCfg.createMissingItems !== false,
+    actor: req.user,
+  });
+
+  if (!result.connected) {
+    return res.status(502).json(result);
+  }
+  return res.json(result);
+});
+
 // @desc    Receive direct push events / sync payloads from an integrated remote ERP
 // @route   POST /api/external/v1/sync/receive
 const receiveExternalSync = asyncHandler(async (req, res) => {
@@ -1758,6 +1884,8 @@ module.exports = {
   testRemoteConnection,
   reconcileRemoteErp,
   pushSnapshotToRemoteErp,
+  fetchRemoteErpData,
+  fetchFromSettingsConfig,
   getIntegrationLogs,
   clearIntegrationLogs,
 };

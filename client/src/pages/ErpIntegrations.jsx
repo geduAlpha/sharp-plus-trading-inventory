@@ -168,6 +168,7 @@ export default function ErpIntegrations() {
   const [creatingRemote, setCreatingRemote] = useState(false);
   const [remoteActionId, setRemoteActionId] = useState('');
   const [reconcileResult, setReconcileResult] = useState(null);
+  const [fetchSyncResult, setFetchSyncResult] = useState(null);
   const [reconcileDates, setReconcileDates] = useState({ from: '', to: '', mode: 'both' });
 
   // Logs filter
@@ -491,6 +492,27 @@ export default function ErpIntegrations() {
       fetchAll();
     } catch (err) {
       showBanner('error', err.response?.data?.message || 'Push snapshot failed.');
+    } finally {
+      setRemoteActionId('');
+    }
+  };
+
+  const handleFetchAndSyncRemote = async (connId) => {
+    setRemoteActionId(connId);
+    setFetchSyncResult(null);
+    try {
+      const res = await api.post(`/integrations/remote-erp/${connId}/fetch`, {
+        from: reconcileDates.from || undefined,
+        to: reconcileDates.to || undefined,
+        applyTransactions: true,
+        syncStockBalances: true,
+        createMissingItems: true,
+      });
+      setFetchSyncResult(res.data);
+      showBanner('success', res.data?.message || 'Fetched transactions & synced Whole Stock Value cleanly.');
+      fetchAll();
+    } catch (err) {
+      showBanner('error', err.response?.data?.message || 'Failed to fetch transactions from Remote ERP.');
     } finally {
       setRemoteActionId('');
     }
@@ -1198,13 +1220,13 @@ export default function ErpIntegrations() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Remote API Base URL *</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Remote API Base URL or IP:Port *</label>
                   <input
-                    type="url"
+                    type="text"
                     required
                     value={newRemoteForm.baseUrl}
                     onChange={(e) => setNewRemoteForm({ ...newRemoteForm, baseUrl: e.target.value })}
-                    placeholder="https://other-erp.example.com/api/v1"
+                    placeholder="e.g. 196.191.244.129:7864 or https://other-erp.example.com/api/v1"
                     className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-mono outline-none focus:border-emerald-500"
                   />
                 </div>
@@ -1262,6 +1284,15 @@ export default function ErpIntegrations() {
                         type="text"
                         value={newRemoteForm.endpoints.healthPath}
                         onChange={(e) => setNewRemoteForm({ ...newRemoteForm, endpoints: { ...newRemoteForm.endpoints, healthPath: e.target.value } })}
+                        className="w-full mt-0.5 rounded-lg border border-slate-200 bg-white px-2 py-1 font-mono"
+                      />
+                    </div>
+                    <div>
+                      <span className="text-slate-500">Transactions Path</span>
+                      <input
+                        type="text"
+                        value={newRemoteForm.endpoints.transactionsPath}
+                        onChange={(e) => setNewRemoteForm({ ...newRemoteForm, endpoints: { ...newRemoteForm.endpoints, transactionsPath: e.target.value } })}
                         className="w-full mt-0.5 rounded-lg border border-slate-200 bg-white px-2 py-1 font-mono"
                       />
                     </div>
@@ -1356,9 +1387,18 @@ export default function ErpIntegrations() {
                                 <span>Test</span>
                               </Button>
                               <Button
+                                onClick={() => handleFetchAndSyncRemote(conn._id)}
+                                disabled={busy}
+                                className="text-xs py-1 px-2.5 bg-indigo-600 hover:bg-indigo-700 text-white"
+                              >
+                                {busy ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+                                <span>Fetch &amp; Sync</span>
+                              </Button>
+                              <Button
+                                variant="ghost"
                                 onClick={() => handleReconcileRemote(conn._id)}
                                 disabled={busy}
-                                className="text-xs py-1 px-2.5"
+                                className="text-xs py-1 px-2.5 border border-slate-200"
                               >
                                 {busy ? <Loader2 size={12} className="animate-spin" /> : <ShieldCheck size={12} />}
                                 <span>Audit &amp; Reconcile</span>
@@ -1401,6 +1441,112 @@ export default function ErpIntegrations() {
               </Card>
             </div>
           </div>
+
+          {/* Fetched Transactions, Item Code Alignment & Whole Stock Value Panel */}
+          {fetchSyncResult && (
+            <Card className="border-emerald-200 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                  <RefreshCw size={16} className="text-emerald-600" />
+                  Synced Transactions, Item Codes &amp; Whole Stock Value: {fetchSyncResult.connectionName}
+                </h3>
+                <span className="text-xs font-mono text-indigo-700">
+                  {fetchSyncResult.baseUrl} · {fetchSyncResult.durationMs}ms
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                  <div className="text-[10px] font-bold uppercase text-slate-500">Our Whole Stock Value</div>
+                  <div className="text-sm font-black text-slate-900 font-mono mt-0.5">
+                    {Number(fetchSyncResult.wholeStockValue?.localAfter || 0).toLocaleString()}
+                  </div>
+                </div>
+                <div className="bg-blue-50 border border-blue-200 rounded-xl p-3">
+                  <div className="text-[10px] font-bold uppercase text-blue-700">Remote Whole Stock Value</div>
+                  <div className="text-sm font-black text-blue-900 font-mono mt-0.5">
+                    {Number(fetchSyncResult.wholeStockValue?.remoteReported || 0).toLocaleString()}
+                  </div>
+                </div>
+                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+                  <div className="text-[10px] font-bold uppercase text-emerald-700">Matched Item Codes</div>
+                  <div className="text-sm font-black text-emerald-900 font-mono mt-0.5">
+                    {fetchSyncResult.wholeStockValue?.matchedItemCodesCount || 0} / {fetchSyncResult.wholeStockValue?.totalRemoteItems || 0}
+                  </div>
+                </div>
+                <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-3">
+                  <div className="text-[10px] font-bold uppercase text-indigo-700">Fetched / Imported Txns</div>
+                  <div className="text-sm font-black text-indigo-900 font-mono mt-0.5">
+                    {fetchSyncResult.transactions?.fetchedCount || 0} ({fetchSyncResult.transactions?.importedCount || 0} new)
+                  </div>
+                </div>
+              </div>
+
+              {fetchSyncResult.matchedItems?.length > 0 && (
+                <div className="max-h-60 overflow-auto border border-slate-200 rounded-xl">
+                  <table className="w-full text-[11px] text-left">
+                    <thead className="bg-slate-100 text-slate-700 font-bold sticky top-0">
+                      <tr>
+                        <th className="p-2">Item Code</th>
+                        <th className="p-2">Item Name</th>
+                        <th className="p-2 text-right">Our Qty</th>
+                        <th className="p-2 text-right">Remote Qty</th>
+                        <th className="p-2 text-right">Our Value</th>
+                        <th className="p-2 text-right">Remote Value</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {fetchSyncResult.matchedItems.map((it, i) => (
+                        <tr key={i}>
+                          <td className="p-2 font-mono font-bold text-indigo-700">{it.itemCode || '—'}</td>
+                          <td className="p-2 font-medium">{it.itemName}</td>
+                          <td className="p-2 text-right font-mono">{it.localQty}</td>
+                          <td className="p-2 text-right font-mono">{it.remoteQty}</td>
+                          <td className="p-2 text-right font-mono font-bold">{it.localStockValue?.toLocaleString()}</td>
+                          <td className="p-2 text-right font-mono font-bold text-blue-700">{it.remoteStockValue?.toLocaleString()}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {fetchSyncResult.transactions?.recentSynced?.length > 0 && (
+                <div className="max-h-60 overflow-auto border border-slate-200 rounded-xl">
+                  <table className="w-full text-[11px] text-left">
+                    <thead className="bg-slate-100 text-slate-700 font-bold sticky top-0">
+                      <tr>
+                        <th className="p-2">Voucher No</th>
+                        <th className="p-2">Type</th>
+                        <th className="p-2">Matched Item Codes</th>
+                        <th className="p-2 text-right">Amount</th>
+                        <th className="p-2">Sync Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {fetchSyncResult.transactions.recentSynced.map((tx, i) => (
+                        <tr key={i}>
+                          <td className="p-2 font-mono font-bold">{tx.voucherNo}</td>
+                          <td className="p-2 uppercase text-[10px] font-bold">{tx.voucherType}</td>
+                          <td className="p-2 font-mono text-indigo-700">{(tx.itemCodes || []).join(', ') || '—'}</td>
+                          <td className="p-2 text-right font-mono font-bold">{Number(tx.totalAmount || 0).toLocaleString()}</td>
+                          <td className="p-2">
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              tx.syncStatus === 'imported'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}>
+                              {tx.syncStatus}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Card>
+          )}
 
           {/* Reconciliation Results Panel */}
           {reconcileResult && (

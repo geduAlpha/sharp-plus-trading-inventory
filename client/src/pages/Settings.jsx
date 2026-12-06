@@ -967,6 +967,8 @@ export default function Settings() {
   const [showThirdPartySecrets, setShowThirdPartySecrets] = useState(false);
   const [apiTabCopyId, setApiTabCopyId] = useState('');
   const [directCommStatus, setDirectCommStatus] = useState(null);
+  const [thirdPartyFetchLoading, setThirdPartyFetchLoading] = useState(false);
+  const [thirdPartyFetchResult, setThirdPartyFetchResult] = useState(null);
 
   const loadSettingsApiKeys = useCallback(async () => {
     if (!hasRole('admin') && user?.role !== 'developer') return;
@@ -1042,6 +1044,28 @@ export default function Settings() {
       setDirectCommStatus(dc);
       setHasUnsavedPerms(false);
       await refreshPermissions(saveRes.data, targetCompanyId);
+
+      // Immediately pull transactions & stock balances by item code if connected
+      if (dc?.connected) {
+        try {
+          const pullRes = await api.post('/integrations/remote-erp/fetch-from-settings', {
+            ...(saveRes.data?.externalApiConfig || cfg),
+            companyId: targetCompanyId,
+            applyTransactions: true,
+            syncStockBalances: true,
+            createMissingItems: true,
+          });
+          setThirdPartyFetchResult(pullRes.data);
+          setSystemSuccess(
+            `✓ Integrated & Synced! ${pullRes.data?.message || dc.message}`
+          );
+          setTimeout(() => setSystemSuccess(''), 9000);
+          return;
+        } catch {
+          // Fall back to direct communication notice if pull endpoint returned error
+        }
+      }
+
       setSystemSuccess(
         dc?.connected
           ? `✓ Integrated & Connected Directly! ${dc.message} (${dc.durationMs}ms)`
@@ -1053,6 +1077,53 @@ export default function Settings() {
       setTimeout(() => setSystemError(''), 6000);
     } finally {
       setSystemSaving(false);
+    }
+  };
+
+  const handleFetchFromThirdParty = async () => {
+    const cfg = systemForm.externalApiConfig || {};
+    if (!cfg.thirdPartyBaseUrl?.trim()) {
+      setSystemError('Enter the Third-Party API address (e.g. 196.191.244.129:7864) first.');
+      setTimeout(() => setSystemError(''), 5000);
+      return;
+    }
+    setThirdPartyFetchLoading(true);
+    setSystemError('');
+    setSystemSuccess('');
+    setThirdPartyFetchResult(null);
+    try {
+      const targetCompanyId =
+        user?.role === 'developer' && selectedSettingsCompanyId
+          ? selectedSettingsCompanyId
+          : user?.company || systemForm.companyId || null;
+      const res = await api.post('/integrations/remote-erp/fetch-from-settings', {
+        ...cfg,
+        companyId: targetCompanyId,
+        applyTransactions: true,
+        syncStockBalances: true,
+        createMissingItems: true,
+      });
+      setThirdPartyFetchResult(res.data);
+      setDirectCommStatus({
+        attempted: true,
+        connected: Boolean(res.data?.connected),
+        message: res.data?.message || 'Sync complete',
+        durationMs: res.data?.durationMs || 0,
+      });
+      setSystemSuccess(`✓ ${res.data?.message || 'Fetched third-party transactions & synced stock value.'}`);
+      setTimeout(() => setSystemSuccess(''), 9000);
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Failed to fetch transactions from Third-Party API.';
+      setSystemError(msg);
+      setDirectCommStatus({
+        attempted: true,
+        connected: false,
+        message: msg,
+        durationMs: err.response?.data?.durationMs || 0,
+      });
+      setTimeout(() => setSystemError(''), 7000);
+    } finally {
+      setThirdPartyFetchLoading(false);
     }
   };
 
@@ -5962,12 +6033,12 @@ export default function Settings() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-ink-700 mb-1">Third-Party API Base URL</label>
+                <label className="block text-xs font-bold text-ink-700 mb-1">Third-Party API Base URL or IP:Port</label>
                 <input
-                  type="url"
+                  type="text"
                   value={systemForm.externalApiConfig?.thirdPartyBaseUrl || ''}
                   onChange={(e) => updateApiCfg({ thirdPartyBaseUrl: e.target.value })}
-                  placeholder="https://remote-erp.example.com/api/v1"
+                  placeholder="e.g. 196.191.244.129:7864 or https://erp.example.com/api/v1"
                   className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-mono outline-none focus:border-emerald-500"
                 />
               </div>
@@ -6067,6 +6138,28 @@ export default function Settings() {
                   className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-mono outline-none focus:border-emerald-500"
                 />
               </div>
+
+              <div>
+                <label className="block text-xs font-bold text-ink-700 mb-1">Stock Balance Fetch Path</label>
+                <input
+                  type="text"
+                  value={systemForm.externalApiConfig?.thirdPartyStockPath || '/stock-balance'}
+                  onChange={(e) => updateApiCfg({ thirdPartyStockPath: e.target.value })}
+                  placeholder="/stock-balance"
+                  className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-mono outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-ink-700 mb-1">Transactions Fetch Path</label>
+                <input
+                  type="text"
+                  value={systemForm.externalApiConfig?.thirdPartyTransactionsPath || '/transactions'}
+                  onChange={(e) => updateApiCfg({ thirdPartyTransactionsPath: e.target.value })}
+                  placeholder="/transactions"
+                  className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-mono outline-none focus:border-emerald-500"
+                />
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-ink-100">
@@ -6097,12 +6190,22 @@ export default function Settings() {
                 <Button
                   type="button"
                   variant="ghost"
+                  onClick={handleFetchFromThirdParty}
+                  disabled={thirdPartyFetchLoading || systemSaving}
+                  className="border border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100 text-xs"
+                >
+                  {thirdPartyFetchLoading ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={14} />}
+                  <span>{thirdPartyFetchLoading ? 'Fetching…' : 'Fetch Transactions & Stock Value'}</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
                   onClick={handleSyncThirdPartyConnector}
-                  disabled={systemSaving}
+                  disabled={systemSaving || thirdPartyFetchLoading}
                   className="border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs"
                 >
                   <Webhook size={14} />
-                  <span>Save &amp; Register Remote Connector</span>
+                  <span>Save &amp; Sync Remote Connector</span>
                 </Button>
                 <Button
                   type="button"
@@ -6115,6 +6218,117 @@ export default function Settings() {
                 </Button>
               </div>
             </div>
+
+            {thirdPartyFetchResult && (
+              <div className="mt-4 rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 size={16} className="text-emerald-600" />
+                    <span className="text-xs font-black text-ink-900">
+                      Item Code &amp; Whole Stock Value Sync ({thirdPartyFetchResult.baseUrl})
+                    </span>
+                  </div>
+                  <span className="text-[11px] font-mono text-indigo-700">
+                    {thirdPartyFetchResult.durationMs}ms
+                    {thirdPartyFetchResult.resolvedTransactionsPath ? ` · Txns: ${thirdPartyFetchResult.resolvedTransactionsPath}` : ''}
+                    {thirdPartyFetchResult.resolvedStockPath ? ` · Stock: ${thirdPartyFetchResult.resolvedStockPath}` : ''}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  <div className="rounded-xl bg-white border border-ink-100 p-3">
+                    <div className="text-[10px] font-bold uppercase text-ink-400">Our Whole Stock Value</div>
+                    <div className="text-sm font-black text-ink-900 font-mono mt-0.5">
+                      {systemForm.currencySymbol || 'ETB'} {Number(thirdPartyFetchResult.wholeStockValue?.localAfter || 0).toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-white border border-ink-100 p-3">
+                    <div className="text-[10px] font-bold uppercase text-ink-400">Third-Party Stock Value</div>
+                    <div className="text-sm font-black text-blue-700 font-mono mt-0.5">
+                      {systemForm.currencySymbol || 'ETB'} {Number(thirdPartyFetchResult.wholeStockValue?.remoteReported || 0).toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-white border border-ink-100 p-3">
+                    <div className="text-[10px] font-bold uppercase text-ink-400">Matched Item Codes</div>
+                    <div className="text-sm font-black text-emerald-700 font-mono mt-0.5">
+                      {thirdPartyFetchResult.wholeStockValue?.matchedItemCodesCount || 0} / {thirdPartyFetchResult.wholeStockValue?.totalRemoteItems || 0}
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-white border border-ink-100 p-3">
+                    <div className="text-[10px] font-bold uppercase text-ink-400">Fetched / Imported Txns</div>
+                    <div className="text-sm font-black text-indigo-700 font-mono mt-0.5">
+                      {thirdPartyFetchResult.transactions?.fetchedCount || 0} ({thirdPartyFetchResult.transactions?.importedCount || 0} new)
+                    </div>
+                  </div>
+                </div>
+
+                {thirdPartyFetchResult.matchedItems?.length > 0 && (
+                  <div className="max-h-52 overflow-auto rounded-xl border border-ink-200 bg-white">
+                    <table className="w-full text-[11px] text-left">
+                      <thead className="bg-slate-50 text-ink-700 font-bold sticky top-0 border-b border-ink-100">
+                        <tr>
+                          <th className="p-2">Item Code</th>
+                          <th className="p-2">Item Name</th>
+                          <th className="p-2 text-right">Our Qty</th>
+                          <th className="p-2 text-right">Remote Qty</th>
+                          <th className="p-2 text-right">Unit Cost</th>
+                          <th className="p-2 text-right">Our Stock Value</th>
+                          <th className="p-2 text-right">Remote Value</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-ink-50">
+                        {thirdPartyFetchResult.matchedItems.map((it, idx) => (
+                          <tr key={idx}>
+                            <td className="p-2 font-mono font-bold text-indigo-700">{it.itemCode || '—'}</td>
+                            <td className="p-2 font-medium text-ink-900">{it.itemName}</td>
+                            <td className="p-2 text-right font-mono">{it.localQty}</td>
+                            <td className="p-2 text-right font-mono">{it.remoteQty}</td>
+                            <td className="p-2 text-right font-mono">{it.unitCost}</td>
+                            <td className="p-2 text-right font-mono font-bold">{it.localStockValue?.toLocaleString()}</td>
+                            <td className="p-2 text-right font-mono font-bold text-blue-700">{it.remoteStockValue?.toLocaleString()}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {thirdPartyFetchResult.transactions?.recentSynced?.length > 0 && (
+                  <div className="max-h-52 overflow-auto rounded-xl border border-ink-200 bg-white">
+                    <table className="w-full text-[11px] text-left">
+                      <thead className="bg-slate-50 text-ink-700 font-bold sticky top-0 border-b border-ink-100">
+                        <tr>
+                          <th className="p-2">Voucher No</th>
+                          <th className="p-2">Type</th>
+                          <th className="p-2">Matched Item Codes</th>
+                          <th className="p-2 text-right">Amount</th>
+                          <th className="p-2">Sync Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-ink-50">
+                        {thirdPartyFetchResult.transactions.recentSynced.map((tx, idx) => (
+                          <tr key={idx}>
+                            <td className="p-2 font-mono font-bold text-ink-900">{tx.voucherNo}</td>
+                            <td className="p-2 uppercase text-[10px] font-bold">{tx.voucherType}</td>
+                            <td className="p-2 font-mono text-indigo-700">{(tx.itemCodes || []).join(', ') || '—'}</td>
+                            <td className="p-2 text-right font-mono font-bold">{Number(tx.totalAmount || 0).toLocaleString()}</td>
+                            <td className="p-2">
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                tx.syncStatus === 'imported'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-slate-100 text-slate-600'
+                              }`}>
+                                {tx.syncStatus}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
           </Card>
 
           {/* Card 3: Quick Issued API Keys for Third-Party Clients */}
