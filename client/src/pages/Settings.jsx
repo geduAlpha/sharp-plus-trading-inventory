@@ -4248,11 +4248,6 @@ export default function Settings() {
                                             Admin &amp; Developer Only
                                           </span>
                                         )}
-                                        {node.route && !isGroup && (
-                                          <code className="hidden sm:inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-mono text-ink-500">
-                                            {node.route}
-                                          </code>
-                                        )}
                                       </div>
                                     </div>
                                   </div>
@@ -4342,7 +4337,7 @@ export default function Settings() {
                 </div>
 
                 {/* Bulk Permission Controls Bar */}
-                <div className="rounded-xl border border-ink-200/80 bg-slate-50/70 p-3.5 space-y-3">
+                <div className="rounded-xl border border-ink-200/80 bg-slate-50/70 p-3.5">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                     <div className="flex items-center gap-2">
                       <span className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-100 text-blue-700">
@@ -4371,42 +4366,6 @@ export default function Settings() {
                         <span>Clear All</span>
                       </button>
                     </div>
-                  </div>
-
-                  {/* 7 Action Bulk Toggles with Distinct Colors & ON/OFF Controls */}
-                  <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-ink-200/60">
-                    {CRUD_ACTIONS.map((act) => (
-                      <div
-                        key={act.key}
-                        className="inline-flex items-center rounded-lg border border-ink-200 bg-white overflow-hidden shadow-2xs hover:border-ink-300 transition"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleBulkToggleAction(act.key)}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold ${act.color} hover:bg-slate-50 transition border-r border-ink-100`}
-                          title={`Toggle ${act.label} across all modules and roles`}
-                        >
-                          <span className={`w-2 h-2 rounded-full ${act.dot}`} />
-                          <span>{act.label}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleBulkToggleAction(act.key, true)}
-                          className="px-2 py-1.5 text-[11px] font-bold text-emerald-700 hover:bg-emerald-50 transition border-r border-ink-100"
-                          title={`Turn ON ${act.label} for all modules & roles`}
-                        >
-                          ON
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleBulkToggleAction(act.key, false)}
-                          className="px-2 py-1.5 text-[11px] font-bold text-red-600 hover:bg-red-50 transition"
-                          title={`Turn OFF ${act.label} for all modules & roles`}
-                        >
-                          OFF
-                        </button>
-                      </div>
-                    ))}
                   </div>
                 </div>
 
@@ -4532,41 +4491,6 @@ export default function Settings() {
                       ))}
                     </tbody>
                   </table>
-                </div>
-
-                {/* Bottom Legend & Save Action Controls */}
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-3 border-t border-ink-100">
-                  {/* 7 Permission Actions Legend */}
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-ink-600">
-                    <div className="flex items-center gap-1.5 font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                      <span>View</span> <span className="font-normal text-[11px] text-ink-500">— Read records</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200">
-                      <span className="w-2 h-2 rounded-full bg-blue-600" />
-                      <span>Create</span> <span className="font-normal text-[11px] text-ink-500">— Add records</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
-                      <span className="w-2 h-2 rounded-full bg-amber-500" />
-                      <span>Edit</span> <span className="font-normal text-[11px] text-ink-500">— Update records</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 font-semibold text-red-700 bg-red-50 px-2 py-0.5 rounded-md border border-red-200">
-                      <span className="w-2 h-2 rounded-full bg-red-600" />
-                      <span>Delete</span> <span className="font-normal text-[11px] text-ink-500">— Remove records</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 font-semibold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md border border-purple-200">
-                      <span className="w-2 h-2 rounded-full bg-purple-600" />
-                      <span>Approve</span> <span className="font-normal text-[11px] text-ink-500">— Approve vouchers</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 font-semibold text-rose-800 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200">
-                      <span className="w-2 h-2 rounded-full bg-rose-800" />
-                      <span>Reject</span> <span className="font-normal text-[11px] text-ink-500">— Reject vouchers</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-300">
-                      <span className="w-2 h-2 rounded-full bg-slate-500" />
-                      <span>Print / Export</span> <span className="font-normal text-[11px] text-ink-500">— Export reports</span>
-                    </div>
-                  </div>
                 </div>
               </Card>
             </>
@@ -5053,11 +4977,6 @@ export default function Settings() {
                                           {node.adminDeveloperOnly && (
                                             <span className="rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-800">
                                               Admin &amp; Developer Only
-                                            </span>
-                                          )}
-                                          {node.route && !isGroup && (
-                                            <span className="text-[10px] font-mono text-ink-400 bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200">
-                                              {node.route}
                                             </span>
                                           )}
                                         </div>
