@@ -2450,6 +2450,50 @@ const recordSalePayment = asyncHandler(async (req, res) => {
   res.json(populated);
 });
 
+// ── PUT /api/transactions/:id/attachments ─────────────────────────────
+// Attachment-only update for vouchers (safe for posted vouchers without altering financial/stock data)
+const updateTransactionAttachments = asyncHandler(async (req, res) => {
+  const txn = await StockTransaction.findById(req.params.id);
+  if (!txn || txn.deletedAt) {
+    res.status(404);
+    throw new Error('Transaction not found');
+  }
+
+  const incoming = Array.isArray(req.body.attachments) ? req.body.attachments : [];
+  const formattedAttachments = incoming
+    .filter((a) => a && (a.url || typeof a === 'string'))
+    .map((a) => ({
+      url: typeof a === 'string' ? a : a.url,
+      name: (typeof a === 'object' && a.name) ? a.name : 'Receipt',
+      mimeType: (typeof a === 'object' && a.mimeType) ? a.mimeType : 'image/jpeg',
+      size: (typeof a === 'object' && Number(a.size)) ? Number(a.size) : 0,
+      uploadedAt: (typeof a === 'object' && a.uploadedAt) ? new Date(a.uploadedAt) : new Date(),
+    }));
+
+  txn.attachments = formattedAttachments;
+  txn.attachment = formattedAttachments[0]?.url || '';
+
+  txn.trail = txn.trail || [];
+  txn.trail.push({
+    action: 'attachments_updated',
+    by: req.user._id,
+    byName: req.user.name,
+    byRole: req.user.role,
+    note: `Updated voucher attachments (${formattedAttachments.length} file${formattedAttachments.length === 1 ? '' : 's'}).`,
+  });
+
+  await txn.save();
+
+  const populated = await StockTransaction.findById(txn._id)
+    .populate('material', 'name unit unitCost category currentStock')
+    .populate('items.material', 'name unit unitCost category currentStock')
+    .populate('supplier', 'name')
+    .populate('customer', 'name tin phone')
+    .populate('performedBy', 'name role');
+
+  res.json(populated);
+});
+
 // ── GET /api/transactions/reconciliation ─────────────────────────────
 const getReconciliationSummary = asyncHandler(async (req, res) => {
   const { storeLocation, materialId } = req.query;
@@ -2564,4 +2608,5 @@ module.exports = {
   importSales,
   parseImageSales,
   recordSalePayment,
+  updateTransactionAttachments,
 };

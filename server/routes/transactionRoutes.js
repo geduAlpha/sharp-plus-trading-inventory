@@ -15,6 +15,7 @@ const {
   checkSalesStock,
   importSales,
   recordSalePayment,
+  updateTransactionAttachments,
 } = require('../controllers/transactionController');
 const { protect, authorize, authorizePermission } = require('../middleware/authMiddleware');
 const { checkModuleEnabled } = require('../middleware/moduleGateMiddleware');
@@ -31,6 +32,7 @@ router.post('/import-sales', checkModuleEnabled('salesMarketing'), authorizePerm
 router.post('/parse-image-sales', checkModuleEnabled('salesMarketing'), authorizePermission('stockMovements', 'create'), require('../controllers/transactionController').parseImageSales);
 router.delete('/bulk', authorizePermission('voidTransactions'), bulkDeleteTransactions);
 router.put('/:id/payment', checkModuleEnabled('salesMarketing'), authorizePermission('stockMovements', 'edit'), recordSalePayment);
+router.put('/:id/attachments', authorizePermission('stockMovements', 'view'), updateTransactionAttachments);
 router.put('/:id', authorizePermission('stockMovements', 'edit'), updateTransaction);
 router.post('/:id/advance', advanceTransaction);
 router.post('/:id/restore', authorize('developer'), restoreTransaction);

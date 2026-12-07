@@ -9,7 +9,7 @@ import Modal from '../components/ui/Modal';
 import WorkflowBadge from '../components/ui/WorkflowBadge';
 import ThermalBillModal from '../components/sales/ThermalBillModal';
 import ApproveModal from '../components/ui/ApproveModal';
-import SalesForm from '../components/sales/SalesForm';
+import AttachmentUploader, { AttachmentViewer } from '../components/ui/AttachmentUploader';
 import DateRangeDropdown from '../components/common/DateRangeDropdown';
 import {
   getLocalDateString,
@@ -55,6 +55,7 @@ import {
   HelpCircle,
   Truck,
   Compass,
+  Paperclip,
 } from 'lucide-react';
 
 const formatETB = (n) =>
@@ -103,7 +104,13 @@ export default function SalesMarketingSubsystem() {
   const [selectedVoucher, setSelectedVoucher] = useState(null);
   const [thermalModalOpen, setThermalModalOpen] = useState(false);
   const [selectedForPrint, setSelectedForPrint] = useState(null);
-  const [newVoucherModalOpen, setNewVoucherModalOpen] = useState(false);
+  const [attachmentModalOpen, setAttachmentModalOpen] = useState(false);
+  const [attachmentTargetId, setAttachmentTargetId] = useState('');
+  const [attachmentDraft, setAttachmentDraft] = useState([]);
+  const [attachmentSaving, setAttachmentSaving] = useState(false);
+  const [attachmentError, setAttachmentError] = useState('');
+  const [detailAttachments, setDetailAttachments] = useState([]);
+  const [detailEditAttachments, setDetailEditAttachments] = useState(false);
 
   // Workflow Approval Modal State
   const [approveOpen, setApproveOpen] = useState(false);
@@ -348,6 +355,65 @@ export default function SalesMarketingSubsystem() {
   };
 
   // Workflow Advance (Review, Approve, Post)
+  const normalizeAttachments = (voucher) => {
+    if (!voucher) return [];
+    if (Array.isArray(voucher.attachments) && voucher.attachments.length > 0) {
+      return voucher.attachments.filter((a) => a && a.url);
+    }
+    if (voucher.attachment) {
+      return [{ url: voucher.attachment, name: 'Receipt', mimeType: 'image/jpeg', size: 0 }];
+    }
+    return [];
+  };
+
+  useEffect(() => {
+    setDetailAttachments(normalizeAttachments(selectedVoucher));
+    setDetailEditAttachments(false);
+    setAttachmentError('');
+  }, [selectedVoucher]);
+
+  const openAttachmentModal = (voucher = null) => {
+    const defaultVoucher = voucher || filteredList[0] || transactions[0] || null;
+    setAttachmentTargetId(defaultVoucher?._id || '');
+    setAttachmentDraft(normalizeAttachments(defaultVoucher));
+    setAttachmentError('');
+    setAttachmentModalOpen(true);
+  };
+
+  const handleSelectAttachmentVoucher = (voucherId) => {
+    setAttachmentTargetId(voucherId);
+    const match = transactions.find((t) => String(t._id) === String(voucherId)) || null;
+    setAttachmentDraft(normalizeAttachments(match));
+    setAttachmentError('');
+  };
+
+  const saveAttachmentsForVoucher = async (voucherId, filesList, onDone) => {
+    if (!voucherId) {
+      setAttachmentError('Select a performed voucher first.');
+      return;
+    }
+    setAttachmentSaving(true);
+    setAttachmentError('');
+    try {
+      const res = await api.put(`/transactions/${voucherId}/attachments`, {
+        attachments: filesList,
+      });
+      const updated = res.data;
+      setTransactions((prev) =>
+        prev.map((t) => (String(t._id) === String(voucherId) ? { ...t, ...updated } : t))
+      );
+      if (selectedVoucher && String(selectedVoucher._id) === String(voucherId)) {
+        setSelectedVoucher((prev) => (prev ? { ...prev, ...updated } : updated));
+      }
+      if (onDone) onDone(updated);
+      fetchTransactions();
+    } catch (err) {
+      setAttachmentError(err.response?.data?.message || 'Failed to save voucher attachments.');
+    } finally {
+      setAttachmentSaving(false);
+    }
+  };
+
   const openApprove = (sale, action) => {
     setApproveTxn(sale);
     setApproveAction(action);
@@ -600,23 +666,29 @@ export default function SalesMarketingSubsystem() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
         {/* Left Action Tiles Box (New, Show, Option, Exports) */}
         <div className="lg:col-span-4 bg-white border border-slate-200/90 rounded-xl p-3 shadow-xs flex items-center justify-around gap-2">
-          {/* "New" Action Tile (Clean single '+' icon and 'New' label) */}
-          <button
-            type="button"
-            onClick={() => {
-              if (activeTab === 'zeroing-voucher') setZeroingModalOpen(true);
-              else if (activeTab === 'sales-closing') setClosingModalOpen(true);
-              else if (activeTab === 'sales-route-mapping') setNewRouteModalOpen(true);
-              else setNewVoucherModalOpen(true);
-            }}
-            className="flex-1 flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl border border-blue-200 bg-blue-50/70 hover:bg-blue-600 hover:text-white text-blue-700 transition duration-150 group shadow-xs active:scale-95"
-            title="Create New Voucher"
-          >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-100 text-blue-700 group-hover:bg-white group-hover:text-blue-600 transition shadow-xs">
-              <Plus size={16} strokeWidth={2.5} />
-            </span>
-            <span className="text-xs font-bold tracking-tight">New</span>
-          </button>
+          {/* "New" Action Tile (Attachment-only for Cash/Credit Sales; zeroing/closing/route on utility tabs) */}
+          {activeTab !== 'security-report' && (
+            <button
+              type="button"
+              onClick={() => {
+                if (activeTab === 'zeroing-voucher') setZeroingModalOpen(true);
+                else if (activeTab === 'sales-closing') setClosingModalOpen(true);
+                else if (activeTab === 'sales-route-mapping') setNewRouteModalOpen(true);
+                else openAttachmentModal();
+              }}
+              className="flex-1 flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl border border-blue-200 bg-blue-50/70 hover:bg-blue-600 hover:text-white text-blue-700 transition duration-150 group shadow-xs active:scale-95"
+              title={['cash-sales', 'credit-sales'].includes(activeTab) ? 'Add Voucher Attachment' : 'Create New'}
+            >
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-100 text-blue-700 group-hover:bg-white group-hover:text-blue-600 transition shadow-xs">
+                {['cash-sales', 'credit-sales'].includes(activeTab) ? (
+                  <Paperclip size={16} strokeWidth={2.5} />
+                ) : (
+                  <Plus size={16} strokeWidth={2.5} />
+                )}
+              </span>
+              <span className="text-xs font-bold tracking-tight">New</span>
+            </button>
+          )}
 
           {/* "Show" Action Tile */}
           <button
@@ -801,20 +873,21 @@ export default function SalesMarketingSubsystem() {
                   <th className="py-2.5 px-3 whitespace-nowrap">TIN</th>
                   <th className="py-2.5 px-3 whitespace-nowrap">Items</th>
                   {activeTab === 'credit-sales' && <th className="py-2.5 px-3 text-center whitespace-nowrap">Collections</th>}
+                  <th className="py-2.5 px-3 text-center whitespace-nowrap">Attachment</th>
                   <th className="py-2.5 px-3 text-center whitespace-nowrap">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-mono text-[11px]">
                 {loading ? (
                   <tr>
-                    <td colSpan={16} className="py-12 text-center text-slate-400 font-sans">
+                    <td colSpan={17} className="py-12 text-center text-slate-400 font-sans">
                       <RefreshCw size={24} className="animate-spin mx-auto mb-2 text-blue-500" />
                       <span>Loading documents...</span>
                     </td>
                   </tr>
                 ) : filteredList.length === 0 ? (
                   <tr>
-                    <td colSpan={16} className="py-12 text-center text-slate-400 font-sans">
+                    <td colSpan={17} className="py-12 text-center text-slate-400 font-sans">
                       <FileText size={30} className="mx-auto mb-2 text-slate-300" />
                       <p className="font-semibold text-slate-600">No {tabTitles[activeTab]} found</p>
                       <p className="text-xs text-slate-400 mt-0.5">Try clearing filters or creating a new voucher.</p>
@@ -947,6 +1020,28 @@ export default function SalesMarketingSubsystem() {
                             </button>
                           </td>
                         )}
+
+                        {/* Attachment Column */}
+                        <td className="py-2 px-3 text-center font-sans" onClick={(e) => e.stopPropagation()}>
+                          {(() => {
+                            const rowAtts = normalizeAttachments(row);
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => openAttachmentModal(row)}
+                                className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[10px] font-bold border transition ${
+                                  rowAtts.length > 0
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200'
+                                }`}
+                                title="View / Add Voucher Attachments"
+                              >
+                                <Paperclip size={11} />
+                                <span>{rowAtts.length > 0 ? rowAtts.length : 'Attach'}</span>
+                              </button>
+                            );
+                          })()}
+                        </td>
 
                         {/* Action Buttons */}
                         <td className="py-2 px-3 text-center" onClick={(e) => e.stopPropagation()}>
@@ -1232,22 +1327,88 @@ export default function SalesMarketingSubsystem() {
 
       {/* ── 5. Action Modals ── */}
 
-      {/* Modal: New Cash or Credit Sales Voucher */}
-      {newVoucherModalOpen && (
+      {/* Modal: Attachment-Only Manager for Performed Cash/Credit Sales Vouchers */}
+      {attachmentModalOpen && (
         <Modal
-          open={newVoucherModalOpen}
-          onClose={() => setNewVoucherModalOpen(false)}
-          title={`Create ${activeTab === 'credit-sales' ? 'Credit Sales Voucher' : 'Cash Sales Voucher'}`}
-          width="max-w-4xl"
+          open={attachmentModalOpen}
+          onClose={() => setAttachmentModalOpen(false)}
+          title={`${activeTab === 'credit-sales' ? 'Credit Sales Voucher' : 'Cash Sales Voucher'} — Attachments`}
+          width="max-w-2xl"
         >
-          <div className="max-h-[80vh] overflow-y-auto pr-1">
-            <SalesForm
-              voucherType={activeTab === 'credit-sales' ? 'credit_sale' : 'cash_sale'}
-              onSuccess={() => {
-                setNewVoucherModalOpen(false);
-                fetchTransactions();
-              }}
-            />
+          <div className="space-y-4 text-xs">
+            {attachmentError && (
+              <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700">
+                {attachmentError}
+              </div>
+            )}
+
+            <div>
+              <label className="block text-slate-600 font-bold mb-1">Voucher *</label>
+              <SearchableSelect
+                value={attachmentTargetId}
+                onChange={(e) => handleSelectAttachmentVoucher(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 font-semibold"
+              >
+                <option value="">-- Select voucher --</option>
+                {(filteredList.length > 0 ? filteredList : transactions).map((t) => (
+                  <option key={t._id} value={t._id}>
+                    {t.voucherNo || '—'} — {t.customerName || t.customer?.name || 'Walk-in Customer'} — {formatETB(t.totalRevenue || t.totalAmount)}
+                  </option>
+                ))}
+              </SearchableSelect>
+            </div>
+
+            {(() => {
+              const targetVoucher = transactions.find((t) => String(t._id) === String(attachmentTargetId));
+              if (!targetVoucher) return null;
+              return (
+                <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase text-slate-400">Code</p>
+                    <p className="font-mono font-bold text-slate-900">{targetVoucher.voucherNo || '—'}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-bold uppercase text-slate-400">Customer</p>
+                    <p className="font-semibold text-slate-800 truncate">{targetVoucher.customerName || targetVoucher.customer?.name || 'Walk-in Customer'}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-[10px] font-bold uppercase text-slate-400">Grand Total</p>
+                    <p className="font-mono font-bold text-emerald-700">{formatETB(targetVoucher.totalRevenue || targetVoucher.totalAmount)}</p>
+                  </div>
+                </div>
+              );
+            })()}
+
+            <div>
+              <label className="block text-slate-600 font-bold mb-1.5">Attachments</label>
+              <AttachmentUploader
+                attachments={attachmentDraft}
+                onAttachmentsChange={setAttachmentDraft}
+                disabled={!attachmentTargetId || attachmentSaving}
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setAttachmentModalOpen(false)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                disabled={!attachmentTargetId || attachmentSaving}
+                onClick={() =>
+                  saveAttachmentsForVoucher(attachmentTargetId, attachmentDraft, () =>
+                    setAttachmentModalOpen(false)
+                  )
+                }
+                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-xs font-bold text-white shadow-sm"
+              >
+                {attachmentSaving ? 'Saving...' : 'Save Attachments'}
+              </button>
+            </div>
           </div>
         </Modal>
       )}
@@ -1752,6 +1913,55 @@ export default function SalesMarketingSubsystem() {
                   )}
                 </tbody>
               </table>
+            </div>
+
+            {/* Voucher Attachments */}
+            <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="font-bold text-slate-800 flex items-center gap-1.5">
+                  <Paperclip size={14} className="text-blue-600" />
+                  <span>Attachments ({detailAttachments.length})</span>
+                </h4>
+                <button
+                  type="button"
+                  onClick={() => setDetailEditAttachments((v) => !v)}
+                  className="px-2.5 py-1 rounded-lg border border-blue-200 bg-white text-blue-700 hover:bg-blue-50 font-bold text-[11px]"
+                >
+                  {detailEditAttachments ? 'Cancel Upload' : '+ Add / Edit Attachments'}
+                </button>
+              </div>
+
+              {attachmentError && (
+                <div className="p-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+                  {attachmentError}
+                </div>
+              )}
+
+              {detailEditAttachments ? (
+                <div className="space-y-3 bg-white p-3 rounded-xl border border-slate-200">
+                  <AttachmentUploader
+                    attachments={detailAttachments}
+                    onAttachmentsChange={setDetailAttachments}
+                    disabled={attachmentSaving}
+                  />
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      disabled={attachmentSaving}
+                      onClick={() =>
+                        saveAttachmentsForVoucher(selectedVoucher._id, detailAttachments, () =>
+                          setDetailEditAttachments(false)
+                        )
+                      }
+                      className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-xs font-bold text-white"
+                    >
+                      {attachmentSaving ? 'Saving...' : 'Save Attachments'}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <AttachmentViewer attachments={detailAttachments} />
+              )}
             </div>
 
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
