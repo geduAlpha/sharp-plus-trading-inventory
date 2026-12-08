@@ -413,17 +413,29 @@ export default function Login() {
 
         .login-topbar {
           display: flex;
+          flex-direction: column;
           align-items: center;
-          justify-content: space-between;
-          gap: 0.75rem;
-          flex-wrap: wrap;
+          justify-content: center;
+          text-align: center;
+          gap: 0.65rem;
+          padding-top: 0.35rem;
         }
 
         .login-wordmark {
-          font-size: clamp(1.22rem, 2vw, 1.58rem);
+          font-size: clamp(1.65rem, 2.75vw, 2.15rem);
+          font-weight: 900;
+          letter-spacing: -0.03em;
+          line-height: 1.15;
+          color: #ffffff;
+          margin: 0;
+          text-align: center;
+        }
+
+        .login-form-heading {
+          font-size: clamp(1.55rem, 2.3vw, 1.95rem);
           font-weight: 900;
           letter-spacing: -0.025em;
-          line-height: 1.15;
+          line-height: 1.2;
           color: #ffffff;
           margin: 0;
         }
@@ -799,15 +811,7 @@ export default function Login() {
           flex-wrap: wrap;
           gap: 0.35rem;
         }
-        .login-footer__support {
-          color: #818cf8;
-          font-weight: 700;
-          cursor: pointer;
-          text-decoration: none;
-          font-size: 0.7rem;
-        }
-        .login-footer__support:hover { text-decoration: underline; }
-        .login-footer__auth { font-size: 0.67rem; color: #64748b; font-weight: 600; }
+        .login-footer__auth { font-size: 0.68rem; color: #64748b; font-weight: 600; }
       `}</style>
 
       <div className="login-root notranslate">
@@ -822,10 +826,10 @@ export default function Login() {
 
           {/* ════════════════════ LEFT — DARK AUTH FORM COLUMN ════════════════════ */}
           <main className="login-form-panel">
-            {/* top bar: bold H1 brand header + utility pills */}
-            <div className="login-topbar flex-col items-start gap-3">
-              <div className="flex items-center gap-3 w-full">
-                <div className="h-11 w-11 rounded-2xl bg-white p-1.5 flex items-center justify-center shadow-lg shadow-indigo-500/25 ring-2 ring-[#5b68f6]/60 shrink-0 overflow-hidden">
+            {/* top bar: large centered H1 brand header */}
+            <div className="login-topbar">
+              <div className="flex flex-col items-center gap-2.5 w-full">
+                <div className="h-14 w-14 rounded-2xl bg-white p-1.5 flex items-center justify-center shadow-lg shadow-indigo-500/25 ring-2 ring-[#5b68f6]/60 shrink-0 overflow-hidden">
                   <img
                     src={companyInfo?.companyLogo || '/logo.png'}
                     alt={companyInfo?.companyName || 'Sharp Plus'}
@@ -837,15 +841,7 @@ export default function Login() {
                 </h1>
               </div>
 
-              <div className="flex items-center gap-2">
-                <Link
-                  to="/register"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#252834] hover:bg-[#2d3140] text-indigo-300 text-[11px] font-bold transition border border-[#35394a]"
-                >
-                  <Building2 size={12} className="text-indigo-400" />
-                  <span>Register</span>
-                  <ArrowRight size={11} />
-                </Link>
+              <div className="flex items-center justify-center">
                 {backendStatus === 'online' ? (
                   <div className="login-status hidden sm:inline-flex" aria-live="polite">
                     <span className="login-status__dot" aria-hidden="true" />
@@ -872,11 +868,11 @@ export default function Login() {
               </div>
             </div>
 
-            {/* left-aligned auth form container */}
+            {/* centered auth form container */}
             <div className="login-form-wrap">
               <div className="login-form-block">
-                <div className="mb-5">
-                  <div className="flex items-center gap-2 mb-2.5">
+                <div className="mb-6 text-center">
+                  <div className="flex items-center justify-center gap-2 mb-2.5">
                     <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-[#272b3b] text-[#818cf8] border border-[#393f56]">
                       {otpToken ? 'Step 2 of 2' : 'Step 1 of 2'}
                     </span>
@@ -885,9 +881,9 @@ export default function Login() {
                       <span className={`h-1.5 rounded-full transition-all ${otpToken ? 'w-4 bg-[#5b68f6]' : 'w-1.5 bg-[#35394a]'}`} />
                     </div>
                   </div>
-                  <h2 className="text-2xl font-extrabold text-white tracking-tight flex items-center gap-2">
+                  <h2 className="login-form-heading flex items-center justify-center gap-2">
                     <span>{otpToken ? 'Welcome Back' : 'Verification'}</span>
-                    <span className="login-hero__wave text-xl" role="img" aria-label="waving hand">👋</span>
+                    <span className="login-hero__wave text-2xl" role="img" aria-label="waving hand">👋</span>
                   </h2>
                 </div>
 
@@ -1104,16 +1100,8 @@ export default function Login() {
 
             {/* footer */}
             <footer className="login-footer">
-              <div className="login-footer__top">
-                <span>Developed &amp; powered by <span className="login-footer__name">M*GH 1 Batch</span></span>
-              </div>
               <div className="login-footer__bottom">
-                <a
-                  href={`mailto:${companyInfo?.systemEmail || 'support@Sharp Plus.com'}`}
-                  className="login-footer__support"
-                >
-                  Contact support
-                </a>
+                <span>Developed &amp; powered by <span className="login-footer__name">M*GH 1 Batch</span></span>
                 <span className="login-footer__auth">Authorized access only</span>
               </div>
             </footer>
