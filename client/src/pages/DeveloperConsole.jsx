@@ -36,6 +36,7 @@ import {
   Shield,
   Layers,
   Activity,
+  CreditCard,
 } from 'lucide-react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
@@ -237,6 +238,26 @@ export default function DeveloperConsole() {
       }
     } catch (err) {
       showToast(err.response?.data?.message || 'Failed to update company access', 'error');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  // Update Company License (Free 5-day trial, Paid, or test-time simulation)
+  const handleUpdateCompanyLicense = async (company, licensePayload, toastMsg) => {
+    setActionLoading(true);
+    try {
+      const res = await api.put(`/companies/${company._id}/license`, licensePayload);
+      const updated = res.data;
+      setCompanies((prev) =>
+        prev.map((c) => (c._id === company._id ? { ...c, ...updated } : c))
+      );
+      if (selectedCompany?._id === company._id) {
+        setSelectedCompany((prev) => ({ ...prev, ...updated }));
+      }
+      showToast(toastMsg || `Updated license for "${company.name}".`, 'success');
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Failed to update company license', 'error');
     } finally {
       setActionLoading(false);
     }
@@ -703,6 +724,31 @@ export default function DeveloperConsole() {
                             </>
                           )}
                         </span>
+                        {comp.licenseStatus?.isFreeTrial ? (
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                              comp.licenseStatus.isExpired
+                                ? 'bg-rose-100 text-rose-800'
+                                : comp.licenseStatus.shouldShowPaymentNotice
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-indigo-100 text-indigo-800'
+                            }`}
+                          >
+                            <Clock size={11} />
+                            <span>
+                              {comp.licenseStatus.isExpired
+                                ? '5-Day Trial Expired'
+                                : comp.licenseStatus.shouldShowPaymentNotice
+                                  ? `Trial · ${comp.licenseStatus.daysLeft}d left (Notice Active)`
+                                  : `Free Trial · Day ${comp.licenseStatus.currentDay}/5 (${comp.licenseStatus.daysLeft}d left)`}
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                            <CreditCard size={11} />
+                            <span>Paid License</span>
+                          </span>
+                        )}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
@@ -741,6 +787,75 @@ export default function DeveloperConsole() {
 
                   {/* Right: Actions */}
                   <div className="flex flex-wrap items-center gap-2 pt-2 lg:pt-0 shrink-0">
+                    {/* LICENSE & FREE-TRIAL TEST CONTROLS */}
+                    {comp.licenseStatus?.isFreeTrial ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleUpdateCompanyLicense(
+                              comp,
+                              { licenseType: 'paid' },
+                              `"${comp.name}" upgraded to Paid Full License.`
+                            )
+                          }
+                          disabled={actionLoading}
+                          className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm disabled:opacity-50"
+                        >
+                          <CreditCard size={13} />
+                          <span>Mark Paid</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleUpdateCompanyLicense(
+                              comp,
+                              { licenseType: 'free_trial', trialDays: 5, simulateDaysElapsed: 2 },
+                              `Simulated Day 3 Notice Window (3 days left) for "${comp.name}".`
+                            )
+                          }
+                          disabled={actionLoading}
+                          className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold disabled:opacity-50"
+                          title="Simulate 3 days left before expiry (triggers daily paid notice)"
+                        >
+                          <Clock size={12} />
+                          <span>Test Notice</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleUpdateCompanyLicense(
+                              comp,
+                              { licenseType: 'free_trial', trialDays: 5, simulateDaysElapsed: 5 },
+                              `Simulated Trial Expired for "${comp.name}".`
+                            )
+                          }
+                          disabled={actionLoading}
+                          className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold disabled:opacity-50"
+                          title="Simulate expired 5-day free trial"
+                        >
+                          <span>Test Expire</span>
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleUpdateCompanyLicense(
+                            comp,
+                            { licenseType: 'free_trial', trialDays: 5, simulateDaysElapsed: 0 },
+                            `Started 5-day Free Trial test period for "${comp.name}".`
+                          )
+                        }
+                        disabled={actionLoading}
+                        className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold disabled:opacity-50"
+                        title="Switch to 5-Day Free Trial (Test Time)"
+                      >
+                        <Clock size={13} />
+                        <span>5-Day Trial</span>
+                      </button>
+                    )}
+
                     {/* GIVE ACCESS / DENY ACCESS TOGGLE */}
                     <button
                       type="button"

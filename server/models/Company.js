@@ -36,6 +36,15 @@ const companySchema = new mongoose.Schema(
       default: 'active',
     },
     accessNotes: { type: String, default: 'Full system access granted by System Developer' },
+    licenseType: {
+      type: String,
+      enum: ['free_trial', 'paid', 'unlimited'],
+      default: 'paid',
+    },
+    trialDays: { type: Number, default: 5 },
+    trialStartedAt: { type: Date, default: null },
+    trialExpiresAt: { type: Date, default: null },
+    paidAt: { type: Date, default: null },
     maxUsers: { type: Number, default: 50 },
     allowedModules: {
       type: Object,

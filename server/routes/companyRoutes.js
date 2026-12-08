@@ -9,6 +9,7 @@ const {
   lookupCompanyByTin,
   updateCompany,
   toggleCompanyAccess,
+  updateCompanyLicense,
   getCompanyStaff,
   createCompanyStaff,
   updateCompanyStaff,
@@ -32,6 +33,7 @@ router.post('/:id/issue-api-key', protect, authorize('developer', 'admin'), issu
 
 // System Developer Access Toggle (Give Access / Deny Access)
 router.put('/:id/access', protect, authorize('developer'), toggleCompanyAccess);
+router.put('/:id/license', protect, authorize('developer'), updateCompanyLicense);
 
 // Staff management under this company
 router.route('/:id/staff')

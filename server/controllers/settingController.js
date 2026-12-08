@@ -86,6 +86,16 @@ const getSettings = asyncHandler(async (req, res) => {
   const isDevOrAdmin = req.user?.role === 'developer' || req.user?.role === 'admin';
   const obj = settings.toObject();
   obj.companyId = targetCompanyId || (settings.company ? String(settings.company) : null);
+  try {
+    const Company = require('../models/Company');
+    const { computeLicenseState } = require('../utils/licenseHelper');
+    const comp = obj.companyId
+      ? await Company.findById(obj.companyId)
+          .select('licenseType trialDays trialStartedAt trialExpiresAt paidAt createdAt accessGranted status')
+          .lean()
+      : null;
+    obj.licenseStatus = computeLicenseState(comp);
+  } catch {}
   if (!isDevOrAdmin) {
     delete obj.externalApiConfig;
     delete obj.auditLogs;
@@ -397,6 +407,16 @@ const updateSettings = asyncHandler(async (req, res) => {
 
   const out = updated.toObject();
   out.companyId = targetCompanyId || (updated.company ? String(updated.company) : null);
+  try {
+    const Company = require('../models/Company');
+    const { computeLicenseState } = require('../utils/licenseHelper');
+    const comp = out.companyId
+      ? await Company.findById(out.companyId)
+          .select('licenseType trialDays trialStartedAt trialExpiresAt paidAt createdAt accessGranted status')
+          .lean()
+      : null;
+    out.licenseStatus = computeLicenseState(comp);
+  } catch {}
   if (directCommunication) {
     out.directCommunication = directCommunication;
   }

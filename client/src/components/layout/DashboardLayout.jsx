@@ -4,6 +4,7 @@ import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 import AiChat from '../AiChat';
 import CommandPalette from '../common/CommandPalette';
+import TrialLicenseNotice from '../common/TrialLicenseNotice';
 import { useAuth } from '../../context/AuthContext';
 
 const titles = {
@@ -76,6 +77,7 @@ const DashboardLayout = () => {
         />
         <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-6 lg:px-8 flex flex-col justify-between bg-[#f4f6fb]">
           <div className="w-full">
+            <TrialLicenseNotice />
             <Outlet />
           </div>
           <footer className="mt-8 pt-4 pb-4 border-t border-slate-200/80 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">

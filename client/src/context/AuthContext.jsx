@@ -384,6 +384,7 @@ export const AuthProvider = ({ children }) => {
         ownerPhone: data.ownerPhone || '',
         isConfigured: Boolean(data.isConfigured),
         registeredAt: data.registeredAt,
+        licenseStatus: data.licenseStatus || null,
       };
       setCompanyInfo(info);
       localStorage.setItem('companyProfileInfo', JSON.stringify(info));

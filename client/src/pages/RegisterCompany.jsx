@@ -56,6 +56,7 @@ export default function RegisterCompany() {
     taxRate: 15,
     notes: '',
     companyLogo: '',
+    licenseType: 'free_trial',
     // Owner Admin Credentials
     ownerName: '',
     ownerEmail: '',
@@ -759,6 +760,52 @@ export default function RegisterCompany() {
                     <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold text-[10px]">
                       SUPER ADMIN / OWNER
                     </span>
+                  </div>
+                </div>
+
+                {/* License Selection */}
+                <div className="space-y-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">Licensing Option</h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setFormData((prev) => ({ ...prev, licenseType: 'free_trial' }))}
+                      className={`text-left rounded-2xl border p-4 transition ${
+                        formData.licenseType === 'free_trial'
+                          ? 'bg-amber-500/15 border-amber-400 text-white'
+                          : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-extrabold">Free Licensing (5-Day Trial)</span>
+                        {formData.licenseType === 'free_trial' && (
+                          <span className="px-2 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black">Selected</span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-400 mt-1">
+                        Full test access for 5 days with daily payment notice starting 3 days before expiry.
+                      </p>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setFormData((prev) => ({ ...prev, licenseType: 'paid' }))}
+                      className={`text-left rounded-2xl border p-4 transition ${
+                        formData.licenseType === 'paid'
+                          ? 'bg-emerald-500/15 border-emerald-400 text-white'
+                          : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-extrabold">Paid Full License</span>
+                        {formData.licenseType === 'paid' && (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-black">Selected</span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-400 mt-1">
+                        Unrestricted production access with no trial expiration limits.
+                      </p>
+                    </button>
                   </div>
                 </div>
 

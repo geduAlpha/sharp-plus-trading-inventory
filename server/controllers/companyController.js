@@ -8,6 +8,7 @@ const { hashApiKey } = require('../middleware/apiKeyAuthMiddleware');
 const tg = require('../utils/telegramNotifier');
 const { validateTinNumber, validatePhoneNumber } = require('../utils/validators');
 const { emitCompanySettingsChanged } = require('../utils/settingsSyncBus');
+const { computeLicenseState, applyCompanyLicenseFields } = require('../utils/licenseHelper');
 
 const FULL_COMPANY_MODULES = {
   dashboard: true,
@@ -134,6 +135,7 @@ const getCompanies = asyncHandler(async (req, res) => {
         ...comp.toObject(),
         staffCount,
         activeStaffCount,
+        licenseStatus: computeLicenseState(comp),
       };
     })
   );
@@ -227,7 +229,10 @@ const createCompany = asyncHandler(async (req, res) => {
   const cleanCompanyName = name.trim();
 
   // Create Company document
-  const company = await Company.create({
+  const { licenseType, trialDays, simulateDaysElapsed } = req.body;
+  const resolvedLicenseType = ['free_trial', 'paid', 'unlimited'].includes(licenseType) ? licenseType : 'paid';
+
+  const company = new Company({
     name: cleanCompanyName,
     tradeName: tradeName ? tradeName.trim() : cleanCompanyName,
     systemEmail: systemEmail ? systemEmail.trim().toLowerCase() : cleanOwnerEmail,
@@ -250,6 +255,12 @@ const createCompany = asyncHandler(async (req, res) => {
     accessGranted: true,
     status: 'active',
   });
+  applyCompanyLicenseFields(company, {
+    licenseType: resolvedLicenseType,
+    trialDays: trialDays || 5,
+    simulateDaysElapsed,
+  });
+  await company.save();
 
   // Provision or link owner account
   let owner = await User.findOne({ email: cleanOwnerEmail });
@@ -652,7 +663,11 @@ const registerCompanyFromSettings = asyncHandler(async (req, res) => {
   }
 
   // 1. Create Company with WHOLE system functionality enabled
-  const company = await Company.create({
+  const reqLicenseType = ['free_trial', 'paid', 'unlimited'].includes(req.body.licenseType)
+    ? req.body.licenseType
+    : 'paid';
+
+  const company = new Company({
     name: resolvedName,
     tradeName: tradeName ? String(tradeName).trim() : resolvedName,
     systemEmail: systemEmail ? String(systemEmail).trim().toLowerCase() : cleanOwnerEmail,
@@ -674,9 +689,17 @@ const registerCompanyFromSettings = asyncHandler(async (req, res) => {
     allowedModules: { ...FULL_COMPANY_MODULES },
     accessGranted: true,
     status: 'active',
-    accessNotes: `Full system functionality & TIN-bound API granted upon registration by ${req.user?.name || 'Admin'}`,
+    accessNotes: reqLicenseType === 'free_trial'
+      ? `5-day Free Trial started by ${req.user?.name || 'Admin'}`
+      : `Full system functionality & TIN-bound API granted upon registration by ${req.user?.name || 'Admin'}`,
     registeredBy: req.user?._id || null,
   });
+  applyCompanyLicenseFields(company, {
+    licenseType: reqLicenseType,
+    trialDays: req.body.trialDays || 5,
+    simulateDaysElapsed: req.body.simulateDaysElapsed,
+  });
+  await company.save();
 
   // 2. Provision or link Customer Owner Account with TIN & full admin access
   let owner = await User.findOne({ email: cleanOwnerEmail });
@@ -836,6 +859,47 @@ const lookupCompanyByTin = asyncHandler(async (req, res) => {
   res.json({ company, owner, apiKeys });
 });
 
+// @desc    Update company license plan (Free 5-day trial, Paid, or test-time simulation)
+// @route   PUT /api/companies/:id/license
+// @access  Private (Developer only)
+const updateCompanyLicense = asyncHandler(async (req, res) => {
+  const company = await Company.findById(req.params.id);
+  if (!company) {
+    res.status(404);
+    throw new Error('Company not found');
+  }
+
+  const { licenseType, trialDays, simulateDaysElapsed, accessNotes } = req.body;
+  const licenseStatus = applyCompanyLicenseFields(company, {
+    licenseType: licenseType || company.licenseType || 'paid',
+    trialDays: trialDays || company.trialDays || 5,
+    simulateDaysElapsed,
+  });
+
+  if (company.licenseType === 'paid' || company.licenseType === 'unlimited') {
+    company.accessGranted = true;
+    company.status = 'active';
+  }
+  if (accessNotes !== undefined) {
+    company.accessNotes = String(accessNotes);
+  } else if (company.licenseType === 'paid') {
+    company.accessNotes = `Paid license activated by Developer (${req.user.name})`;
+  } else {
+    company.accessNotes = `Free Licensing (${company.trialDays}-Day Trial) active`;
+  }
+
+  await company.save();
+
+  const { clearSettingsCache } = require('../middleware/authMiddleware');
+  clearSettingsCache(company._id);
+  emitCompanySettingsChanged(company._id, 'license_updated');
+
+  res.json({
+    ...company.toObject(),
+    licenseStatus,
+  });
+});
+
 // @desc    Delete a company
 // @route   DELETE /api/companies/:id
 // @access  Private (Developer only)
@@ -870,6 +934,7 @@ module.exports = {
   lookupCompanyByTin,
   updateCompany,
   toggleCompanyAccess,
+  updateCompanyLicense,
   getCompanyStaff,
   createCompanyStaff,
   updateCompanyStaff,

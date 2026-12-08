@@ -1143,6 +1143,7 @@ export default function Settings() {
     currencySymbol: 'ETB',
     taxRate: 15,
     maxUsers: 100,
+    licenseType: 'free_trial',
     notes: '',
     ownerName: '',
     ownerEmail: '',
@@ -6682,6 +6683,17 @@ export default function Settings() {
                       />
                     </div>
                   </div>
+                  <div className="mt-3">
+                    <label className="block text-xs font-bold text-ink-700 mb-1">Licensing Plan</label>
+                    <select
+                      value={compRegForm.licenseType || 'free_trial'}
+                      onChange={(e) => setCompRegForm({ ...compRegForm, licenseType: e.target.value })}
+                      className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-semibold outline-none bg-white"
+                    >
+                      <option value="free_trial">Free Licensing — 5-Day Trial (Daily Notice 3 Days Before Expiry)</option>
+                      <option value="paid">Paid Full License (Unlimited)</option>
+                    </select>
+                  </div>
                 </div>
               </div>
 
@@ -6859,17 +6871,34 @@ export default function Settings() {
                           <div className="text-[10px] text-ink-400">{c.ownerEmail}</div>
                         </td>
                         <td className="py-2.5 px-3">
-                          <span
-                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                              c.accessGranted !== false && c.status !== 'suspended'
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-rose-100 text-rose-800'
-                            }`}
-                          >
-                            {c.accessGranted !== false && c.status !== 'suspended'
-                              ? 'Full Access Active'
-                              : 'Suspended'}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                c.accessGranted !== false && c.status !== 'suspended'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-rose-100 text-rose-800'
+                              }`}
+                            >
+                              {c.accessGranted !== false && c.status !== 'suspended'
+                                ? 'Full Access Active'
+                                : 'Suspended'}
+                            </span>
+                            {c.licenseStatus?.isFreeTrial && (
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                  c.licenseStatus.isExpired
+                                    ? 'bg-rose-100 text-rose-800'
+                                    : c.licenseStatus.shouldShowPaymentNotice
+                                      ? 'bg-amber-100 text-amber-800'
+                                      : 'bg-indigo-100 text-indigo-800'
+                                }`}
+                              >
+                                {c.licenseStatus.isExpired
+                                  ? 'Trial Expired'
+                                  : `Free Trial · ${c.licenseStatus.daysLeft}d left`}
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="py-2.5 px-3 font-mono text-[11px] text-slate-700">
                           {c.apiKeyPrefix || <span className="text-slate-400">Not issued</span>}

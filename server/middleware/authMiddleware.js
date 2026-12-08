@@ -372,13 +372,26 @@ const protect = asyncHandler(async (req, res, next) => {
         throw new Error('Not authorized, account inactive or not found');
       }
 
-      // Check if user's company access has been granted by System Developer
+      // Check if user's company access has been granted & free-trial status
       if (req.user.role !== 'developer' && req.user.company) {
         const Company = require('../models/Company');
-        const comp = await Company.findById(req.user.company).select('accessGranted status');
+        const { computeLicenseState } = require('../utils/licenseHelper');
+        const comp = await Company.findById(req.user.company)
+          .select('accessGranted status licenseType trialDays trialStartedAt trialExpiresAt paidAt createdAt');
         if (comp && (comp.accessGranted === false || comp.status === 'suspended')) {
           res.status(403);
           throw new Error('Access for this company has been suspended by the System Developer. Please contact system administration.');
+        }
+        const licenseState = computeLicenseState(comp);
+        if (licenseState.isExpired) {
+          const url = req.originalUrl || '';
+          const allowStatusPoll =
+            req.method === 'GET' &&
+            (url.startsWith('/api/settings') || url.startsWith('/api/auth/me'));
+          if (!allowStatusPoll) {
+            res.status(403);
+            throw new Error('FREE_TRIAL_EXPIRED: Your 5-day free trial has expired. Please complete payment to reactivate your system.');
+          }
         }
       }
 

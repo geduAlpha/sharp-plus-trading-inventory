@@ -722,7 +722,19 @@ const registerCompany = asyncHandler(async (req, res) => {
   company.accessGranted = true;
   company.status = 'active';
   const { FULL_COMPANY_MODULES, provisionCompanyApiKey } = require('./companyController');
+  const { applyCompanyLicenseFields } = require('../utils/licenseHelper');
   company.allowedModules = { ...FULL_COMPANY_MODULES };
+
+  const requestedPlan = ['free_trial', 'paid'].includes(req.body.licenseType)
+    ? req.body.licenseType
+    : 'free_trial';
+  applyCompanyLicenseFields(company, {
+    licenseType: requestedPlan,
+    trialDays: req.body.trialDays || 5,
+  });
+  if (requestedPlan === 'free_trial') {
+    company.accessNotes = 'Free Licensing — 5-Day Trial active';
+  }
 
   await company.save();
 
