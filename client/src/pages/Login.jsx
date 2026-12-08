@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { Eye, EyeOff, Phone, ArrowRight, Building2, KeyRound, Smartphone, ShieldCheck, CheckCircle2, Lock, Send, Check } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
