@@ -79,25 +79,39 @@ function computeLicenseState(company, nowDate = new Date()) {
 /**
  * Initialize or update trial/paid fields on a Company document.
  */
-function applyCompanyLicenseFields(company, { licenseType = 'paid', trialDays = DEFAULT_TRIAL_DAYS, simulateDaysElapsed = null } = {}) {
+function parseStartDateInput(rawStart) {
+  if (!rawStart) return null;
+  const s = String(rawStart).trim();
+  if (!s) return null;
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00`) : new Date(s);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function applyCompanyLicenseFields(
+  company,
+  { licenseType = 'paid', trialDays = DEFAULT_TRIAL_DAYS, simulateDaysElapsed = null, startDate = null } = {}
+) {
   const cleanType = ['free_trial', 'paid', 'unlimited'].includes(licenseType) ? licenseType : 'paid';
   const days = Math.max(1, Number(trialDays) || DEFAULT_TRIAL_DAYS);
   const now = new Date();
+  const explicitStart = parseStartDateInput(startDate);
 
   company.licenseType = cleanType;
   company.trialDays = days;
 
   if (cleanType === 'free_trial') {
-    const elapsedDays = simulateDaysElapsed !== null && simulateDaysElapsed !== undefined && !Number.isNaN(Number(simulateDaysElapsed))
-      ? Math.max(0, Number(simulateDaysElapsed))
-      : 0;
-    const start = new Date(now.getTime() - elapsedDays * DAY_MS);
+    const start = explicitStart
+      ? explicitStart
+      : (simulateDaysElapsed !== null && simulateDaysElapsed !== undefined && !Number.isNaN(Number(simulateDaysElapsed))
+          ? new Date(now.getTime() - Math.max(0, Number(simulateDaysElapsed)) * DAY_MS)
+          : now);
     const expiry = new Date(start.getTime() + days * DAY_MS);
     company.trialStartedAt = start;
     company.trialExpiresAt = expiry;
     company.paidAt = null;
   } else {
-    company.paidAt = company.paidAt || now;
+    company.trialStartedAt = explicitStart || company.trialStartedAt || now;
+    company.paidAt = company.paidAt || explicitStart || now;
   }
 
   return computeLicenseState(company, now);

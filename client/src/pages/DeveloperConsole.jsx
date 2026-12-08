@@ -81,6 +81,8 @@ export default function DeveloperConsole() {
     currency: 'ETB',
     taxRate: 15,
     maxUsers: 50,
+    licenseType: 'free_trial',
+    startDate: new Date().toLocaleDateString('en-CA'),
     ownerName: '',
     ownerEmail: '',
     ownerPassword: '',
@@ -381,6 +383,8 @@ export default function DeveloperConsole() {
         currency: 'ETB',
         taxRate: 15,
         maxUsers: 50,
+        licenseType: 'free_trial',
+        startDate: new Date().toLocaleDateString('en-CA'),
         ownerName: '',
         ownerEmail: '',
         ownerPassword: '',
@@ -1479,6 +1483,27 @@ export default function DeveloperConsole() {
                       onChange={(e) => setNewCompany({ ...newCompany, taxRate: e.target.value })}
                       className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
                     />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-slate-700 block mb-1">System Start Date *</label>
+                    <input
+                      type="date"
+                      required
+                      value={newCompany.startDate || ''}
+                      onChange={(e) => setNewCompany({ ...newCompany, startDate: e.target.value })}
+                      className="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="text-xs font-bold text-slate-700 block mb-1">Licensing Plan</label>
+                    <select
+                      value={newCompany.licenseType || 'free_trial'}
+                      onChange={(e) => setNewCompany({ ...newCompany, licenseType: e.target.value })}
+                      className="w-full px-3 py-2 text-xs font-semibold border border-slate-200 rounded-xl bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    >
+                      <option value="free_trial">Free Licensing (5-Day Free Trial — Daily Notice 3 Days Before Expiry)</option>
+                      <option value="paid">Paid Full License (Unlimited)</option>
+                    </select>
                   </div>
                 </div>
               </div>

@@ -731,6 +731,7 @@ const registerCompany = asyncHandler(async (req, res) => {
   applyCompanyLicenseFields(company, {
     licenseType: requestedPlan,
     trialDays: req.body.trialDays || 5,
+    startDate: req.body.startDate || req.body.trialStartedAt || null,
   });
   if (requestedPlan === 'free_trial') {
     company.accessNotes = 'Free Licensing — 5-Day Trial active';
@@ -772,7 +773,7 @@ const registerCompany = asyncHandler(async (req, res) => {
   settings.ownerName = ownerName.trim();
   settings.ownerEmail = cleanOwnerEmail;
   settings.ownerPhone = ownerPhone || phone || '';
-  settings.registeredAt = new Date();
+  settings.registeredAt = company.trialStartedAt || new Date();
   settings.isConfigured = true;
 
   // Telegram auto-subscribe if chatId or phone is available

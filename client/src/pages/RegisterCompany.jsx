@@ -57,6 +57,7 @@ export default function RegisterCompany() {
     notes: '',
     companyLogo: '',
     licenseType: 'free_trial',
+    startDate: new Date().toLocaleDateString('en-CA'),
     // Owner Admin Credentials
     ownerName: '',
     ownerEmail: '',
@@ -434,6 +435,20 @@ export default function RegisterCompany() {
 
                   <div>
                     <label className="block text-xs font-bold text-slate-300 mb-1.5">
+                      System Start Date <span className="text-rose-400">*</span>
+                    </label>
+                    <input
+                      type="date"
+                      name="startDate"
+                      required
+                      value={formData.startDate || ''}
+                      onChange={handleChange}
+                      className="w-full rounded-xl bg-slate-950 border border-slate-700/80 py-3 px-3.5 text-sm text-white font-mono focus:border-indigo-500 outline-none transition"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-300 mb-1.5">
                       Operating Currency Code <span className="text-rose-400">*</span>
                     </label>
                     <div className="relative">
@@ -736,6 +751,10 @@ export default function RegisterCompany() {
                     <div>
                       <span className="text-slate-400">Currency &amp; Tax:</span>{' '}
                       <strong className="text-slate-200">{formData.currency} ({formData.currencySymbol}) · {formData.taxRate}% VAT</strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-400">System Start Date:</span>{' '}
+                      <strong className="text-slate-200">{formData.startDate || 'Today'}</strong>
                     </div>
                   </div>
                 </div>

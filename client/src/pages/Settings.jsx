@@ -1144,6 +1144,7 @@ export default function Settings() {
     taxRate: 15,
     maxUsers: 100,
     licenseType: 'free_trial',
+    startDate: new Date().toLocaleDateString('en-CA'),
     notes: '',
     ownerName: '',
     ownerEmail: '',
@@ -6683,16 +6684,28 @@ export default function Settings() {
                       />
                     </div>
                   </div>
-                  <div className="mt-3">
-                    <label className="block text-xs font-bold text-ink-700 mb-1">Licensing Plan</label>
-                    <select
-                      value={compRegForm.licenseType || 'free_trial'}
-                      onChange={(e) => setCompRegForm({ ...compRegForm, licenseType: e.target.value })}
-                      className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-semibold outline-none bg-white"
-                    >
-                      <option value="free_trial">Free Licensing — 5-Day Trial (Daily Notice 3 Days Before Expiry)</option>
-                      <option value="paid">Paid Full License (Unlimited)</option>
-                    </select>
+                  <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-ink-700 mb-1">System Start Date *</label>
+                      <input
+                        type="date"
+                        required
+                        value={compRegForm.startDate || ''}
+                        onChange={(e) => setCompRegForm({ ...compRegForm, startDate: e.target.value })}
+                        className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-mono outline-none bg-white focus:border-blue-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-ink-700 mb-1">Licensing Plan</label>
+                      <select
+                        value={compRegForm.licenseType || 'free_trial'}
+                        onChange={(e) => setCompRegForm({ ...compRegForm, licenseType: e.target.value })}
+                        className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-semibold outline-none bg-white"
+                      >
+                        <option value="free_trial">Free Licensing — 5-Day Trial (Daily Notice 3 Days Before Expiry)</option>
+                        <option value="paid">Paid Full License (Unlimited)</option>
+                      </select>
+                    </div>
                   </div>
                 </div>
               </div>

@@ -229,7 +229,7 @@ const createCompany = asyncHandler(async (req, res) => {
   const cleanCompanyName = name.trim();
 
   // Create Company document
-  const { licenseType, trialDays, simulateDaysElapsed } = req.body;
+  const { licenseType, trialDays, simulateDaysElapsed, startDate, trialStartedAt } = req.body;
   const resolvedLicenseType = ['free_trial', 'paid', 'unlimited'].includes(licenseType) ? licenseType : 'paid';
 
   const company = new Company({
@@ -259,6 +259,7 @@ const createCompany = asyncHandler(async (req, res) => {
     licenseType: resolvedLicenseType,
     trialDays: trialDays || 5,
     simulateDaysElapsed,
+    startDate: startDate || trialStartedAt || null,
   });
   await company.save();
 
@@ -698,6 +699,7 @@ const registerCompanyFromSettings = asyncHandler(async (req, res) => {
     licenseType: reqLicenseType,
     trialDays: req.body.trialDays || 5,
     simulateDaysElapsed: req.body.simulateDaysElapsed,
+    startDate: req.body.startDate || req.body.trialStartedAt || null,
   });
   await company.save();
 
@@ -869,11 +871,12 @@ const updateCompanyLicense = asyncHandler(async (req, res) => {
     throw new Error('Company not found');
   }
 
-  const { licenseType, trialDays, simulateDaysElapsed, accessNotes } = req.body;
+  const { licenseType, trialDays, simulateDaysElapsed, accessNotes, startDate, trialStartedAt } = req.body;
   const licenseStatus = applyCompanyLicenseFields(company, {
     licenseType: licenseType || company.licenseType || 'paid',
     trialDays: trialDays || company.trialDays || 5,
     simulateDaysElapsed,
+    startDate: startDate || trialStartedAt || null,
   });
 
   if (company.licenseType === 'paid' || company.licenseType === 'unlimited') {
