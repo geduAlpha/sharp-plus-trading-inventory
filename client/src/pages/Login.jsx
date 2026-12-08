@@ -423,16 +423,16 @@ export default function Login() {
           padding: 1rem clamp(1rem, 3vw, 2rem);
         }
 
-        /* Smartphone hardware chassis */
+        /* Smartphone hardware chassis (portrait proportions) */
         .mobile-phone-frame {
           position: relative;
           width: 100%;
-          max-width: 378px;
-          padding: 11px;
+          max-width: 314px;
+          padding: 10px;
           border-radius: 46px;
           background: linear-gradient(145deg, #1e293b 0%, #0f172a 45%, #334155 100%);
           box-shadow:
-            0 25px 60px -15px rgba(15, 23, 42, 0.38),
+            0 25px 60px -15px rgba(15, 23, 42, 0.4),
             0 12px 28px -8px rgba(37, 99, 235, 0.24),
             0 0 0 1px rgba(148, 163, 184, 0.35),
             inset 0 1px 2px rgba(255, 255, 255, 0.25);
@@ -442,9 +442,9 @@ export default function Login() {
           content: '';
           position: absolute;
           right: -3px;
-          top: 120px;
+          top: 130px;
           width: 3px;
-          height: 54px;
+          height: 56px;
           border-radius: 0 3px 3px 0;
           background: linear-gradient(180deg, #475569, #1e293b);
         }
@@ -452,25 +452,36 @@ export default function Login() {
           content: '';
           position: absolute;
           left: -3px;
-          top: 105px;
+          top: 112px;
           width: 3px;
-          height: 34px;
+          height: 36px;
           border-radius: 3px 0 0 3px;
           background: linear-gradient(180deg, #475569, #1e293b);
-          box-shadow: 0 46px 0 #334155;
+          box-shadow: 0 48px 0 #334155;
         }
 
-        /* Inner screen container */
+        /* Inner portrait screen container */
         .login-form-block {
           position: relative;
           width: 100%;
-          background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+          min-height: 525px;
+          display: flex;
+          flex-direction: column;
+          background: linear-gradient(180deg, #ffffff 0%, #f5f8ff 100%);
           border-radius: 36px;
-          padding: 0 1.45rem 1.35rem;
+          padding: 0 1.25rem 1rem;
           overflow: hidden;
           box-shadow:
             inset 0 0 0 1px rgba(15, 23, 42, 0.08),
             inset 0 4px 12px rgba(37, 99, 235, 0.03);
+        }
+
+        .mobile-screen-body {
+          flex: 1;
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+          padding: 0.75rem 0;
         }
 
         /* Top mobile status bar + Dynamic Island */
@@ -560,8 +571,8 @@ export default function Login() {
         }
 
         @media (max-width: 900px) {
-          .mobile-phone-frame { max-width: 356px; border-radius: 40px; padding: 9px; }
-          .login-form-block { border-radius: 31px; padding: 0 1.2rem 1.2rem; }
+          .mobile-phone-frame { max-width: 304px; border-radius: 40px; padding: 9px; }
+          .login-form-block { min-height: 495px; border-radius: 31px; padding: 0 1.1rem 0.95rem; }
         }
 
         /* top app accent strip inside mobile header */
@@ -816,12 +827,12 @@ export default function Login() {
           font-size: .8rem; color: #64748b; line-height: 1.5; margin: 0 0 1.6rem;
         }
         .otp-boxes {
-          display: flex; gap: .4rem; justify-content: center; margin: 1.25rem 0;
+          display: flex; gap: .32rem; justify-content: center; margin: 1.1rem 0;
         }
         .otp-box {
-          width: 41px; height: 48px;
-          border: 2px solid #dbeafe; border-radius: 12px;
-          background: #f8faff; font-size: 1.25rem; font-weight: 800;
+          width: 38px; height: 46px;
+          border: 2px solid #dbeafe; border-radius: 10px;
+          background: #f8faff; font-size: 1.15rem; font-weight: 800;
           color: #0f172a; text-align: center;
           outline: none; transition: border-color .18s, box-shadow .18s;
           font-family: inherit;
@@ -1040,126 +1051,98 @@ export default function Login() {
                   </div>
                 </div>
 
-                {/* Heading & Step Pill */}
-                <div className="mb-4 pt-1">
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <div className="flex items-center gap-2">
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide bg-blue-50 text-blue-700 border border-blue-200/80">
+                <div className="mobile-screen-body">
+                  {/* Heading & Step Pill */}
+                  <div className="mb-6 text-center">
+                    <div className="mx-auto mb-3 h-12 w-12 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-lg shadow-blue-500/25">
+                      {otpToken ? <Lock size={20} /> : <ShieldCheck size={22} />}
+                    </div>
+                    <div className="flex items-center justify-center gap-1.5 mb-2">
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200/80">
                         {otpToken ? 'Step 2 of 2' : 'Step 1 of 2'}
                       </span>
-                      <span className="text-[11px] text-slate-400 font-semibold">
-                        {otpToken ? 'Account Credentials' : 'Identity Verification'}
-                      </span>
+                      <div className="flex items-center gap-1" aria-hidden="true">
+                        <span className={`h-1.5 rounded-full transition-all ${!otpToken ? 'w-4 bg-blue-600' : 'w-1.5 bg-emerald-500'}`} />
+                        <span className={`h-1.5 rounded-full transition-all ${otpToken ? 'w-4 bg-blue-600' : 'w-1.5 bg-slate-200'}`} />
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1" aria-hidden="true">
-                      <span className={`h-1.5 rounded-full transition-all ${!otpToken ? 'w-4 bg-blue-600' : 'w-1.5 bg-emerald-500'}`} />
-                      <span className={`h-1.5 rounded-full transition-all ${otpToken ? 'w-4 bg-blue-600' : 'w-1.5 bg-slate-200'}`} />
-                    </div>
+                    <h2 className="text-xl font-black text-slate-900 tracking-tight">
+                      {otpToken ? 'Sign In' : 'Verification'}
+                    </h2>
                   </div>
-                  <h2 className="text-xl font-black text-slate-900 tracking-tight">
-                    {otpToken ? 'Sign In' : 'Verification'}
-                  </h2>
-                </div>
 
-              {/* Session timeout notice */}
-              {location.state?.sessionExpired && !serverError && (
-                <div className="login-timeout-banner" role="alert">
-                  <strong>Session timeout —</strong> You were automatically signed out after{' '}
-                  {location.state?.timeoutMinutes || 2} minutes of inactivity. Please sign in again.
-                </div>
-              )}
+                  {/* Session timeout notice */}
+                  {location.state?.sessionExpired && !serverError && (
+                    <div className="login-timeout-banner" role="alert">
+                      <strong>Session timeout —</strong> Signed out after {location.state?.timeoutMinutes || 2}m of inactivity.
+                    </div>
+                  )}
 
-              {/* Server error */}
-              {serverError && (
-                <div className="login-server-error" role="alert">
-                  <span aria-hidden="true">⚠</span>
-                  <span>{serverError}</span>
-                </div>
-              )}
+                  {/* Server error */}
+                  {serverError && (
+                    <div className="login-server-error" role="alert">
+                      <span aria-hidden="true">⚠</span>
+                      <span>{serverError}</span>
+                    </div>
+                  )}
 
-              {!otpToken ? (
-                /* ── STEP 1: First verify by Telegram Bot ── */
-                <div className="space-y-4">
-                  {step === 'phone' ? (
-                    <form onSubmit={handleRequestOtp} className="space-y-4">
-                      {/* Telegram Bot Service Card (Clean Framing UI) */}
-                      <div className="rounded-2xl border border-blue-100 bg-gradient-to-r from-blue-50/80 via-indigo-50/40 to-blue-50/80 p-3.5 flex items-center justify-between gap-3 shadow-2xs">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="h-9 w-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-xs shadow-blue-500/25 shrink-0">
-                            <Send size={15} className="-ml-0.5 mt-0.5" />
+                  {!otpToken ? (
+                    /* ── STEP 1: Verification ── */
+                    <div className="space-y-4">
+                      {step === 'phone' ? (
+                        <form onSubmit={handleRequestOtp} className="space-y-4">
+                          {otpError && (
+                            <div className="login-server-error" role="alert">
+                              <span aria-hidden="true">⚠</span>
+                              <span>{otpError}</span>
+                            </div>
+                          )}
+
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-bold text-slate-700 block">Phone Number</label>
+                            <div className="phone-input-wrap">
+                              <Phone size={15} style={{ color: '#94a3b8', flexShrink: 0 }} />
+                              <input
+                                type="tel"
+                                value={phone}
+                                onChange={(e) => { setPhone(e.target.value); setOtpError(''); }}
+                                placeholder="09XXXXXXXX"
+                                autoComplete="off"
+                                required
+                                autoFocus
+                              />
+                            </div>
                           </div>
-                          <div className="min-w-0">
-                            <span className="text-xs font-bold text-slate-900 block truncate">Telegram Bot Service</span>
-                            <span className="text-[11px] text-slate-500 block truncate">Instant 6-digit verification code</span>
+
+                          <button
+                            type="submit"
+                            disabled={otpLoading}
+                            className="login-btn-primary"
+                          >
+                            {otpLoading ? (
+                              <><span className="login-spinner" aria-hidden="true" />Sending Code…</>
+                            ) : (
+                              <span className="flex items-center justify-center gap-2">
+                                <span>Send Verification Code</span>
+                                <ArrowRight size={15} />
+                              </span>
+                            )}
+                          </button>
+                        </form>
+                      ) : (
+                        <form onSubmit={handleVerifyOtp} className="space-y-4">
+                          <div className="flex items-center justify-center">
+                            <span className="text-[11px] font-mono font-bold text-blue-700 bg-blue-50 border border-blue-200 px-3 py-1 rounded-full">
+                              {phone}
+                            </span>
                           </div>
-                        </div>
-                        <a
-                          href="https://t.me/SharpPlusBot"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="px-2.5 py-1 rounded-xl bg-white text-blue-600 border border-blue-200 hover:bg-blue-50 text-[11px] font-bold shadow-2xs flex items-center gap-1 transition shrink-0"
-                          title="Open @SharpPlusBot in Telegram"
-                        >
-                          <span>@SharpPlusBot</span>
-                          <ArrowRight size={11} />
-                        </a>
-                      </div>
 
-                      {otpError && (
-                        <div className="login-server-error" role="alert">
-                          <span aria-hidden="true">⚠</span>
-                          <span>{otpError}</span>
-                        </div>
-                      )}
-
-                      <div className="space-y-1.5">
-                        <label className="text-xs font-bold text-slate-700 block">Phone Number</label>
-                        <div className="phone-input-wrap">
-                          <Phone size={16} style={{ color: '#94a3b8', flexShrink: 0 }} />
-                          <input
-                            type="tel"
-                            value={phone}
-                            onChange={(e) => { setPhone(e.target.value); setOtpError(''); }}
-                            placeholder="09XXXXXXXX"
-                            autoComplete="off"
-                            required
-                            autoFocus
-                          />
-                        </div>
-                      </div>
-
-                      <button
-                        type="submit"
-                        disabled={otpLoading}
-                        className="login-btn-primary"
-                      >
-                        {otpLoading ? (
-                          <><span className="login-spinner" aria-hidden="true" />Sending Code…</>
-                        ) : (
-                          <span className="flex items-center justify-center gap-2">
-                            <span>Send Verification Code</span>
-                            <ArrowRight size={15} />
-                          </span>
-                        )}
-                      </button>
-                    </form>
-                  ) : (
-                    <form onSubmit={handleVerifyOtp} className="space-y-4">
-                      {/* Code Sent Info Card */}
-                      <div className="rounded-2xl border border-blue-100 bg-blue-50/70 p-3.5 flex items-center justify-between gap-2 shadow-2xs">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="h-2 w-2 rounded-full bg-blue-600 animate-pulse shrink-0" />
-                          <span className="text-xs font-bold text-slate-900 truncate">Code sent via @SharpPlusBot</span>
-                        </div>
-                        <span className="text-[11px] font-mono font-bold text-blue-700 bg-white border border-blue-200 px-2 py-0.5 rounded-lg shadow-2xs shrink-0">{phone}</span>
-                      </div>
-
-                      {otpError && (
-                        <div className="login-server-error" role="alert">
-                          <span aria-hidden="true">⚠</span>
-                          <span>{otpError}</span>
-                        </div>
-                      )}
+                          {otpError && (
+                            <div className="login-server-error" role="alert">
+                              <span aria-hidden="true">⚠</span>
+                              <span>{otpError}</span>
+                            </div>
+                          )}
 
                       <div className="otp-boxes my-3">
                         {[0, 1, 2, 3, 4, 5].map((idx) => (
@@ -1299,6 +1282,7 @@ export default function Login() {
                   </button>
                 </form>
               )}
+                </div>
 
                 {/* Bottom Home Gesture Bar */}
                 <div className="mobile-home-indicator" aria-hidden="true" />
