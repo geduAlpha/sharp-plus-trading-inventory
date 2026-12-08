@@ -32,20 +32,20 @@ function Starburst() {
   );
 }
 
-/* ─── 3D Concentric Cone Rings Artwork (matching showcase UI) ─── */
+/* ─── 3D Concentric Cone Rings Artwork (smooth studio render matching reference image) ─── */
 function ConcentricConeArt() {
-  const rings = Array.from({ length: 16 }, (_, idx) => {
-    const t = idx / 15; // 0 (bottom wide) -> 1 (top apex)
-    const rx = 185 * (1 - t * 0.94);
-    const ry = Math.max(3.5, 42 * (1 - t * 0.91));
-    const cy = 415 - idx * 19.5;
-    const strokeW = Math.max(4, 15 - t * 9);
+  const rings = Array.from({ length: 24 }, (_, idx) => {
+    const t = idx / 23; // 0 (base) -> 1 (apex)
+    const rx = 188 * (1 - t * 0.96);
+    const ry = Math.max(2.2, 40 * (1 - t * 0.94));
+    const cy = 418 - idx * 13.8;
+    const strokeW = Math.max(2.5, 13.5 - t * 10);
     return { rx, ry, cy, strokeW, idx };
   });
 
   return (
     <svg
-      className="w-full h-full max-w-[440px] max-h-[470px] drop-shadow-[0_24px_35px_rgba(12,10,24,0.45)]"
+      className="w-full h-full object-contain drop-shadow-[0_26px_42px_rgba(14,10,24,0.52)]"
       viewBox="0 0 440 480"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
@@ -53,30 +53,30 @@ function ConcentricConeArt() {
     >
       <defs>
         <radialGradient id="cone-floor" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#d99b78" stopOpacity="0.48" />
-          <stop offset="65%" stopColor="#8f6ea8" stopOpacity="0.18" />
+          <stop offset="0%" stopColor="#d29a7c" stopOpacity="0.45" />
+          <stop offset="55%" stopColor="#857098" stopOpacity="0.22" />
           <stop offset="100%" stopColor="#2e2640" stopOpacity="0" />
         </radialGradient>
         <linearGradient id="ring-metal" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor="#d9c6be" />
-          <stop offset="30%" stopColor="#b8becb" />
-          <stop offset="65%" stopColor="#858c9c" />
-          <stop offset="100%" stopColor="#9fa8d6" />
+          <stop offset="0%" stopColor="#b99c8c" />
+          <stop offset="28%" stopColor="#a7adb9" />
+          <stop offset="62%" stopColor="#6c7280" />
+          <stop offset="100%" stopColor="#8d96c8" />
         </linearGradient>
         <linearGradient id="ring-highlight" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stopColor="#f1f5f9" stopOpacity="0.72" />
-          <stop offset="100%" stopColor="#475569" stopOpacity="0.2" />
+          <stop offset="0%" stopColor="#e2e8f0" stopOpacity="0.65" />
+          <stop offset="100%" stopColor="#334155" stopOpacity="0.18" />
         </linearGradient>
       </defs>
-      <ellipse cx="220" cy="422" rx="205" ry="52" fill="url(#cone-floor)" />
+      <ellipse cx="220" cy="430" rx="205" ry="44" fill="url(#cone-floor)" />
       {rings.map(({ rx, ry, cy, strokeW, idx }) => (
         <g key={idx}>
           <ellipse
             cx="220"
-            cy={cy + 3}
+            cy={cy + 2.5}
             rx={rx}
             ry={ry}
-            stroke="rgba(18, 16, 30, 0.35)"
+            stroke="rgba(16, 13, 24, 0.34)"
             strokeWidth={strokeW}
           />
           <ellipse
@@ -90,14 +90,13 @@ function ConcentricConeArt() {
           <ellipse
             cx="220"
             cy={cy - strokeW * 0.14}
-            rx={Math.max(2, rx - 1)}
-            ry={Math.max(1.5, ry - 1)}
+            rx={Math.max(1.5, rx - 0.8)}
+            ry={Math.max(1.2, ry - 0.8)}
             stroke="url(#ring-highlight)"
-            strokeWidth={Math.max(1.2, strokeW * 0.25)}
+            strokeWidth={Math.max(1, strokeW * 0.24)}
           />
         </g>
       ))}
-      <polygon points="220,96 207,132 233,132" fill="url(#ring-metal)" opacity="0.95" />
     </svg>
   );
 }
@@ -314,35 +313,68 @@ export default function Login() {
         /* font */
         .login-root * { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
 
-        /* ── outer midnight backdrop + centered showcase frame ── */
+        /* ── outer midnight-indigo layered showcase canvas (matching exact colors of image) ── */
         .login-root {
+          position: relative;
           min-height: 100dvh;
           display: flex;
           align-items: center;
           justify-content: center;
           padding: clamp(0.85rem, 2.5vw, 2rem);
-          background-color: #161327;
+          overflow: hidden;
+          background-color: #1c1635;
           background-image:
-            radial-gradient(ellipse 65% 55% at 15% 15%, rgba(92, 102, 232, 0.22) 0%, transparent 65%),
-            radial-gradient(ellipse 60% 55% at 88% 85%, rgba(194, 120, 92, 0.16) 0%, transparent 65%),
-            linear-gradient(145deg, #1b1730 0%, #141222 55%, #110f1b 100%);
+            radial-gradient(ellipse 60% 50% at 15% 18%, rgba(103, 98, 224, 0.24) 0%, transparent 65%),
+            radial-gradient(ellipse 55% 55% at 88% 82%, rgba(206, 146, 134, 0.2) 0%, transparent 65%),
+            radial-gradient(ellipse 50% 50% at 12% 85%, rgba(86, 146, 173, 0.22) 0%, transparent 65%),
+            linear-gradient(135deg, #211a3e 0%, #191430 50%, #241b40 100%);
+        }
+
+        /* Subtle tilted ambient background frames from the reference image */
+        .login-ambient-card {
+          position: absolute;
+          border-radius: 26px;
+          border: 2px solid rgba(255, 255, 255, 0.16);
+          pointer-events: none;
+          z-index: 0;
+        }
+        .login-ambient-card--tl {
+          width: 340px; height: 320px; top: -65px; left: -55px;
+          transform: rotate(-28deg);
+          background: linear-gradient(145deg, rgba(130, 128, 165, 0.28), rgba(62, 58, 92, 0.45));
+        }
+        .login-ambient-card--bl {
+          width: 380px; height: 380px; bottom: -120px; left: -75px;
+          transform: rotate(-28deg);
+          background: radial-gradient(circle at 45% 40%, rgba(196, 134, 108, 0.35), rgba(74, 138, 162, 0.35), rgba(32, 34, 52, 0.72));
+        }
+        .login-ambient-card--tr {
+          width: 390px; height: 420px; top: -110px; right: -55px;
+          transform: rotate(-28deg);
+          background: linear-gradient(160deg, rgba(30, 32, 46, 0.75), rgba(45, 42, 72, 0.65));
+        }
+        .login-ambient-card--br {
+          width: 340px; height: 340px; bottom: -110px; right: -45px;
+          transform: rotate(-28deg);
+          background: linear-gradient(155deg, rgba(212, 168, 168, 0.24), rgba(112, 92, 146, 0.32));
         }
 
         .login-showcase-shell {
           position: relative;
+          z-index: 1;
           width: 100%;
-          max-width: 1040px;
-          min-height: 615px;
+          max-width: 1020px;
+          min-height: 605px;
           display: grid;
-          grid-template-columns: 1fr 1.04fr;
-          background: #1d1f27;
-          border-radius: 28px;
-          border: 3px solid rgba(255, 255, 255, 0.94);
+          grid-template-columns: 0.96fr 1.04fr;
+          background: #1b1d24;
+          border-radius: 26px;
+          border: 3px solid rgba(255, 255, 255, 0.95);
           box-shadow:
-            0 32px 70px -15px rgba(5, 4, 15, 0.72),
-            0 0 0 1px rgba(99, 102, 241, 0.2);
+            0 35px 75px -15px rgba(7, 5, 18, 0.78),
+            0 0 0 1px rgba(139, 92, 246, 0.16);
           overflow: hidden;
-          padding: 0.95rem;
+          padding: 0.85rem;
           gap: 0.75rem;
         }
         .login-showcase-notch {
@@ -352,7 +384,7 @@ export default function Login() {
           transform: translateX(-50%);
           width: 96px;
           height: 11px;
-          background: rgba(255, 255, 255, 0.95);
+          background: rgba(255, 255, 255, 0.96);
           border-radius: 0 0 9px 9px;
           z-index: 10;
           pointer-events: none;
@@ -361,20 +393,20 @@ export default function Login() {
           .login-showcase-shell {
             grid-template-columns: 1fr;
             min-height: auto;
-            max-width: 460px;
+            max-width: 450px;
             border-radius: 24px;
             padding: 0.75rem;
           }
           .login-showcase-notch { width: 72px; height: 9px; }
         }
 
-        /* ── LEFT FORM PANEL (#1d1f27 obsidian surface) ── */
+        /* ── LEFT FORM PANEL (#1b1d24 matte dark charcoal surface) ── */
         .login-form-panel {
           display: flex;
           flex-direction: column;
           justify-content: space-between;
-          background: #1d1f27;
-          padding: clamp(1rem, 2.4vw, 1.75rem) clamp(1rem, 3vw, 2.25rem);
+          background: #1b1d24;
+          padding: clamp(1rem, 2.2vw, 1.65rem) clamp(1rem, 2.8vw, 2.15rem);
           color: #f8fafc;
           color-scheme: dark;
         }
@@ -436,23 +468,29 @@ export default function Login() {
           max-width: 345px;
         }
 
-        /* ── RIGHT VISUAL ARTWORK PANEL (matching warm amber-purple-indigo card) ── */
+        /* ── RIGHT VISUAL ARTWORK PANEL (matching exact warm amber-plum-periwinkle gradient + step varies) ── */
         .login-visual-card {
           position: relative;
-          border-radius: 20px;
+          border-radius: 18px;
           overflow: hidden;
           display: flex;
-          flex-direction: column;
-          justify-content: space-between;
-          padding: clamp(1.5rem, 3vw, 2.25rem);
-          background-color: #2f283b;
+          align-items: center;
+          justify-content: center;
+          padding: 1.25rem;
+          background-color: #362d3d;
           background-image:
-            radial-gradient(ellipse 85% 70% at 12% 82%, rgba(217, 134, 92, 0.76) 0%, transparent 62%),
-            radial-gradient(ellipse 75% 70% at 92% 28%, rgba(92, 102, 232, 0.78) 0%, transparent 62%),
-            radial-gradient(ellipse 55% 45% at 50% 0%, rgba(45, 36, 56, 0.9) 0%, transparent 70%),
-            linear-gradient(155deg, #2b2434 0%, #4b3d54 48%, #3c3a62 100%);
-          box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-          color: #fff;
+            radial-gradient(ellipse 85% 75% at 10% 80%, rgba(186, 118, 86, 0.78) 0%, transparent 62%),
+            radial-gradient(ellipse 80% 72% at 95% 32%, rgba(98, 94, 226, 0.82) 0%, transparent 64%),
+            radial-gradient(ellipse 65% 45% at 48% 5%, rgba(56, 46, 62, 0.92) 0%, transparent 72%),
+            linear-gradient(150deg, #352b3b 0%, #5c4958 46%, #454488 100%);
+          transition: background-image 0.45s ease;
+        }
+        .login-visual-card--step2 {
+          background-image:
+            radial-gradient(ellipse 85% 75% at 15% 80%, rgba(86, 146, 173, 0.68) 0%, transparent 62%),
+            radial-gradient(ellipse 80% 72% at 92% 28%, rgba(92, 108, 249, 0.85) 0%, transparent 64%),
+            radial-gradient(ellipse 65% 45% at 50% 5%, rgba(44, 38, 66, 0.92) 0%, transparent 72%),
+            linear-gradient(150deg, #27243b 0%, #463c68 48%, #3c4b86 100%);
         }
         @media (max-width: 900px) {
           .login-visual-card { display: none; }
@@ -479,15 +517,15 @@ export default function Login() {
 
         .login-field__wrap {
           position: relative;
-          background: #232632;
-          border: 1.25px solid #35394a;
-          border-radius: 9px;
+          background: #1e2029;
+          border: 1px solid #353847;
+          border-radius: 6px;
           transition: border-color .2s, box-shadow .2s, background .2s;
         }
         .login-field__wrap:focus-within {
-          border-color: #5b68f6;
-          background: #272a38;
-          box-shadow: 0 0 0 3px rgba(91,104,246,.2);
+          border-color: #5c6cf8;
+          background: #222530;
+          box-shadow: 0 0 0 3px rgba(92,108,248,.18);
         }
         .login-field__wrap--error {
           border-color: #ef4444 !important;
@@ -596,17 +634,17 @@ export default function Login() {
           justify-content: center;
           gap: 0.5rem;
           width: 100%;
-          height: 46px;
-          background: linear-gradient(135deg, #5e6bf7 0%, #4e5be3 100%);
+          height: 44px;
+          background: #5c6cf8;
           color: #fff;
-          font-size: 0.87rem;
+          font-size: 0.85rem;
           font-weight: 700;
           font-family: inherit;
           border: none;
-          border-radius: 8px;
+          border-radius: 6px;
           cursor: pointer;
           transition: filter .18s, transform .1s, box-shadow .18s;
-          box-shadow: 0 8px 22px rgba(88, 101, 242, 0.38);
+          box-shadow: 0 6px 18px rgba(92, 108, 248, 0.34);
           margin-top: 0.35rem;
           letter-spacing: .01em;
         }
@@ -722,13 +760,13 @@ export default function Login() {
         .otp-resend button:disabled { color: #64748b; cursor: default; }
         .phone-input-wrap {
           display: flex; align-items: center; gap: .55rem;
-          background: #232632; border: 1.25px solid #35394a;
-          border-radius: 9px; transition: border-color .2s, box-shadow .2s, background .2s;
+          background: #1e2029; border: 1px solid #353847;
+          border-radius: 6px; transition: border-color .2s, box-shadow .2s, background .2s;
           padding: 0 .85rem;
         }
         .phone-input-wrap:focus-within {
-          border-color: #5b68f6; background: #272a38;
-          box-shadow: 0 0 0 3px rgba(91,104,246,.2);
+          border-color: #5c6cf8; background: #222530;
+          box-shadow: 0 0 0 3px rgba(92,108,248,.18);
         }
         .phone-input-wrap input {
           flex: 1; border: none; outline: none; background: transparent;
@@ -773,6 +811,12 @@ export default function Login() {
       `}</style>
 
       <div className="login-root notranslate">
+        {/* Ambient varied cards matching showcase background */}
+        <div className="login-ambient-card login-ambient-card--tl" aria-hidden="true" />
+        <div className="login-ambient-card login-ambient-card--bl" aria-hidden="true" />
+        <div className="login-ambient-card login-ambient-card--tr" aria-hidden="true" />
+        <div className="login-ambient-card login-ambient-card--br" aria-hidden="true" />
+
         <div className="login-showcase-shell">
           <div className="login-showcase-notch" aria-hidden="true" />
 
@@ -1075,22 +1119,13 @@ export default function Login() {
             </footer>
           </main>
 
-          {/* ════════════════════ RIGHT — INSET VISUAL ART SHOWCASE ════════════════════ */}
-          <section className="login-visual-card" aria-label="Application showcase">
-            <div className="flex items-center justify-between text-[11px] font-semibold text-white/75">
-              <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/15 backdrop-blur-xs">
-                {companyInfo?.companyName || 'Sharp Plus'}
-              </span>
-              <span className="text-white/60">© 2026</span>
-            </div>
-
-            <div className="flex-1 flex items-center justify-center py-2">
+          {/* ════════════════════ RIGHT — CLEAN VISUAL ART CARD (NO OVERLAY CLUTTER) ════════════════════ */}
+          <section
+            className={`login-visual-card ${otpToken ? 'login-visual-card--step2' : ''}`}
+            aria-label="Application showcase"
+          >
+            <div className="w-full h-full flex items-center justify-center">
               <ConcentricConeArt />
-            </div>
-
-            <div className="flex items-center justify-between text-[11px] text-white/70">
-              <span className="font-semibold tracking-wide">Inventory &amp; Accounting Suite</span>
-              <span className="text-white/55">v2.0</span>
             </div>
           </section>
         </div>
