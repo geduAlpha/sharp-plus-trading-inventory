@@ -388,11 +388,12 @@ export default function Login() {
         }
 
         .login-wordmark {
-          font-size: 0.92rem;
-          font-weight: 800;
-          letter-spacing: -0.02em;
-          line-height: 1.1;
-          color: #f8fafc;
+          font-size: clamp(1.22rem, 2vw, 1.58rem);
+          font-weight: 900;
+          letter-spacing: -0.025em;
+          line-height: 1.15;
+          color: #ffffff;
+          margin: 0;
         }
 
         .login-status {
@@ -753,22 +754,6 @@ export default function Login() {
           margin-bottom: 0.4rem;
         }
         .login-footer__name { font-weight: 700; color: #f1f5f9; }
-        .login-footer__pills { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
-        .login-pill {
-          display: inline-flex;
-          align-items: center;
-          gap: 0.25rem;
-          padding: 0.16rem 0.55rem;
-          border-radius: 999px;
-          font-size: 0.66rem;
-          font-weight: 700;
-          text-decoration: none;
-          transition: filter .15s;
-        }
-        .login-pill:hover { filter: brightness(1.15); }
-        .login-pill--tg { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.25); }
-        .login-pill--wa { background: rgba(52, 211, 153, 0.14); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.25); }
-        .login-footer__phone { font-variant-numeric: tabular-nums; color: #e2e8f0; font-weight: 600; font-size: 0.72rem; }
         .login-footer__bottom {
           display: flex;
           align-items: center;
@@ -793,19 +778,19 @@ export default function Login() {
 
           {/* ════════════════════ LEFT — DARK AUTH FORM COLUMN ════════════════════ */}
           <main className="login-form-panel">
-            {/* top bar matching logo + utility pills */}
-            <div className="login-topbar">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="h-8 w-8 rounded-full bg-[#5b68f6] p-1 flex items-center justify-center shadow-md shadow-indigo-500/30 shrink-0 overflow-hidden">
+            {/* top bar: bold H1 brand header + utility pills */}
+            <div className="login-topbar flex-col items-start gap-3">
+              <div className="flex items-center gap-3 w-full">
+                <div className="h-11 w-11 rounded-2xl bg-white p-1.5 flex items-center justify-center shadow-lg shadow-indigo-500/25 ring-2 ring-[#5b68f6]/60 shrink-0 overflow-hidden">
                   <img
                     src={companyInfo?.companyLogo || '/logo.png'}
                     alt={companyInfo?.companyName || 'Sharp Plus'}
-                    className="h-full w-full object-contain rounded-full"
+                    className="h-full w-full object-contain"
                   />
                 </div>
-                <span className="login-wordmark truncate" aria-label={companyInfo?.companyName || 'Sharp Plus'}>
+                <h1 className="login-wordmark" aria-label={companyInfo?.companyName || 'Sharp Plus'}>
                   {companyInfo?.companyName || 'Sharp Plus'}
-                </span>
+                </h1>
               </div>
 
               <div className="flex items-center gap-2">
@@ -1077,25 +1062,6 @@ export default function Login() {
             <footer className="login-footer">
               <div className="login-footer__top">
                 <span>Developed &amp; powered by <span className="login-footer__name">M*GH 1 Batch</span></span>
-                <div className="login-footer__pills">
-                  <a
-                    href="https://t.me/+251918592028"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="login-pill login-pill--tg"
-                  >
-                    Telegram
-                  </a>
-                  <a
-                    href="https://wa.me/251912627366"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="login-pill login-pill--wa"
-                  >
-                    WhatsApp
-                  </a>
-                  <a href="tel:0912627366" className="login-footer__phone">0912627366</a>
-                </div>
               </div>
               <div className="login-footer__bottom">
                 <a
