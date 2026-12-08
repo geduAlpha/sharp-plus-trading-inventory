@@ -131,7 +131,13 @@ const startAtlasLiveSync = () => {
   }
 };
 
+const restartAtlasLiveSync = async () => {
+  await closeStreamQuietly();
+  startAtlasLiveSync();
+};
+
 module.exports = {
   startAtlasLiveSync,
+  restartAtlasLiveSync,
   closeStreamQuietly,
 };

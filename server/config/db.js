@@ -205,6 +205,10 @@ mongoose.connection.on('disconnected', () => {
   }
   dbDiagnostics.mode = 'disconnected';
   connectionPromise = null;
+  try {
+    const { closeStreamQuietly } = require('../utils/atlasLiveSync');
+    closeStreamQuietly().catch(() => {});
+  } catch {}
   scheduleRemoteReconnect();
 });
 
@@ -212,8 +216,8 @@ mongoose.connection.on('reconnected', () => {
   console.log(`[DB] MongoDB reconnected: ${mongoose.connection.host}/${mongoose.connection.name}`);
   syncDiagnosticsFromMongoose(isAtlasOrRemoteUri(getConfiguredUri()) ? 'atlas-cloud' : 'local-mongodb');
   try {
-    const { startAtlasLiveSync } = require('../utils/atlasLiveSync');
-    startAtlasLiveSync();
+    const { restartAtlasLiveSync } = require('../utils/atlasLiveSync');
+    restartAtlasLiveSync().catch(() => {});
   } catch {}
 });
 
