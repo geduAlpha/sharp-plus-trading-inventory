@@ -22,6 +22,7 @@ import DateRangeDropdown from '../components/common/DateRangeDropdown';
 import ComingSoonNotice from '../components/common/ComingSoonNotice';
 import { useAuth } from '../context/AuthContext';
 import { useThemeSidebar } from '../context/ThemeSidebarContext';
+import useLiveSync from '../hooks/useLiveSync';
 import { getLocalDateString, formatDateTime } from '../utils/dateUtils';
 
 // ── Voucher configurations ────────────────────────────────────────────
@@ -332,6 +333,11 @@ export default function StockTransactions({ defaultVoucher } = {}) {
   useEffect(() => {
     loadMasterData();
   }, [loadMasterData]);
+
+  useLiveSync(['stocktransactions', 'rawmaterials', 'purchases', 'customers', 'suppliers'], () => {
+    loadTransactions();
+    loadMasterData();
+  });
 
   // Available Store Locations derived from materials & transactions
   const storeOptions = useMemo(() => {

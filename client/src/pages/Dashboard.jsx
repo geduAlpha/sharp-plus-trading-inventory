@@ -46,6 +46,7 @@ import {
   BadgeDollarSign,
 } from 'lucide-react';
 import api from '../api/axios';
+import useLiveSync from '../hooks/useLiveSync';
 import Card from '../components/ui/Card';
 import { useLanguage } from '../context/LanguageContext';
 
@@ -190,6 +191,8 @@ export default function Dashboard() {
   useEffect(() => {
     fetchSummary();
   }, []);
+
+  useLiveSync(['stocktransactions', 'rawmaterials', 'products', 'purchases', 'salesclosings', 'customers'], () => fetchSummary(false));
 
   const trendData = useMemo(() => {
     if (!data?.trend) return [];

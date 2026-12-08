@@ -3,6 +3,7 @@ import SearchableSelect from '../components/common/SearchableSelect';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
+import useLiveSync from '../hooks/useLiveSync';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import Modal from '../components/ui/Modal';
@@ -249,6 +250,11 @@ export default function SalesMarketingSubsystem() {
     fetchTransactions();
     fetchAuxiliaryData();
   }, [fetchTransactions, fetchAuxiliaryData]);
+
+  useLiveSync(['stocktransactions', 'salesclosings', 'salesroutes', 'customers'], () => {
+    fetchTransactions();
+    fetchAuxiliaryData();
+  });
 
   // Distinct filter options extracted dynamically from live records
   const dynamicOptions = useMemo(() => {

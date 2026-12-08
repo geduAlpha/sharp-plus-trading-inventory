@@ -9,6 +9,7 @@ import api from '../../api/axios';
 import { useThemeSidebar } from '../../context/ThemeSidebarContext';
 import ComingSoonNotice from '../common/ComingSoonNotice';
 import { useAuth } from '../../context/AuthContext';
+import useLiveSync from '../../hooks/useLiveSync';
 import Card from '../ui/Card';
 import Button from '../ui/Button';
 
@@ -241,6 +242,11 @@ export default function ModuleManagement({ targetCompanyId = null } = {}) {
   useEffect(() => {
     loadAuditLogs();
   }, []);
+
+  useLiveSync(['settings', 'users', 'companies'], () => {
+    refreshSettings();
+    loadAuditLogs();
+  });
 
   const handleToggleRequest = (moduleKey, targetState) => {
     const mod = MODULE_CATALOG.find((m) => m.key === moduleKey);

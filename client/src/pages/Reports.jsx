@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
+import useLiveSync from '../hooks/useLiveSync';
 import Card from '../components/ui/Card';
 import DataTable from '../components/ui/DataTable';
 import Button from '../components/ui/Button';
@@ -1470,6 +1471,12 @@ export default function Reports({ defaultTab } = {}) {
       loadBalanceTransactions();
     }
   }, [tab, balanceViewMode, stockReportShown, from, to, fromTime, toTime, selectedMonth, txnTypeFilter, txnStatusFilter, txnSortOrder, txnSearchQuery, loadBalanceTransactions]);
+
+  useLiveSync(['stocktransactions', 'rawmaterials', 'purchases', 'inventorycounts', 'salesclosings'], () => {
+    if (stockReportShown || otherReportShown) {
+      load();
+    }
+  });
 
   // Apply selected Stock Balance filters and make report results visible
   const handleShowStockReport = () => {

@@ -11,6 +11,7 @@ import ApproveModal, { TrailTimeline } from '../components/ui/ApproveModal';
 import ExportDropdown from '../components/ui/ExportDropdown';
 import { useAuth } from '../context/AuthContext';
 import { formatDateTime } from '../utils/dateUtils';
+import useLiveSync from '../hooks/useLiveSync';
 
 const emptyItem = { material: '', quantity: 1, unitCost: 0 };
 
@@ -68,6 +69,8 @@ export default function Purchases() {
     api.get('/suppliers').then(r => setSuppliers(Array.isArray(r.data) ? r.data : [])).catch(() => setSuppliers([]));
     api.get('/materials').then(r => setMaterials(Array.isArray(r.data) ? r.data : [])).catch(() => setMaterials([]));
   }, []);
+
+  useLiveSync(['purchases', 'rawmaterials', 'suppliers'], load);
 
   // ── Export data ──
   const exportData = useMemo(() => {

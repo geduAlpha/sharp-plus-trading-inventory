@@ -15,6 +15,7 @@ import { useSessionTimeout } from '../../context/SessionTimeoutContext';
 import { useThemeSidebar } from '../../context/ThemeSidebarContext';
 import { useLanguage } from '../../context/LanguageContext';
 import LanguageMenu from '../common/LanguageMenu';
+import useLiveSync from '../../hooks/useLiveSync';
 
 // ─────────────────────────────────────────
 // HELP MODAL DATA
@@ -343,6 +344,8 @@ const NotificationBell = () => {
     const interval = setInterval(fetchNotifications, 30000);
     return () => clearInterval(interval);
   }, [fetchNotifications]);
+
+  useLiveSync(['notifications', 'stocktransactions', 'stockrequests'], fetchNotifications);
 
   // Close on outside click
   useEffect(() => {

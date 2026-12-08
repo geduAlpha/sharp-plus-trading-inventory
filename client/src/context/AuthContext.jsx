@@ -521,6 +521,15 @@ export const AuthProvider = ({ children }) => {
           } catch {}
           fetchPermissions();
         });
+        eventSource.addEventListener('data_changed', (event) => {
+          try {
+            const payload = event.data ? JSON.parse(event.data) : {};
+            if (payload?.companyId && currentCompanyId && String(payload.companyId) !== currentCompanyId && user?.role !== 'developer') {
+              return;
+            }
+            window.dispatchEvent(new CustomEvent('db:changed', { detail: payload }));
+          } catch {}
+        });
       } catch (sseErr) {
         // Fallback to polling/focus below
       }

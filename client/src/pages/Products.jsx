@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { Plus, Search, Pencil, Trash2, ChefHat, X, Upload, Download, Zap, Lock } from 'lucide-react';
 import api, { getApiBaseUrl, getStoredAuth } from '../api/axios';
 import { useAuth } from '../context/AuthContext';
+import useLiveSync from '../hooks/useLiveSync';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
 import ExportDropdown from '../components/ui/ExportDropdown';
@@ -60,6 +61,7 @@ const Products = () => {
     }).catch(() => setProducts([]));
 
   useEffect(() => { load(); }, [search]);
+  useLiveSync(['products', 'rawmaterials'], load);
   useEffect(() => {
     api.get('/materials')
       .then((r) => setMaterials(Array.isArray(r.data) ? r.data : []))

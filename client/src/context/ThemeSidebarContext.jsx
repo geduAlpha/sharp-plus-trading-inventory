@@ -775,12 +775,21 @@ export const ThemeSidebarProvider = ({ children }) => {
       }
       fetchSettings();
     };
+    const handleDbChanged = (e) => {
+      const coll = e?.detail?.collection;
+      if (coll === 'settings' || coll === 'users' || coll === 'companies') {
+        fetchSettings();
+      }
+    };
+
     window.addEventListener('settings:updated', handleCustomSync);
+    window.addEventListener('db:changed', handleDbChanged);
     window.addEventListener('focus', handleCustomSync);
 
     return () => {
       if (bc) bc.close();
       window.removeEventListener('settings:updated', handleCustomSync);
+      window.removeEventListener('db:changed', handleDbChanged);
       window.removeEventListener('focus', handleCustomSync);
     };
   }, [user?._id, user?.company, fetchSettings]);

@@ -75,6 +75,7 @@ import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import SidebarThemeSettings from '../components/admin/SidebarThemeSettings';
 import ModuleManagement from '../components/admin/ModuleManagement';
+import useLiveSync from '../hooks/useLiveSync';
 
 const CAPABILITIES = [
   { key: 'recordGoods', label: 'Record Goods Receiving (Cash/Credit GRV)' },
@@ -2207,6 +2208,14 @@ export default function Settings() {
       loadUsersList();
     }
   }, [user, loadUsersList]);
+
+  useLiveSync(['users', 'settings', 'companies', 'remoteerpconnections', 'apikeys'], () => {
+    if (user && (hasRole('admin') || user?.role === 'developer')) {
+      loadUsersList();
+      loadRegisteredCompanies();
+      loadSettingsApiKeys();
+    }
+  });
 
   const handleSelectUser = (userId) => {
     const target = usersList.find((u) => u._id === userId);

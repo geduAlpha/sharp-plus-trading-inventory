@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
+import useLiveSync from '../hooks/useLiveSync';
 import DataTable from '../components/ui/DataTable';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
@@ -172,6 +173,12 @@ const Items = () => {
     loadCategories();
     loadStores();
   }, []);
+
+  useLiveSync(['rawmaterials', 'categories', 'stocktransactions'], () => {
+    loadMaterials();
+    loadCategories();
+    loadStores();
+  });
 
   /* ── Stats Calculations ── */
   const stats = useMemo(() => {

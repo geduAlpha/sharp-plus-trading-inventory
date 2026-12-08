@@ -98,8 +98,40 @@ app.use(
 );
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+const { emitDataChanged } = require('./utils/settingsSyncBus');
+
+const ROUTE_TO_COLLECTION = {
+  materials: 'rawmaterials',
+  products: 'products',
+  transactions: 'stocktransactions',
+  purchases: 'purchases',
+  customers: 'customers',
+  suppliers: 'suppliers',
+  'stock-requests': 'stockrequests',
+  consumption: 'consumptions',
+  'sales-closing': 'salesclosings',
+  'sales-routes': 'salesroutes',
+  notifications: 'notifications',
+  integrations: 'remoteerpconnections',
+  employees: 'employees',
+  categories: 'categories',
+  'inventory-count': 'inventorycounts',
+  settings: 'settings',
+  users: 'users',
+  companies: 'companies',
+};
+
 // Immediate readiness & health check for Docker, Aletcloud, Render
-app.get(['/api/health', '/health'], (req, res) => res.status(200).json({ status: 'ok', service: 'company-stock-server', timestamp: new Date() }));
+app.get(['/api/health', '/health'], (req, res) => {
+  const dbStatus = typeof connectDB.getDbStatus === 'function' ? connectDB.getDbStatus() : { connected: false };
+  res.status(200).json({
+    status: 'ok',
+    service: 'company-stock-server',
+    environment: process.env.PUBLIC_URL ? 'cloud' : 'localhost',
+    db: dbStatus,
+    timestamp: new Date(),
+  });
+});
 
 // Ensure DB is connected for requests
 app.use(async (req, res, next) => {
@@ -109,6 +141,27 @@ app.use(async (req, res, next) => {
   } catch (err) {
     next(err);
   }
+});
+
+// Broadcast collection change events on successful mutating API responses
+app.use('/api', (req, res, next) => {
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+    res.on('finish', () => {
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        const segment = String(req.path || '').split('/').filter(Boolean)[0] || '';
+        const collection = ROUTE_TO_COLLECTION[segment];
+        if (collection) {
+          emitDataChanged({
+            collection,
+            operationType: req.method.toLowerCase(),
+            companyId: req.user?.company || null,
+            source: 'api-write',
+          });
+        }
+      }
+    });
+  }
+  next();
 });
 
 app.use('/api/auth', require('./routes/authRoutes'));
