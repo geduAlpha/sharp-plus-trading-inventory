@@ -487,9 +487,8 @@ export default function Login() {
           overflow: hidden;
           display: flex;
           flex-direction: column;
-          align-items: center;
           justify-content: space-between;
-          padding: 1.25rem 1.4rem 1rem;
+          padding: 1.25rem 1.45rem;
           background-color: #362d3d;
           background-image:
             radial-gradient(ellipse 85% 75% at 10% 80%, rgba(186, 118, 86, 0.78) 0%, transparent 62%),
@@ -1107,20 +1106,30 @@ export default function Login() {
             </footer>
           </main>
 
-          {/* ════════════════════ RIGHT — VISUAL ART CARD ════════════════════ */}
+          {/* ════════════════════ RIGHT — VISUAL ART SHOWCASE ════════════════════ */}
           <section
             className={`login-visual-card ${otpToken ? 'login-visual-card--step2' : ''}`}
             aria-label="Application showcase"
           >
-            <div className="w-full flex-1 flex items-center justify-center min-h-0">
+            {/* Top row: © 2026 in italic */}
+            <div className="flex items-center justify-end w-full">
+              <span className="italic font-semibold text-xs text-white/85 tracking-wide">
+                © 2026
+              </span>
+            </div>
+
+            {/* Center 3D Cone Artwork */}
+            <div className="flex-1 flex items-center justify-center py-2">
               <ConcentricConeArt />
             </div>
-            <div className="w-full flex items-center justify-between gap-3 pt-2">
-              <span className="text-xs font-bold tracking-wide text-white/85">
+
+            {/* Bottom row: Authorized access only (left) + V_1.0 bold circle icon (right) */}
+            <div className="flex items-center justify-between w-full">
+              <span className="text-xs font-semibold text-white/80 tracking-wide">
                 Authorized access only
               </span>
               <span
-                className="inline-flex h-11 w-11 rounded-full bg-white/15 border-2 border-white/45 backdrop-blur-md items-center justify-center text-[11px] font-black text-white tracking-tight shadow-lg shrink-0"
+                className="h-10 w-10 rounded-full border-2 border-white/85 bg-white/15 backdrop-blur-xs flex items-center justify-center text-[10px] font-black text-white shadow-md tracking-tighter select-none"
                 title="Version 1.0"
               >
                 V_1.0
