@@ -121,6 +121,18 @@ export default function Login() {
   const emailRef = useRef(null);
   const passwordRef = useRef(null);
   const otpRefs = [useRef(), useRef(), useRef(), useRef(), useRef(), useRef()];
+  const [clockTime, setClockTime] = useState(() =>
+    new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+  );
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      setClockTime(
+        new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+      );
+    }, 30000);
+    return () => clearInterval(id);
+  }, []);
 
   // Always clear any active session when opening /login so credentials are required fresh
   React.useEffect(() => {
@@ -402,42 +414,165 @@ export default function Login() {
           50%       { box-shadow: 0 0 0 5px rgba(34,197,94,.0); }
         }
 
-        /* centred form card */
+        /* centred mobile phone frame */
         .login-form-wrap {
           flex: 1;
           display: flex;
           align-items: center;
           justify-content: center;
-          padding: 1.5rem clamp(1.25rem, 4vw, 2.5rem);
+          padding: 1rem clamp(1rem, 3vw, 2rem);
         }
 
-        /* the white glassy card */
-        .login-form-block {
+        /* Smartphone hardware chassis */
+        .mobile-phone-frame {
+          position: relative;
           width: 100%;
-          max-width: 410px;
-          background: rgba(255,255,255,.94);
-          border: 1px solid rgba(219,234,254,.85);
-          border-radius: 20px;
+          max-width: 378px;
+          padding: 11px;
+          border-radius: 46px;
+          background: linear-gradient(145deg, #1e293b 0%, #0f172a 45%, #334155 100%);
           box-shadow:
-            0 4px 6px -1px rgba(37,99,235,.06),
-            0 20px 50px -12px rgba(37,99,235,.12),
-            0 0 0 1px rgba(255,255,255,.6) inset;
-          padding: 2.25rem 2rem 1.75rem;
-          backdrop-filter: blur(12px);
+            0 25px 60px -15px rgba(15, 23, 42, 0.38),
+            0 12px 28px -8px rgba(37, 99, 235, 0.24),
+            0 0 0 1px rgba(148, 163, 184, 0.35),
+            inset 0 1px 2px rgba(255, 255, 255, 0.25);
         }
-        @media (max-width: 900px) {
-          .login-form-block { padding: 1.75rem 1.5rem; }
+        /* Side hardware power / volume keys */
+        .mobile-phone-frame::before {
+          content: '';
+          position: absolute;
+          right: -3px;
+          top: 120px;
+          width: 3px;
+          height: 54px;
+          border-radius: 0 3px 3px 0;
+          background: linear-gradient(180deg, #475569, #1e293b);
+        }
+        .mobile-phone-frame::after {
+          content: '';
+          position: absolute;
+          left: -3px;
+          top: 105px;
+          width: 3px;
+          height: 34px;
+          border-radius: 3px 0 0 3px;
+          background: linear-gradient(180deg, #475569, #1e293b);
+          box-shadow: 0 46px 0 #334155;
         }
 
-        /* tiny blue accent bar at top of card */
+        /* Inner screen container */
+        .login-form-block {
+          position: relative;
+          width: 100%;
+          background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+          border-radius: 36px;
+          padding: 0 1.45rem 1.35rem;
+          overflow: hidden;
+          box-shadow:
+            inset 0 0 0 1px rgba(15, 23, 42, 0.08),
+            inset 0 4px 12px rgba(37, 99, 235, 0.03);
+        }
+
+        /* Top mobile status bar + Dynamic Island */
+        .mobile-status-bar {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: 12px 6px 14px;
+          margin-bottom: 0.45rem;
+          position: relative;
+        }
+        .mobile-status-time {
+          font-size: 11px;
+          font-weight: 800;
+          color: #0f172a;
+          letter-spacing: 0.01em;
+          font-variant-numeric: tabular-nums;
+        }
+        .mobile-dynamic-island {
+          width: 92px;
+          height: 23px;
+          border-radius: 999px;
+          background: #090d16;
+          display: flex;
+          align-items: center;
+          justify-content: flex-end;
+          padding-right: 7px;
+          box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
+        }
+        .mobile-island-lens {
+          width: 9px;
+          height: 9px;
+          border-radius: 50%;
+          background: radial-gradient(circle at 35% 35%, #3b82f6 0%, #1e3a8a 45%, #020617 100%);
+          box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.08);
+        }
+        .mobile-status-icons {
+          display: flex;
+          align-items: center;
+          gap: 5px;
+          color: #0f172a;
+        }
+        .mobile-signal-bars {
+          display: flex;
+          align-items: flex-end;
+          gap: 1.5px;
+          height: 9px;
+        }
+        .mobile-signal-bars span {
+          width: 2px;
+          border-radius: 1px;
+          background: #0f172a;
+        }
+        .mobile-battery {
+          display: flex;
+          align-items: center;
+          gap: 1px;
+        }
+        .mobile-battery-body {
+          width: 18px;
+          height: 9.5px;
+          border: 1.4px solid #0f172a;
+          border-radius: 3px;
+          padding: 1px;
+          display: flex;
+        }
+        .mobile-battery-fill {
+          width: 100%;
+          height: 100%;
+          border-radius: 1px;
+          background: #10b981;
+        }
+        .mobile-battery-cap {
+          width: 1.5px;
+          height: 4px;
+          border-radius: 0 1px 1px 0;
+          background: #0f172a;
+        }
+
+        /* Bottom iOS-style home indicator */
+        .mobile-home-indicator {
+          width: 112px;
+          height: 4px;
+          border-radius: 999px;
+          background: #cbd5e1;
+          margin: 1.25rem auto 0;
+        }
+
+        @media (max-width: 900px) {
+          .mobile-phone-frame { max-width: 356px; border-radius: 40px; padding: 9px; }
+          .login-form-block { border-radius: 31px; padding: 0 1.2rem 1.2rem; }
+        }
+
+        /* top app accent strip inside mobile header */
         .login-form-block::before {
           content: '';
-          display: block;
-          height: 3px;
-          border-radius: 3px 3px 0 0;
-          background: linear-gradient(90deg, #2563eb, #60a5fa);
-          margin: -2.25rem -2rem 1.75rem;
-          border-radius: 19px 19px 0 0;
+          position: absolute;
+          top: 0;
+          left: 0;
+          right: 0;
+          height: 3.5px;
+          background: linear-gradient(90deg, #2563eb, #6366f1, #38bdf8);
         }
 
         .login-heading {
@@ -681,12 +816,12 @@ export default function Login() {
           font-size: .8rem; color: #64748b; line-height: 1.5; margin: 0 0 1.6rem;
         }
         .otp-boxes {
-          display: flex; gap: .55rem; justify-content: center; margin: 1.5rem 0;
+          display: flex; gap: .4rem; justify-content: center; margin: 1.25rem 0;
         }
         .otp-box {
-          width: 44px; height: 52px;
-          border: 2px solid #dbeafe; border-radius: 10px;
-          background: #f8faff; font-size: 1.4rem; font-weight: 800;
+          width: 41px; height: 48px;
+          border: 2px solid #dbeafe; border-radius: 12px;
+          background: #f8faff; font-size: 1.25rem; font-weight: 800;
           color: #0f172a; text-align: center;
           outline: none; transition: border-color .18s, box-shadow .18s;
           font-family: inherit;
@@ -879,24 +1014,52 @@ export default function Login() {
             </div>
           </div>
 
-          {/* centred form block */}
+          {/* centred mobile frame interface */}
           <div className="login-form-wrap">
-            <div className="login-form-block">
-
-              {/* Heading & Step Pill */}
-              <div className="mb-5">
-                <div className="flex items-center gap-2 mb-1.5">
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide bg-blue-50 text-blue-700 border border-blue-200/80">
-                    {otpToken ? 'Step 2 of 2' : 'Step 1 of 2'}
-                  </span>
-                  <span className="text-xs text-slate-400 font-medium">
-                    {otpToken ? 'Account Credentials' : 'Identity Verification'}
-                  </span>
+            <div className="mobile-phone-frame">
+              <div className="login-form-block">
+                {/* Mobile Status Bar & Dynamic Island */}
+                <div className="mobile-status-bar" aria-hidden="true">
+                  <span className="mobile-status-time">{clockTime}</span>
+                  <div className="mobile-dynamic-island">
+                    <span className="mobile-island-lens" />
+                  </div>
+                  <div className="mobile-status-icons">
+                    <div className="mobile-signal-bars">
+                      <span style={{ height: '3.5px' }} />
+                      <span style={{ height: '5.5px' }} />
+                      <span style={{ height: '7.5px' }} />
+                      <span style={{ height: '9px' }} />
+                    </div>
+                    <div className="mobile-battery">
+                      <div className="mobile-battery-body">
+                        <div className="mobile-battery-fill" />
+                      </div>
+                      <div className="mobile-battery-cap" />
+                    </div>
+                  </div>
                 </div>
-                <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                  {otpToken ? 'Sign In' : 'Verification'}
-                </h2>
-              </div>
+
+                {/* Heading & Step Pill */}
+                <div className="mb-4 pt-1">
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <div className="flex items-center gap-2">
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide bg-blue-50 text-blue-700 border border-blue-200/80">
+                        {otpToken ? 'Step 2 of 2' : 'Step 1 of 2'}
+                      </span>
+                      <span className="text-[11px] text-slate-400 font-semibold">
+                        {otpToken ? 'Account Credentials' : 'Identity Verification'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1" aria-hidden="true">
+                      <span className={`h-1.5 rounded-full transition-all ${!otpToken ? 'w-4 bg-blue-600' : 'w-1.5 bg-emerald-500'}`} />
+                      <span className={`h-1.5 rounded-full transition-all ${otpToken ? 'w-4 bg-blue-600' : 'w-1.5 bg-slate-200'}`} />
+                    </div>
+                  </div>
+                  <h2 className="text-xl font-black text-slate-900 tracking-tight">
+                    {otpToken ? 'Sign In' : 'Verification'}
+                  </h2>
+                </div>
 
               {/* Session timeout notice */}
               {location.state?.sessionExpired && !serverError && (
@@ -1136,6 +1299,10 @@ export default function Login() {
                   </button>
                 </form>
               )}
+
+                {/* Bottom Home Gesture Bar */}
+                <div className="mobile-home-indicator" aria-hidden="true" />
+              </div>
             </div>
           </div>
 
