@@ -32,19 +32,72 @@ function Starburst() {
   );
 }
 
-/* ─── Decorative curved SVG lines for left panel ───────────────── */
-function CurvedLines() {
+/* ─── 3D Concentric Cone Rings Artwork (matching showcase UI) ─── */
+function ConcentricConeArt() {
+  const rings = Array.from({ length: 16 }, (_, idx) => {
+    const t = idx / 15; // 0 (bottom wide) -> 1 (top apex)
+    const rx = 185 * (1 - t * 0.94);
+    const ry = Math.max(3.5, 42 * (1 - t * 0.91));
+    const cy = 415 - idx * 19.5;
+    const strokeW = Math.max(4, 15 - t * 9);
+    return { rx, ry, cy, strokeW, idx };
+  });
+
   return (
     <svg
-      className="absolute inset-0 h-full w-full pointer-events-none"
-      viewBox="0 0 600 700" preserveAspectRatio="xMidYMid slice"
-      fill="none" xmlns="http://www.w3.org/2000/svg"
+      className="w-full h-full max-w-[440px] max-h-[470px] drop-shadow-[0_24px_35px_rgba(12,10,24,0.45)]"
+      viewBox="0 0 440 480"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
     >
-      <ellipse cx="580" cy="80" rx="340" ry="340" stroke="white" strokeWidth="1.2" opacity="0.14" />
-      <ellipse cx="580" cy="80" rx="260" ry="260" stroke="white" strokeWidth="1.2" opacity="0.14" />
-      <ellipse cx="580" cy="80" rx="180" ry="180" stroke="white" strokeWidth="1.2" opacity="0.14" />
-      <ellipse cx="580" cy="80" rx="100" ry="100" stroke="white" strokeWidth="1.2" opacity="0.14" />
+      <defs>
+        <radialGradient id="cone-floor" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#d99b78" stopOpacity="0.48" />
+          <stop offset="65%" stopColor="#8f6ea8" stopOpacity="0.18" />
+          <stop offset="100%" stopColor="#2e2640" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id="ring-metal" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#d9c6be" />
+          <stop offset="30%" stopColor="#b8becb" />
+          <stop offset="65%" stopColor="#858c9c" />
+          <stop offset="100%" stopColor="#9fa8d6" />
+        </linearGradient>
+        <linearGradient id="ring-highlight" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="#f1f5f9" stopOpacity="0.72" />
+          <stop offset="100%" stopColor="#475569" stopOpacity="0.2" />
+        </linearGradient>
+      </defs>
+      <ellipse cx="220" cy="422" rx="205" ry="52" fill="url(#cone-floor)" />
+      {rings.map(({ rx, ry, cy, strokeW, idx }) => (
+        <g key={idx}>
+          <ellipse
+            cx="220"
+            cy={cy + 3}
+            rx={rx}
+            ry={ry}
+            stroke="rgba(18, 16, 30, 0.35)"
+            strokeWidth={strokeW}
+          />
+          <ellipse
+            cx="220"
+            cy={cy}
+            rx={rx}
+            ry={ry}
+            stroke="url(#ring-metal)"
+            strokeWidth={strokeW}
+          />
+          <ellipse
+            cx="220"
+            cy={cy - strokeW * 0.14}
+            rx={Math.max(2, rx - 1)}
+            ry={Math.max(1.5, ry - 1)}
+            stroke="url(#ring-highlight)"
+            strokeWidth={Math.max(1.2, strokeW * 0.25)}
+          />
+        </g>
+      ))}
+      <polygon points="220,96 207,132 233,132" fill="url(#ring-metal)" opacity="0.95" />
     </svg>
   );
 }
@@ -61,7 +114,7 @@ const FloatingInput = React.forwardRef(function FloatingInput({
         className={[
           'login-field__wrap',
           hasError ? 'login-field__wrap--error' : '',
-          disabled ? 'opacity-60 bg-slate-100 cursor-not-allowed' : '',
+          disabled ? 'opacity-60 cursor-not-allowed' : '',
         ].join(' ')}
       >
         <input
@@ -121,18 +174,6 @@ export default function Login() {
   const emailRef = useRef(null);
   const passwordRef = useRef(null);
   const otpRefs = [useRef(), useRef(), useRef(), useRef(), useRef(), useRef()];
-  const [clockTime, setClockTime] = useState(() =>
-    new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
-  );
-
-  useEffect(() => {
-    const id = setInterval(() => {
-      setClockTime(
-        new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
-      );
-    }, 30000);
-    return () => clearInterval(id);
-  }, []);
 
   // Always clear any active session when opening /login so credentials are required fresh
   React.useEffect(() => {
@@ -273,57 +314,147 @@ export default function Login() {
         /* font */
         .login-root * { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
 
-        /* ── layout ── */
+        /* ── outer midnight backdrop + centered showcase frame ── */
         .login-root {
-          display: grid;
-          grid-template-columns: 1.05fr 1fr;
           min-height: 100dvh;
-          background: #fff;
-        }
-        @media (max-width: 900px) {
-          .login-root { grid-template-columns: 1fr; }
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: clamp(0.85rem, 2.5vw, 2rem);
+          background-color: #161327;
+          background-image:
+            radial-gradient(ellipse 65% 55% at 15% 15%, rgba(92, 102, 232, 0.22) 0%, transparent 65%),
+            radial-gradient(ellipse 60% 55% at 88% 85%, rgba(194, 120, 92, 0.16) 0%, transparent 65%),
+            linear-gradient(145deg, #1b1730 0%, #141222 55%, #110f1b 100%);
         }
 
-        /* ── LEFT PANEL ── */
-        .login-hero {
+        .login-showcase-shell {
           position: relative;
+          width: 100%;
+          max-width: 1040px;
+          min-height: 615px;
+          display: grid;
+          grid-template-columns: 1fr 1.04fr;
+          background: #1d1f27;
+          border-radius: 28px;
+          border: 3px solid rgba(255, 255, 255, 0.94);
+          box-shadow:
+            0 32px 70px -15px rgba(5, 4, 15, 0.72),
+            0 0 0 1px rgba(99, 102, 241, 0.2);
+          overflow: hidden;
+          padding: 0.95rem;
+          gap: 0.75rem;
+        }
+        .login-showcase-notch {
+          position: absolute;
+          top: 0;
+          left: 50%;
+          transform: translateX(-50%);
+          width: 96px;
+          height: 11px;
+          background: rgba(255, 255, 255, 0.95);
+          border-radius: 0 0 9px 9px;
+          z-index: 10;
+          pointer-events: none;
+        }
+        @media (max-width: 900px) {
+          .login-showcase-shell {
+            grid-template-columns: 1fr;
+            min-height: auto;
+            max-width: 460px;
+            border-radius: 24px;
+            padding: 0.75rem;
+          }
+          .login-showcase-notch { width: 72px; height: 9px; }
+        }
+
+        /* ── LEFT FORM PANEL (#1d1f27 obsidian surface) ── */
+        .login-form-panel {
           display: flex;
           flex-direction: column;
           justify-content: space-between;
-          padding: clamp(2rem, 5vw, 4rem);
+          background: #1d1f27;
+          padding: clamp(1rem, 2.4vw, 1.75rem) clamp(1rem, 3vw, 2.25rem);
+          color: #f8fafc;
+          color-scheme: dark;
+        }
+
+        .login-topbar {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 0.75rem;
+          flex-wrap: wrap;
+        }
+
+        .login-wordmark {
+          font-size: 0.92rem;
+          font-weight: 800;
+          letter-spacing: -0.02em;
+          line-height: 1.1;
+          color: #f8fafc;
+        }
+
+        .login-status {
+          display: inline-flex;
+          align-items: center;
+          gap: 0.4rem;
+          font-size: 0.7rem;
+          color: #cbd5e1;
+          background: #252834;
+          border: 1px solid #35394a;
+          padding: 0.28rem 0.65rem;
+          border-radius: 999px;
+        }
+        .login-status__dot {
+          width: 7px; height: 7px;
+          border-radius: 50%;
+          background: #22c55e;
+          flex-shrink: 0;
+          box-shadow: 0 0 0 2px rgba(34,197,94,.25);
+          animation: pulse-dot 2s ease-in-out infinite;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .login-status__dot { animation: none; }
+        }
+        @keyframes pulse-dot {
+          0%, 100% { box-shadow: 0 0 0 2px rgba(34,197,94,.25); }
+          50%       { box-shadow: 0 0 0 5px rgba(34,197,94,.0); }
+        }
+
+        /* Left-aligned clean form wrapper matching mockup */
+        .login-form-wrap {
+          flex: 1;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 1.5rem 0;
+        }
+        .login-form-block {
+          width: 100%;
+          max-width: 345px;
+        }
+
+        /* ── RIGHT VISUAL ARTWORK PANEL (matching warm amber-purple-indigo card) ── */
+        .login-visual-card {
+          position: relative;
+          border-radius: 20px;
           overflow: hidden;
-          background: linear-gradient(160deg, #2b4bd0 0%, #1b34a8 55%, #0f2487 100%);
-          /* radial glow top-left */
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+          padding: clamp(1.5rem, 3vw, 2.25rem);
+          background-color: #2f283b;
           background-image:
-            radial-gradient(ellipse 70% 55% at 0% 0%, #3b5bdb 0%, transparent 65%),
-            linear-gradient(160deg, #2b4bd0 0%, #1b34a8 55%, #0f2487 100%);
-          box-shadow: 12px 0 40px -10px rgba(15,36,135,.35);
+            radial-gradient(ellipse 85% 70% at 12% 82%, rgba(217, 134, 92, 0.76) 0%, transparent 62%),
+            radial-gradient(ellipse 75% 70% at 92% 28%, rgba(92, 102, 232, 0.78) 0%, transparent 62%),
+            radial-gradient(ellipse 55% 45% at 50% 0%, rgba(45, 36, 56, 0.9) 0%, transparent 70%),
+            linear-gradient(155deg, #2b2434 0%, #4b3d54 48%, #3c3a62 100%);
+          box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
           color: #fff;
         }
         @media (max-width: 900px) {
-          .login-hero { padding: 2.5rem 1.75rem 2rem; }
-        }
-
-        .login-hero__content {
-          position: relative;
-          z-index: 1;
-          display: flex;
-          flex-direction: column;
-          gap: 1.5rem;
-          margin: auto 0;
-          padding: 3rem 0;
-          max-width: 34ch;
-        }
-        @media (max-width: 900px) {
-          .login-hero__content { padding: 2rem 0 1.5rem; max-width: 100%; }
-        }
-
-        .login-hero__heading {
-          font-size: clamp(40px, 5vw, 62px);
-          font-weight: 800;
-          line-height: 1.05;
-          letter-spacing: -0.03em;
-          margin: 0;
+          .login-visual-card { display: none; }
         }
 
         .login-hero__wave {
@@ -342,324 +473,66 @@ export default function Login() {
           100% { transform: rotate(0deg); }
         }
 
-        .login-hero__desc {
-          margin: 0;
-          font-size: 1rem;
-          line-height: 1.65;
-          color: #dbe4ff;
-          max-width: 40ch;
-        }
-
-        .login-hero__footer {
-          position: relative;
-          z-index: 1;
-          font-size: 0.72rem;
-          color: rgba(219,228,255,.65);
-          border-top: 1px solid rgba(255,255,255,.15);
-          padding-top: 1.25rem;
-        }
-
-        /* ══════════════════════════════════════════
-           RIGHT PANEL — always light, never dark
-        ══════════════════════════════════════════ */
-        .login-form-panel {
-          display: flex;
-          flex-direction: column;
-          /* soft blue-white gradient background */
-          background: linear-gradient(155deg, #f0f4ff 0%, #e8effe 40%, #f5f8ff 100%);
-          color-scheme: light;
-        }
-
-        .login-topbar {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          padding: clamp(1.25rem, 2.5vw, 1.75rem) clamp(1.5rem, 5vw, 3rem);
-        }
-
-        .login-wordmark {
-          font-size: 1.15rem;
-          font-weight: 800;
-          letter-spacing: -0.025em;
-          line-height: 1;
-        }
-        .login-wordmark__sharp { color: #0f172a; }
-        .login-wordmark__plus  { color: #2563eb; }
-
-        .login-status {
-          display: flex;
-          align-items: center;
-          gap: 0.4rem;
-          font-size: 0.72rem;
-          color: #475569;
-          background: rgba(255,255,255,.75);
-          border: 1px solid #dbeafe;
-          padding: 0.3rem 0.7rem;
-          border-radius: 999px;
-          backdrop-filter: blur(4px);
-        }
-        .login-status__dot {
-          width: 7px; height: 7px;
-          border-radius: 50%;
-          background: #22c55e;
-          flex-shrink: 0;
-          box-shadow: 0 0 0 2px rgba(34,197,94,.25);
-          animation: pulse-dot 2s ease-in-out infinite;
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .login-status__dot { animation: none; }
-        }
-        @keyframes pulse-dot {
-          0%, 100% { box-shadow: 0 0 0 2px rgba(34,197,94,.25); }
-          50%       { box-shadow: 0 0 0 5px rgba(34,197,94,.0); }
-        }
-
-        /* centred mobile phone frame */
-        .login-form-wrap {
-          flex: 1;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          padding: 1rem clamp(1rem, 3vw, 2rem);
-        }
-
-        /* Smartphone hardware chassis (portrait proportions) */
-        .mobile-phone-frame {
-          position: relative;
-          width: 100%;
-          max-width: 314px;
-          padding: 10px;
-          border-radius: 46px;
-          background: linear-gradient(145deg, #1e293b 0%, #0f172a 45%, #334155 100%);
-          box-shadow:
-            0 25px 60px -15px rgba(15, 23, 42, 0.4),
-            0 12px 28px -8px rgba(37, 99, 235, 0.24),
-            0 0 0 1px rgba(148, 163, 184, 0.35),
-            inset 0 1px 2px rgba(255, 255, 255, 0.25);
-        }
-        /* Side hardware power / volume keys */
-        .mobile-phone-frame::before {
-          content: '';
-          position: absolute;
-          right: -3px;
-          top: 130px;
-          width: 3px;
-          height: 56px;
-          border-radius: 0 3px 3px 0;
-          background: linear-gradient(180deg, #475569, #1e293b);
-        }
-        .mobile-phone-frame::after {
-          content: '';
-          position: absolute;
-          left: -3px;
-          top: 112px;
-          width: 3px;
-          height: 36px;
-          border-radius: 3px 0 0 3px;
-          background: linear-gradient(180deg, #475569, #1e293b);
-          box-shadow: 0 48px 0 #334155;
-        }
-
-        /* Inner portrait screen container */
-        .login-form-block {
-          position: relative;
-          width: 100%;
-          min-height: 525px;
-          display: flex;
-          flex-direction: column;
-          background: linear-gradient(180deg, #ffffff 0%, #f5f8ff 100%);
-          border-radius: 36px;
-          padding: 0 1.25rem 1rem;
-          overflow: hidden;
-          box-shadow:
-            inset 0 0 0 1px rgba(15, 23, 42, 0.08),
-            inset 0 4px 12px rgba(37, 99, 235, 0.03);
-        }
-
-        .mobile-screen-body {
-          flex: 1;
-          display: flex;
-          flex-direction: column;
-          justify-content: center;
-          padding: 0.75rem 0;
-        }
-
-        /* Top mobile status bar + Dynamic Island */
-        .mobile-status-bar {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          padding: 12px 6px 14px;
-          margin-bottom: 0.45rem;
-          position: relative;
-        }
-        .mobile-status-time {
-          font-size: 11px;
-          font-weight: 800;
-          color: #0f172a;
-          letter-spacing: 0.01em;
-          font-variant-numeric: tabular-nums;
-        }
-        .mobile-dynamic-island {
-          width: 92px;
-          height: 23px;
-          border-radius: 999px;
-          background: #090d16;
-          display: flex;
-          align-items: center;
-          justify-content: flex-end;
-          padding-right: 7px;
-          box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
-        }
-        .mobile-island-lens {
-          width: 9px;
-          height: 9px;
-          border-radius: 50%;
-          background: radial-gradient(circle at 35% 35%, #3b82f6 0%, #1e3a8a 45%, #020617 100%);
-          box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.08);
-        }
-        .mobile-status-icons {
-          display: flex;
-          align-items: center;
-          gap: 5px;
-          color: #0f172a;
-        }
-        .mobile-signal-bars {
-          display: flex;
-          align-items: flex-end;
-          gap: 1.5px;
-          height: 9px;
-        }
-        .mobile-signal-bars span {
-          width: 2px;
-          border-radius: 1px;
-          background: #0f172a;
-        }
-        .mobile-battery {
-          display: flex;
-          align-items: center;
-          gap: 1px;
-        }
-        .mobile-battery-body {
-          width: 18px;
-          height: 9.5px;
-          border: 1.4px solid #0f172a;
-          border-radius: 3px;
-          padding: 1px;
-          display: flex;
-        }
-        .mobile-battery-fill {
-          width: 100%;
-          height: 100%;
-          border-radius: 1px;
-          background: #10b981;
-        }
-        .mobile-battery-cap {
-          width: 1.5px;
-          height: 4px;
-          border-radius: 0 1px 1px 0;
-          background: #0f172a;
-        }
-
-        /* Bottom iOS-style home indicator */
-        .mobile-home-indicator {
-          width: 112px;
-          height: 4px;
-          border-radius: 999px;
-          background: #cbd5e1;
-          margin: 1.25rem auto 0;
-        }
-
-        @media (max-width: 900px) {
-          .mobile-phone-frame { max-width: 304px; border-radius: 40px; padding: 9px; }
-          .login-form-block { min-height: 495px; border-radius: 31px; padding: 0 1.1rem 0.95rem; }
-        }
-
-        /* top app accent strip inside mobile header */
-        .login-form-block::before {
-          content: '';
-          position: absolute;
-          top: 0;
-          left: 0;
-          right: 0;
-          height: 3.5px;
-          background: linear-gradient(90deg, #2563eb, #6366f1, #38bdf8);
-        }
-
-        .login-heading {
-          font-size: 1.5rem;
-          font-weight: 800;
-          color: #0f172a;
-          letter-spacing: -0.025em;
-          margin: 0 0 0.35rem;
-        }
-        .login-subtext {
-          font-size: 0.8rem;
-          color: #64748b;
-          line-height: 1.55;
-          margin: 0 0 1.5rem;
-        }
-
-        /* ── floating-label fields ── */
-        .login-field { margin-bottom: 1.25rem; }
+        /* ── dark floating-label fields ── */
+        .login-field { margin-bottom: 1rem; }
 
         .login-field__wrap {
           position: relative;
-          background: #f8faff;
-          border: 1.5px solid #dbeafe;
-          border-radius: 10px;
+          background: #232632;
+          border: 1.25px solid #35394a;
+          border-radius: 9px;
           transition: border-color .2s, box-shadow .2s, background .2s;
         }
         .login-field__wrap:focus-within {
-          border-color: #2563eb;
-          background: #fff;
-          box-shadow: 0 0 0 3px rgba(37,99,235,.1);
+          border-color: #5b68f6;
+          background: #272a38;
+          box-shadow: 0 0 0 3px rgba(91,104,246,.2);
         }
         .login-field__wrap--error {
-          border-color: #dc2626 !important;
-          box-shadow: 0 0 0 3px rgba(220,38,38,.08) !important;
+          border-color: #ef4444 !important;
+          box-shadow: 0 0 0 3px rgba(239,68,68,.16) !important;
         }
 
         .login-field__input {
           display: block;
           width: 100%;
-          padding: 1.45rem 2.5rem 0.5rem 0.9rem;
+          padding: 1.4rem 2.5rem 0.45rem 0.85rem;
           background: transparent;
           border: none;
           outline: none;
-          font-size: 0.875rem;
-          color: #0f172a;
+          font-size: 0.85rem;
+          color: #f8fafc;
           font-family: inherit;
-          border-radius: 10px;
+          border-radius: 9px;
         }
         .login-field__input:-webkit-autofill {
-          -webkit-box-shadow: 0 0 0 100px #f8faff inset;
-          -webkit-text-fill-color: #0f172a;
+          -webkit-box-shadow: 0 0 0 100px #232632 inset;
+          -webkit-text-fill-color: #f8fafc;
         }
 
         .login-field__label {
           position: absolute;
-          left: 0.9rem;
+          left: 0.85rem;
           top: 50%;
           transform: translateY(-50%);
-          font-size: 0.875rem;
-          color: #64748b;
+          font-size: 0.82rem;
+          color: #8b92a8;
           pointer-events: none;
           transition: top .18s, font-size .18s, color .18s, transform .18s;
         }
         .login-field__input:focus + .login-field__label,
         .login-field__input:not(:placeholder-shown) + .login-field__label,
         .login-field__label--filled {
-          top: 0.5rem;
+          top: 0.45rem;
           transform: translateY(0);
-          font-size: 0.68rem;
-          color: #2563eb;
+          font-size: 0.66rem;
+          color: #818cf8;
           font-weight: 700;
           letter-spacing: .02em;
         }
         .login-field__wrap--error .login-field__input:focus + .login-field__label,
         .login-field__wrap--error .login-field__input:not(:placeholder-shown) + .login-field__label,
-        .login-field__wrap--error .login-field__label--filled { color: #dc2626; }
+        .login-field__wrap--error .login-field__label--filled { color: #f87171; }
 
         .login-field__suffix {
           position: absolute;
@@ -674,71 +547,71 @@ export default function Login() {
           border: none;
           cursor: pointer;
           padding: 0.3rem;
-          color: #94a3b8;
+          color: #8b92a8;
           display: flex;
           align-items: center;
           border-radius: 6px;
           transition: color .15s;
         }
-        .login-field__suffix button:hover { color: #2563eb; }
+        .login-field__suffix button:hover { color: #c7d2fe; }
         .login-field__suffix button:focus-visible {
-          outline: 2px solid #2563eb;
+          outline: 2px solid #5b68f6;
           outline-offset: 2px;
         }
 
         .login-field__error {
           margin: 0.3rem 0 0 0.15rem;
           font-size: 0.7rem;
-          color: #dc2626;
+          color: #f87171;
         }
 
-        /* ── banners ── */
+        /* ── dark banners ── */
         .login-server-error {
           display: flex;
           align-items: flex-start;
           gap: 0.5rem;
-          background: #fef2f2;
-          border: 1px solid #fecaca;
-          border-radius: 10px;
+          background: rgba(239, 68, 68, 0.14);
+          border: 1px solid rgba(248, 113, 113, 0.35);
+          border-radius: 9px;
           padding: 0.65rem 0.85rem;
-          font-size: 0.78rem;
-          color: #dc2626;
-          margin-bottom: 1.2rem;
+          font-size: 0.76rem;
+          color: #fecaca;
+          margin-bottom: 1rem;
         }
         .login-timeout-banner {
-          background: #fffbeb;
-          border: 1px solid #fde68a;
-          border-radius: 10px;
+          background: rgba(245, 158, 11, 0.14);
+          border: 1px solid rgba(251, 191, 36, 0.35);
+          border-radius: 9px;
           padding: 0.65rem 0.85rem;
-          font-size: 0.78rem;
-          color: #92400e;
-          margin-bottom: 1.2rem;
+          font-size: 0.76rem;
+          color: #fde68a;
+          margin-bottom: 1rem;
         }
 
-        /* ── primary button ── */
+        /* ── periwinkle-indigo primary CTA button matching mockup ── */
         .login-btn-primary {
           display: flex;
           align-items: center;
           justify-content: center;
           gap: 0.5rem;
           width: 100%;
-          height: 50px;
-          background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+          height: 46px;
+          background: linear-gradient(135deg, #5e6bf7 0%, #4e5be3 100%);
           color: #fff;
-          font-size: 0.9rem;
+          font-size: 0.87rem;
           font-weight: 700;
           font-family: inherit;
           border: none;
-          border-radius: 10px;
+          border-radius: 8px;
           cursor: pointer;
-          transition: opacity .18s, transform .1s, box-shadow .18s;
-          box-shadow: 0 4px 14px rgba(37,99,235,.4), 0 1px 3px rgba(37,99,235,.3);
-          margin-top: 0.5rem;
+          transition: filter .18s, transform .1s, box-shadow .18s;
+          box-shadow: 0 8px 22px rgba(88, 101, 242, 0.38);
+          margin-top: 0.35rem;
           letter-spacing: .01em;
         }
         .login-btn-primary:hover:not(:disabled) {
-          opacity: .92;
-          box-shadow: 0 6px 20px rgba(37,99,235,.45), 0 2px 6px rgba(37,99,235,.3);
+          filter: brightness(1.07);
+          box-shadow: 0 10px 26px rgba(88, 101, 242, 0.48);
           transform: translateY(-1px);
         }
         .login-btn-primary:active:not(:disabled) { transform: scale(.988) translateY(0); }
@@ -827,94 +700,75 @@ export default function Login() {
           font-size: .8rem; color: #64748b; line-height: 1.5; margin: 0 0 1.6rem;
         }
         .otp-boxes {
-          display: flex; gap: .32rem; justify-content: center; margin: 1.1rem 0;
+          display: flex; gap: .45rem; justify-content: flex-start; margin: 1.1rem 0;
         }
         .otp-box {
-          width: 38px; height: 46px;
-          border: 2px solid #dbeafe; border-radius: 10px;
-          background: #f8faff; font-size: 1.15rem; font-weight: 800;
-          color: #0f172a; text-align: center;
-          outline: none; transition: border-color .18s, box-shadow .18s;
+          width: 44px; height: 50px;
+          border: 1.5px solid #35394a; border-radius: 9px;
+          background: #232632; font-size: 1.25rem; font-weight: 800;
+          color: #f8fafc; text-align: center;
+          outline: none; transition: border-color .18s, box-shadow .18s, background .18s;
           font-family: inherit;
         }
-        .otp-box:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.12); background: #fff; }
+        .otp-box:focus { border-color: #5b68f6; box-shadow: 0 0 0 3px rgba(91,104,246,.22); background: #272a38; }
         .otp-resend {
-          text-align: center; font-size: .76rem; color: #64748b; margin-top: .5rem;
+          text-align: center; font-size: .76rem; color: #94a3b8; margin-top: .5rem;
         }
         .otp-resend button {
-          color: #2563eb; font-weight: 700; background: none; border: none;
+          color: #818cf8; font-weight: 700; background: none; border: none;
           cursor: pointer; font-family: inherit; font-size: .76rem;
         }
-        .otp-resend button:disabled { color: #94a3b8; cursor: default; }
-        .otp-verified-badge {
-          display: inline-flex; align-items: center; gap: .4rem;
-          background: #f0fdf4; border: 1px solid #bbf7d0;
-          color: #166534; border-radius: 999px; padding: .25rem .75rem;
-          font-size: .72rem; font-weight: 700; margin-bottom: 1.2rem;
-        }
+        .otp-resend button:disabled { color: #64748b; cursor: default; }
         .phone-input-wrap {
-          display: flex; align-items: center; gap: .5rem;
-          background: #f8faff; border: 1.5px solid #dbeafe;
-          border-radius: 10px; transition: border-color .2s, box-shadow .2s;
-          padding: 0 .9rem;
+          display: flex; align-items: center; gap: .55rem;
+          background: #232632; border: 1.25px solid #35394a;
+          border-radius: 9px; transition: border-color .2s, box-shadow .2s, background .2s;
+          padding: 0 .85rem;
         }
         .phone-input-wrap:focus-within {
-          border-color: #2563eb; background: #fff;
-          box-shadow: 0 0 0 3px rgba(37,99,235,.1);
+          border-color: #5b68f6; background: #272a38;
+          box-shadow: 0 0 0 3px rgba(91,104,246,.2);
         }
         .phone-input-wrap input {
           flex: 1; border: none; outline: none; background: transparent;
-          font-size: .875rem; color: #0f172a; padding: 1.1rem 0;
+          font-size: .86rem; color: #f8fafc; padding: 0.92rem 0;
           font-family: inherit;
         }
-
-        /* ── forgot password ── */
-        .login-forgot {
-          margin-top: 1rem;
-          text-align: center;
-          font-size: 0.77rem;
-          color: #64748b;
+        .phone-input-wrap input::placeholder {
+          color: #6b7280;
         }
-        .login-forgot span {
-          color: #2563eb;
-          font-weight: 700;
-          cursor: pointer;
-          text-decoration: none;
-        }
-        .login-forgot span:hover { text-decoration: underline; }
 
-        /* ── right panel footer ── */
+        /* ── dark footer inside left panel ── */
         .login-footer {
-          padding: 0.9rem clamp(1.5rem, 5vw, 3rem) 1.25rem;
-          border-top: 1px solid rgba(219,234,254,.7);
-          font-size: 0.71rem;
-          color: #64748b;
-          background: rgba(255,255,255,.5);
+          padding-top: 0.95rem;
+          border-top: 1px solid #2b2e3b;
+          font-size: 0.7rem;
+          color: #8b92a8;
         }
         .login-footer__top {
           display: flex;
           flex-wrap: wrap;
           align-items: center;
-          gap: 0.4rem 0.9rem;
-          margin-bottom: 0.5rem;
+          gap: 0.4rem 0.75rem;
+          margin-bottom: 0.4rem;
         }
-        .login-footer__name { font-weight: 700; color: #0f172a; }
+        .login-footer__name { font-weight: 700; color: #f1f5f9; }
         .login-footer__pills { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
         .login-pill {
           display: inline-flex;
           align-items: center;
           gap: 0.25rem;
-          padding: 0.18rem 0.55rem;
+          padding: 0.16rem 0.55rem;
           border-radius: 999px;
-          font-size: 0.67rem;
+          font-size: 0.66rem;
           font-weight: 700;
           text-decoration: none;
           transition: filter .15s;
         }
-        .login-pill:hover { filter: brightness(.92); }
-        .login-pill--tg { background: #e0f2fe; color: #0369a1; }
-        .login-pill--wa { background: #dcfce7; color: #166534; }
-        .login-footer__phone { font-variant-numeric: tabular-nums; color: #0f172a; font-weight: 600; font-size: 0.73rem; }
+        .login-pill:hover { filter: brightness(1.15); }
+        .login-pill--tg { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.25); }
+        .login-pill--wa { background: rgba(52, 211, 153, 0.14); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.25); }
+        .login-footer__phone { font-variant-numeric: tabular-nums; color: #e2e8f0; font-weight: 600; font-size: 0.72rem; }
         .login-footer__bottom {
           display: flex;
           align-items: center;
@@ -923,409 +777,357 @@ export default function Login() {
           gap: 0.35rem;
         }
         .login-footer__support {
-          color: #2563eb;
+          color: #818cf8;
           font-weight: 700;
           cursor: pointer;
           text-decoration: none;
-          font-size: 0.71rem;
+          font-size: 0.7rem;
         }
         .login-footer__support:hover { text-decoration: underline; }
-        .login-footer__auth { font-size: 0.68rem; color: #94a3b8; font-weight: 600; }
-
-        /* ── dark mode: keep the right panel always light ──────── */
-        @media (prefers-color-scheme: dark) {
-          /* force light on every element inside the right panel */
-          .login-form-panel,
-          .login-form-panel * {
-            color-scheme: light;
-          }
-          /* panel background stays the same light blue gradient */
-          .login-form-panel {
-            background: linear-gradient(155deg, #f0f4ff 0%, #e8effe 40%, #f5f8ff 100%);
-          }
-        }
+        .login-footer__auth { font-size: 0.67rem; color: #64748b; font-weight: 600; }
       `}</style>
 
       <div className="login-root notranslate">
+        <div className="login-showcase-shell">
+          <div className="login-showcase-notch" aria-hidden="true" />
 
-        {/* ════════════════════ LEFT — HERO ════════════════════ */}
-        <section className="login-hero" aria-label="Application branding">
-          <CurvedLines />
-
-          {/* logo */}
-          <div style={{ position: 'relative', zIndex: 1 }}>
-            <div className="h-16 w-16 rounded-2xl bg-white p-2 shadow-2xl ring-2 ring-white/30 flex items-center justify-center overflow-hidden">
-              {companyInfo?.companyLogo ? (
-                <img src={companyInfo.companyLogo} alt={companyInfo.companyName} className="h-full w-full object-contain" />
-              ) : (
-                <img src="/logo.png" alt={companyInfo?.companyName || "Sharp Plus"} className="h-full w-full object-contain" />
-              )}
-            </div>
-          </div>
-
-          {/* headline + body */}
-          <div className="login-hero__content">
-            <h1 className="login-hero__heading">
-              Hello<br />
-              {companyInfo?.companyName || 'Sharp Plus'}!&nbsp;
-              <span className="login-hero__wave" role="img" aria-label="waving hand">👋</span>
-            </h1>
-            <p className="login-hero__desc">
-              Run every store and branch from one desk. Receive goods, cost recipes,
-              approve vouchers and balance the stock ledger without the paperwork.
-            </p>
-          </div>
-
-          {/* left footer */}
-          <footer className="login-hero__footer">
-            © 2026 {companyInfo?.companyName || 'Sharp Plus Trading'}. All rights reserved.
-          </footer>
-        </section>
-
-        {/* ════════════════════ RIGHT — FORM ════════════════════ */}
-        <main className="login-form-panel">
-
-          {/* top bar */}
-          <div className="login-topbar flex items-center justify-between gap-2">
-            <span className="login-wordmark font-black text-slate-900 truncate" aria-label={companyInfo?.companyName || "Sharp Plus"}>
-              {companyInfo?.companyName || "Sharp Plus"}
-            </span>
-            <div className="flex items-center gap-2 sm:gap-3">
-              <Link
-                to="/register"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition border border-indigo-200 shadow-sm"
-              >
-                <Building2 size={13} className="text-indigo-600" />
-                <span>Register Company</span>
-                <ArrowRight size={13} />
-              </Link>
-              {backendStatus === 'online' ? (
-                <div className="login-status hidden sm:flex" aria-live="polite">
-                  <span className="login-status__dot" aria-hidden="true" />
-                  System online
+          {/* ════════════════════ LEFT — DARK AUTH FORM COLUMN ════════════════════ */}
+          <main className="login-form-panel">
+            {/* top bar matching logo + utility pills */}
+            <div className="login-topbar">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="h-8 w-8 rounded-full bg-[#5b68f6] p-1 flex items-center justify-center shadow-md shadow-indigo-500/30 shrink-0 overflow-hidden">
+                  <img
+                    src={companyInfo?.companyLogo || '/logo.png'}
+                    alt={companyInfo?.companyName || 'Sharp Plus'}
+                    className="h-full w-full object-contain rounded-full"
+                  />
                 </div>
-              ) : backendStatus === 'offline' ? (
-                <div className="login-status hidden sm:flex border-rose-200 bg-rose-50/90 text-rose-700 font-semibold" aria-live="polite">
-                  <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" aria-hidden="true" />
-                  <span>Backend offline (Port 5000)</span>
-                  <button
-                    type="button"
-                    onClick={checkBackendHealth}
-                    className="ml-1 text-[11px] font-bold underline text-rose-800 hover:text-rose-950 cursor-pointer"
-                  >
-                    Retry
-                  </button>
-                </div>
-              ) : (
-                <div className="login-status hidden sm:flex border-amber-200 bg-amber-50/90 text-amber-700 font-semibold" aria-live="polite">
-                  <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0" aria-hidden="true" />
-                  <span>Connecting…</span>
-                </div>
-              )}
-            </div>
-          </div>
+                <span className="login-wordmark truncate" aria-label={companyInfo?.companyName || 'Sharp Plus'}>
+                  {companyInfo?.companyName || 'Sharp Plus'}
+                </span>
+              </div>
 
-          {/* centred mobile frame interface */}
-          <div className="login-form-wrap">
-            <div className="mobile-phone-frame">
-              <div className="login-form-block">
-                {/* Mobile Status Bar & Dynamic Island */}
-                <div className="mobile-status-bar" aria-hidden="true">
-                  <span className="mobile-status-time">{clockTime}</span>
-                  <div className="mobile-dynamic-island">
-                    <span className="mobile-island-lens" />
+              <div className="flex items-center gap-2">
+                <Link
+                  to="/register"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#252834] hover:bg-[#2d3140] text-indigo-300 text-[11px] font-bold transition border border-[#35394a]"
+                >
+                  <Building2 size={12} className="text-indigo-400" />
+                  <span>Register</span>
+                  <ArrowRight size={11} />
+                </Link>
+                {backendStatus === 'online' ? (
+                  <div className="login-status hidden sm:inline-flex" aria-live="polite">
+                    <span className="login-status__dot" aria-hidden="true" />
+                    <span>Online</span>
                   </div>
-                  <div className="mobile-status-icons">
-                    <div className="mobile-signal-bars">
-                      <span style={{ height: '3.5px' }} />
-                      <span style={{ height: '5.5px' }} />
-                      <span style={{ height: '7.5px' }} />
-                      <span style={{ height: '9px' }} />
-                    </div>
-                    <div className="mobile-battery">
-                      <div className="mobile-battery-body">
-                        <div className="mobile-battery-fill" />
-                      </div>
-                      <div className="mobile-battery-cap" />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mobile-screen-body">
-                  {/* Heading & Step Pill */}
-                  <div className="mb-6 text-center">
-                    <div className="mx-auto mb-3 h-12 w-12 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-lg shadow-blue-500/25">
-                      {otpToken ? <Lock size={20} /> : <ShieldCheck size={22} />}
-                    </div>
-                    <div className="flex items-center justify-center gap-1.5 mb-2">
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200/80">
-                        {otpToken ? 'Step 2 of 2' : 'Step 1 of 2'}
-                      </span>
-                      <div className="flex items-center gap-1" aria-hidden="true">
-                        <span className={`h-1.5 rounded-full transition-all ${!otpToken ? 'w-4 bg-blue-600' : 'w-1.5 bg-emerald-500'}`} />
-                        <span className={`h-1.5 rounded-full transition-all ${otpToken ? 'w-4 bg-blue-600' : 'w-1.5 bg-slate-200'}`} />
-                      </div>
-                    </div>
-                    <h2 className="text-xl font-black text-slate-900 tracking-tight">
-                      {otpToken ? 'Sign In' : 'Verification'}
-                    </h2>
-                  </div>
-
-                  {/* Session timeout notice */}
-                  {location.state?.sessionExpired && !serverError && (
-                    <div className="login-timeout-banner" role="alert">
-                      <strong>Session timeout —</strong> Signed out after {location.state?.timeoutMinutes || 2}m of inactivity.
-                    </div>
-                  )}
-
-                  {/* Server error */}
-                  {serverError && (
-                    <div className="login-server-error" role="alert">
-                      <span aria-hidden="true">⚠</span>
-                      <span>{serverError}</span>
-                    </div>
-                  )}
-
-                  {!otpToken ? (
-                    /* ── STEP 1: Verification ── */
-                    <div className="space-y-4">
-                      {step === 'phone' ? (
-                        <form onSubmit={handleRequestOtp} className="space-y-4">
-                          {otpError && (
-                            <div className="login-server-error" role="alert">
-                              <span aria-hidden="true">⚠</span>
-                              <span>{otpError}</span>
-                            </div>
-                          )}
-
-                          <div className="space-y-1.5">
-                            <label className="text-xs font-bold text-slate-700 block">Phone Number</label>
-                            <div className="phone-input-wrap">
-                              <Phone size={15} style={{ color: '#94a3b8', flexShrink: 0 }} />
-                              <input
-                                type="tel"
-                                value={phone}
-                                onChange={(e) => { setPhone(e.target.value); setOtpError(''); }}
-                                placeholder="09XXXXXXXX"
-                                autoComplete="off"
-                                required
-                                autoFocus
-                              />
-                            </div>
-                          </div>
-
-                          <button
-                            type="submit"
-                            disabled={otpLoading}
-                            className="login-btn-primary"
-                          >
-                            {otpLoading ? (
-                              <><span className="login-spinner" aria-hidden="true" />Sending Code…</>
-                            ) : (
-                              <span className="flex items-center justify-center gap-2">
-                                <span>Send Verification Code</span>
-                                <ArrowRight size={15} />
-                              </span>
-                            )}
-                          </button>
-                        </form>
-                      ) : (
-                        <form onSubmit={handleVerifyOtp} className="space-y-4">
-                          <div className="flex items-center justify-center">
-                            <span className="text-[11px] font-mono font-bold text-blue-700 bg-blue-50 border border-blue-200 px-3 py-1 rounded-full">
-                              {phone}
-                            </span>
-                          </div>
-
-                          {otpError && (
-                            <div className="login-server-error" role="alert">
-                              <span aria-hidden="true">⚠</span>
-                              <span>{otpError}</span>
-                            </div>
-                          )}
-
-                      <div className="otp-boxes my-3">
-                        {[0, 1, 2, 3, 4, 5].map((idx) => (
-                          <input
-                            key={idx}
-                            ref={otpRefs[idx]}
-                            type="text"
-                            inputMode="numeric"
-                            maxLength={1}
-                            value={otp[idx] || ''}
-                            onChange={(e) => handleOtpKey(idx, e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Backspace' && !otp[idx] && idx > 0) {
-                                otpRefs[idx - 1]?.current?.focus();
-                              }
-                            }}
-                            onPaste={(e) => {
-                              const text = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
-                              if (text) {
-                                setOtp(text);
-                                setTimeout(() => otpRefs[Math.min(text.length, 5)]?.current?.focus(), 0);
-                              }
-                              e.preventDefault();
-                            }}
-                            className="otp-box"
-                            autoFocus={idx === 0}
-                            aria-label={`OTP digit ${idx + 1}`}
-                          />
-                        ))}
-                      </div>
-
-                      <button
-                        type="submit"
-                        disabled={otpLoading || otp.length < 6}
-                        className="login-btn-primary"
-                      >
-                        {otpLoading ? (
-                          <><span className="login-spinner" aria-hidden="true" />Verifying code…</>
-                        ) : (
-                          <span className="flex items-center justify-center gap-1.5">
-                            <span>Verify Code &amp; Continue</span>
-                            <ArrowRight size={16} />
-                          </span>
-                        )}
-                      </button>
-
-                      <div className="otp-resend flex items-center justify-between text-xs pt-1">
-                        {resendTimer > 0 ? (
-                          <span className="text-slate-400">Resend in {resendTimer}s</span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={handleRequestOtp}
-                            className="text-blue-600 font-bold hover:underline"
-                          >
-                            Resend Telegram Code
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => { setStep('phone'); setOtp(''); setOtpError(''); }}
-                          className="text-slate-500 hover:text-slate-800 underline"
-                        >
-                          Change phone
-                        </button>
-                      </div>
-                    </form>
-                  )}
-                </div>
-              ) : (
-                /* ── STEP 2: Then type username and password to access the system ── */
-                <form onSubmit={handleSubmit} noValidate>
-                  <div className="mb-4 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between text-xs shadow-2xs">
-                    <span className="flex items-center gap-1.5 font-bold text-emerald-800">
-                      <CheckCircle2 size={15} className="text-emerald-600 shrink-0" />
-                      <span>Bot Verified: {phone || 'Authorized Session'}</span>
-                    </span>
+                ) : backendStatus === 'offline' ? (
+                  <div className="login-status border-rose-500/40 bg-rose-500/10 text-rose-300 font-semibold" aria-live="polite">
+                    <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" aria-hidden="true" />
+                    <span>Offline</span>
                     <button
                       type="button"
-                      onClick={() => { setOtpToken(''); setStep('phone'); setOtp(''); setOtpError(''); }}
-                      className="text-[11px] text-slate-500 hover:text-slate-800 underline font-semibold"
+                      onClick={checkBackendHealth}
+                      className="ml-1 text-[10px] font-bold underline text-rose-200 hover:text-white cursor-pointer"
                     >
-                      Re-verify
+                      Retry
                     </button>
                   </div>
+                ) : (
+                  <div className="login-status border-amber-500/40 bg-amber-500/10 text-amber-300 font-semibold" aria-live="polite">
+                    <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0" aria-hidden="true" />
+                    <span>Connecting</span>
+                  </div>
+                )}
+              </div>
+            </div>
 
-                  <FloatingInput
-                    ref={emailRef}
-                    id="login-email"
-                    label="Username / Email"
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    autoComplete="off"
-                    required
-                    hasError={touched.email && !email.trim()}
-                    errorMsg="Enter your username or email."
-                  />
-
-                  <FloatingInput
-                    ref={passwordRef}
-                    id="login-password"
-                    label="Password"
-                    type={showPw ? 'text' : 'password'}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    autoComplete="current-password"
-                    required
-                    hasError={touched.password && !password}
-                    errorMsg="Enter your password."
-                    suffix={
-                      <button
-                        type="button"
-                        onClick={() => setShowPw((v) => !v)}
-                        aria-label={showPw ? 'Hide password' : 'Show password'}
-                      >
-                        {showPw ? <EyeOff size={17} /> : <Eye size={17} />}
-                      </button>
-                    }
-                  />
-
-                  <button
-                    id="login-submit"
-                    type="submit"
-                    disabled={loading}
-                    className="login-btn-primary"
-                    aria-busy={loading}
-                  >
-                    {loading ? (
-                      <><span className="login-spinner" aria-hidden="true" />Accessing system…</>
-                    ) : (
-                      <span className="flex items-center justify-center gap-1.5">
-                        <span>Sign In to System</span>
-                        <ArrowRight size={16} />
-                      </span>
-                    )}
-                  </button>
-                </form>
-              )}
+            {/* left-aligned auth form container */}
+            <div className="login-form-wrap">
+              <div className="login-form-block">
+                <div className="mb-5">
+                  <div className="flex items-center gap-2 mb-2.5">
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-[#272b3b] text-[#818cf8] border border-[#393f56]">
+                      {otpToken ? 'Step 2 of 2' : 'Step 1 of 2'}
+                    </span>
+                    <div className="flex items-center gap-1" aria-hidden="true">
+                      <span className={`h-1.5 rounded-full transition-all ${!otpToken ? 'w-4 bg-[#5b68f6]' : 'w-1.5 bg-emerald-500'}`} />
+                      <span className={`h-1.5 rounded-full transition-all ${otpToken ? 'w-4 bg-[#5b68f6]' : 'w-1.5 bg-[#35394a]'}`} />
+                    </div>
+                  </div>
+                  <h2 className="text-2xl font-extrabold text-white tracking-tight flex items-center gap-2">
+                    <span>{otpToken ? 'Welcome Back' : 'Verification'}</span>
+                    <span className="login-hero__wave text-xl" role="img" aria-label="waving hand">👋</span>
+                  </h2>
                 </div>
 
-                {/* Bottom Home Gesture Bar */}
-                <div className="mobile-home-indicator" aria-hidden="true" />
+                {location.state?.sessionExpired && !serverError && (
+                  <div className="login-timeout-banner" role="alert">
+                    <strong>Session timeout —</strong> Signed out after {location.state?.timeoutMinutes || 2}m of inactivity.
+                  </div>
+                )}
+
+                {serverError && (
+                  <div className="login-server-error" role="alert">
+                    <span aria-hidden="true">⚠</span>
+                    <span>{serverError}</span>
+                  </div>
+                )}
+
+                {!otpToken ? (
+                  <div className="space-y-4">
+                    {step === 'phone' ? (
+                      <form onSubmit={handleRequestOtp} className="space-y-4">
+                        {otpError && (
+                          <div className="login-server-error" role="alert">
+                            <span aria-hidden="true">⚠</span>
+                            <span>{otpError}</span>
+                          </div>
+                        )}
+
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-semibold text-slate-400 block">Phone Number *</label>
+                          <div className="phone-input-wrap">
+                            <Phone size={15} style={{ color: '#6b7280', flexShrink: 0 }} />
+                            <input
+                              type="tel"
+                              value={phone}
+                              onChange={(e) => { setPhone(e.target.value); setOtpError(''); }}
+                              placeholder="09XXXXXXXX"
+                              autoComplete="off"
+                              required
+                              autoFocus
+                            />
+                          </div>
+                        </div>
+
+                        <button
+                          type="submit"
+                          disabled={otpLoading}
+                          className="login-btn-primary"
+                        >
+                          {otpLoading ? (
+                            <><span className="login-spinner" aria-hidden="true" />Sending Code…</>
+                          ) : (
+                            <span className="flex items-center justify-center gap-2">
+                              <span>Send Verification Code</span>
+                              <ArrowRight size={15} />
+                            </span>
+                          )}
+                        </button>
+                      </form>
+                    ) : (
+                      <form onSubmit={handleVerifyOtp} className="space-y-4">
+                        <div className="flex items-center">
+                          <span className="text-[11px] font-mono font-bold text-indigo-300 bg-[#252834] border border-[#35394a] px-3 py-1 rounded-full">
+                            {phone}
+                          </span>
+                        </div>
+
+                        {otpError && (
+                          <div className="login-server-error" role="alert">
+                            <span aria-hidden="true">⚠</span>
+                            <span>{otpError}</span>
+                          </div>
+                        )}
+
+                        <div className="otp-boxes my-3">
+                          {[0, 1, 2, 3, 4, 5].map((idx) => (
+                            <input
+                              key={idx}
+                              ref={otpRefs[idx]}
+                              type="text"
+                              inputMode="numeric"
+                              maxLength={1}
+                              value={otp[idx] || ''}
+                              onChange={(e) => handleOtpKey(idx, e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Backspace' && !otp[idx] && idx > 0) {
+                                  otpRefs[idx - 1]?.current?.focus();
+                                }
+                              }}
+                              onPaste={(e) => {
+                                const text = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
+                                if (text) {
+                                  setOtp(text);
+                                  setTimeout(() => otpRefs[Math.min(text.length, 5)]?.current?.focus(), 0);
+                                }
+                                e.preventDefault();
+                              }}
+                              className="otp-box"
+                              autoFocus={idx === 0}
+                              aria-label={`OTP digit ${idx + 1}`}
+                            />
+                          ))}
+                        </div>
+
+                        <button
+                          type="submit"
+                          disabled={otpLoading || otp.length < 6}
+                          className="login-btn-primary"
+                        >
+                          {otpLoading ? (
+                            <><span className="login-spinner" aria-hidden="true" />Verifying code…</>
+                          ) : (
+                            <span className="flex items-center justify-center gap-1.5">
+                              <span>Verify Code &amp; Continue</span>
+                              <ArrowRight size={16} />
+                            </span>
+                          )}
+                        </button>
+
+                        <div className="otp-resend flex items-center justify-between text-xs pt-1">
+                          {resendTimer > 0 ? (
+                            <span className="text-slate-500">Resend in {resendTimer}s</span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={handleRequestOtp}
+                              className="text-indigo-400 font-bold hover:underline"
+                            >
+                              Resend Telegram Code
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => { setStep('phone'); setOtp(''); setOtpError(''); }}
+                            className="text-slate-400 hover:text-white underline"
+                          >
+                            Change phone
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
+                ) : (
+                  /* ── STEP 2: Username & Password ── */
+                  <form onSubmit={handleSubmit} noValidate>
+                    <div className="mb-4 p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between text-xs">
+                      <span className="flex items-center gap-1.5 font-bold text-emerald-300">
+                        <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
+                        <span>Verified: {phone || 'Authorized Session'}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => { setOtpToken(''); setStep('phone'); setOtp(''); setOtpError(''); }}
+                        className="text-[11px] text-slate-400 hover:text-white underline font-semibold"
+                      >
+                        Re-verify
+                      </button>
+                    </div>
+
+                    <FloatingInput
+                      ref={emailRef}
+                      id="login-email"
+                      label="Username / Email *"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      autoComplete="off"
+                      required
+                      hasError={touched.email && !email.trim()}
+                      errorMsg="Enter your username or email."
+                    />
+
+                    <FloatingInput
+                      ref={passwordRef}
+                      id="login-password"
+                      label="Password *"
+                      type={showPw ? 'text' : 'password'}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      autoComplete="current-password"
+                      required
+                      hasError={touched.password && !password}
+                      errorMsg="Enter your password."
+                      suffix={
+                        <button
+                          type="button"
+                          onClick={() => setShowPw((v) => !v)}
+                          aria-label={showPw ? 'Hide password' : 'Show password'}
+                        >
+                          {showPw ? <EyeOff size={17} /> : <Eye size={17} />}
+                        </button>
+                      }
+                    />
+
+                    <button
+                      id="login-submit"
+                      type="submit"
+                      disabled={loading}
+                      className="login-btn-primary"
+                      aria-busy={loading}
+                    >
+                      {loading ? (
+                        <><span className="login-spinner" aria-hidden="true" />Accessing system…</>
+                      ) : (
+                        <span className="flex items-center justify-center gap-1.5">
+                          <span>Sign In</span>
+                          <ArrowRight size={16} />
+                        </span>
+                      )}
+                    </button>
+                  </form>
+                )}
               </div>
             </div>
-          </div>
 
-          {/* right panel footer */}
-          <footer className="login-footer">
-            <div className="login-footer__top">
-              <span>Developed &amp; powered by <span className="login-footer__name">M*GH 1 Batch</span></span>
-              <div className="login-footer__pills">
-                <a
-                  href="https://t.me/+251918592028"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="login-pill login-pill--tg"
-                >
-                  Telegram
-                </a>
-                <a
-                  href="https://wa.me/251912627366"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="login-pill login-pill--wa"
-                >
-                  WhatsApp
-                </a>
-                <a href="tel:0912627366" className="login-footer__phone">0912627366</a>
+            {/* footer */}
+            <footer className="login-footer">
+              <div className="login-footer__top">
+                <span>Developed &amp; powered by <span className="login-footer__name">M*GH 1 Batch</span></span>
+                <div className="login-footer__pills">
+                  <a
+                    href="https://t.me/+251918592028"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="login-pill login-pill--tg"
+                  >
+                    Telegram
+                  </a>
+                  <a
+                    href="https://wa.me/251912627366"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="login-pill login-pill--wa"
+                  >
+                    WhatsApp
+                  </a>
+                  <a href="tel:0912627366" className="login-footer__phone">0912627366</a>
+                </div>
               </div>
-            </div>
-            <div className="login-footer__bottom">
-              <a
-                href={`mailto:${companyInfo?.systemEmail || 'support@Sharp Plus.com'}`}
-                className="login-footer__support"
-              >
-                Contact support
-              </a>
-              <span className="login-footer__auth">Authorized access only</span>
-            </div>
-          </footer>
+              <div className="login-footer__bottom">
+                <a
+                  href={`mailto:${companyInfo?.systemEmail || 'support@Sharp Plus.com'}`}
+                  className="login-footer__support"
+                >
+                  Contact support
+                </a>
+                <span className="login-footer__auth">Authorized access only</span>
+              </div>
+            </footer>
+          </main>
 
-        </main>
+          {/* ════════════════════ RIGHT — INSET VISUAL ART SHOWCASE ════════════════════ */}
+          <section className="login-visual-card" aria-label="Application showcase">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-white/75">
+              <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/15 backdrop-blur-xs">
+                {companyInfo?.companyName || 'Sharp Plus'}
+              </span>
+              <span className="text-white/60">© 2026</span>
+            </div>
+
+            <div className="flex-1 flex items-center justify-center py-2">
+              <ConcentricConeArt />
+            </div>
+
+            <div className="flex items-center justify-between text-[11px] text-white/70">
+              <span className="font-semibold tracking-wide">Inventory &amp; Accounting Suite</span>
+              <span className="text-white/55">v2.0</span>
+            </div>
+          </section>
+        </div>
       </div>
     </>
   );
