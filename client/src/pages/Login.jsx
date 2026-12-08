@@ -486,9 +486,10 @@ export default function Login() {
           border-radius: 18px;
           overflow: hidden;
           display: flex;
+          flex-direction: column;
           align-items: center;
-          justify-content: center;
-          padding: 1.25rem;
+          justify-content: space-between;
+          padding: 1.25rem 1.4rem 1rem;
           background-color: #362d3d;
           background-image:
             radial-gradient(ellipse 85% 75% at 10% 80%, rgba(186, 118, 86, 0.78) 0%, transparent 62%),
@@ -1100,20 +1101,30 @@ export default function Login() {
 
             {/* footer */}
             <footer className="login-footer">
-              <div className="login-footer__bottom">
+              <div className="login-footer__bottom justify-center text-center">
                 <span>Developed &amp; powered by <span className="login-footer__name">M*GH 1 Batch</span></span>
-                <span className="login-footer__auth">Authorized access only</span>
               </div>
             </footer>
           </main>
 
-          {/* ════════════════════ RIGHT — CLEAN VISUAL ART CARD (NO OVERLAY CLUTTER) ════════════════════ */}
+          {/* ════════════════════ RIGHT — VISUAL ART CARD ════════════════════ */}
           <section
             className={`login-visual-card ${otpToken ? 'login-visual-card--step2' : ''}`}
             aria-label="Application showcase"
           >
-            <div className="w-full h-full flex items-center justify-center">
+            <div className="w-full flex-1 flex items-center justify-center min-h-0">
               <ConcentricConeArt />
+            </div>
+            <div className="w-full flex items-center justify-between gap-3 pt-2">
+              <span className="text-xs font-bold tracking-wide text-white/85">
+                Authorized access only
+              </span>
+              <span
+                className="inline-flex h-11 w-11 rounded-full bg-white/15 border-2 border-white/45 backdrop-blur-md items-center justify-center text-[11px] font-black text-white tracking-tight shadow-lg shrink-0"
+                title="Version 1.0"
+              >
+                V_1.0
+              </span>
             </div>
           </section>
         </div>
