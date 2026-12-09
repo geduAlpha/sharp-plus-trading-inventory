@@ -1016,6 +1016,7 @@ export default function Reports({ defaultTab } = {}) {
   const [stockReportShown, setStockReportShown] = useState(false);
   const [stockFiltersPending, setStockFiltersPending] = useState(false);
   const [otherReportShown, setOtherReportShown] = useState(false);
+  const [reportError, setReportError] = useState('');
   const [appliedStockFilters, setAppliedStockFilters] = useState(null);
   const hasFilterMountedRef = useRef(false);
   const skipNextHideRef = useRef(false);
@@ -1190,6 +1191,7 @@ export default function Reports({ defaultTab } = {}) {
   const currentTab = TABS.find(t => t.key === tab) || TABS[1];
 
   const load = useCallback(async () => {
+    setReportError('');
     if (!currentTab?.endpoint) {
       setLoading(true);
       try {
@@ -1198,6 +1200,8 @@ export default function Reports({ defaultTab } = {}) {
         if (to) params.to = to;
         const res = await api.get('/reports/summary', { params });
         setData(res.data);
+      } catch (err) {
+        setReportError(err.response?.data?.message || err.message || 'Failed to load summary report.');
       } finally { setLoading(false); }
       return;
     }
@@ -1256,6 +1260,8 @@ export default function Reports({ defaultTab } = {}) {
       if (res.data?.stores) {
         setCatalogStores(prev => Array.from(new Set([...prev, ...res.data.stores.filter(s => s && s !== 'all')])));
       }
+    } catch (err) {
+      setReportError(err.response?.data?.message || err.message || 'Failed to load report data.');
     } finally { setLoading(false); }
   }, [
     tab, date, from, to, fromTime, toTime, selectedCategory, selectedStatus, stockSearch, currentTab,
@@ -1355,6 +1361,7 @@ export default function Reports({ defaultTab } = {}) {
       setExpandedBatches(batchMap);
     } catch (err) {
       console.error('Failed to load Serial BinCard data', err);
+      setReportError(err.response?.data?.message || err.message || 'Failed to load Serial BinCard data.');
     } finally {
       setSerialBinCardLoading(false);
     }
@@ -1479,7 +1486,10 @@ export default function Reports({ defaultTab } = {}) {
   });
 
   // Apply selected Stock Balance filters and make report results visible
-  const handleShowStockReport = () => {
+  const handleShowStockReport = (overrideSubTab = null, overrideViewMode = null) => {
+    const nextSubTab = typeof overrideSubTab === 'string' ? overrideSubTab : stockSubTab;
+    const nextViewMode = typeof overrideViewMode === 'string' ? overrideViewMode : balanceViewMode;
+    setReportError('');
     setAppliedStockFilters({
       gslFilter,
       selectedCategory,
@@ -1504,13 +1514,13 @@ export default function Reports({ defaultTab } = {}) {
     setStockFiltersPending(false);
     setStockReportShown(true);
     load();
-    if (stockSubTab === 'serial_bincard') {
+    if (nextSubTab === 'serial_bincard') {
       loadSerialBinCard();
     }
-    if (balanceViewMode === 'transactions') {
+    if (nextViewMode === 'transactions') {
       loadBalanceTransactions();
     }
-    if (balanceViewMode === 'monthly_summary') {
+    if (nextViewMode === 'monthly_summary') {
       loadMonthlyClosing(summaryYear);
     }
   };
@@ -2857,6 +2867,9 @@ export default function Reports({ defaultTab } = {}) {
                 onClick={() => {
                   setStockSubTab(st.id);
                   if (balanceViewMode !== 'detail') setBalanceViewMode('detail');
+                  if (!stockReportShown || !data || stockFiltersPending) {
+                    handleShowStockReport(st.id, 'detail');
+                  }
                 }}
                 className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
                   isActive
@@ -2887,7 +2900,11 @@ export default function Reports({ defaultTab } = {}) {
               type="button"
               onClick={() => {
                 setBalanceViewMode('transactions');
-                if (stockReportShown) loadBalanceTransactions();
+                if (!stockReportShown || !data || stockFiltersPending) {
+                  handleShowStockReport(stockSubTab, 'transactions');
+                } else {
+                  loadBalanceTransactions();
+                }
               }}
               className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
                 balanceViewMode === 'transactions'
@@ -2902,7 +2919,11 @@ export default function Reports({ defaultTab } = {}) {
               type="button"
               onClick={() => {
                 setBalanceViewMode('monthly_summary');
-                if (stockReportShown) loadMonthlyClosing(summaryYear);
+                if (!stockReportShown || !data || stockFiltersPending) {
+                  handleShowStockReport(stockSubTab, 'monthly_summary');
+                } else {
+                  loadMonthlyClosing(summaryYear);
+                }
               }}
               className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
                 balanceViewMode === 'monthly_summary'
@@ -2914,6 +2935,22 @@ export default function Reports({ defaultTab } = {}) {
               <Calendar size={13} /> <span>12-Month Evolution</span>
             </button>
           </div>
+        </div>
+      )}
+
+      {reportError && !loading && (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+          <div className="flex items-center gap-2 font-semibold">
+            <AlertCircle size={16} className="text-rose-600 shrink-0" />
+            <span>{reportError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => (tab === 'stock_balance' ? handleShowStockReport() : load())}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 font-bold cursor-pointer"
+          >
+            <RefreshCw size={12} /> Retry
+          </button>
         </div>
       )}
 

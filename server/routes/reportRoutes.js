@@ -18,10 +18,10 @@ const {
   getStockBalanceTransactions,
   getMonthlyClosingReport,
 } = require('../controllers/reportController');
-const { protect, authorizePermission } = require('../middleware/authMiddleware');
+const { protect, authorizeAnyPermission } = require('../middleware/authMiddleware');
 
 router.use(protect);
-router.use(authorizePermission('viewReports'));
+router.use(authorizeAnyPermission([['viewReports'], ['reports', 'view'], ['reports', 'read']]));
 
 // Stock Balance & Monthly Closing
 router.get('/stock-balance',                     getStockBalanceReport);

@@ -7,10 +7,10 @@ const {
   getSalesRecords,
   deleteSalesRecord,
 } = require('../controllers/analyticsController');
-const { protect, authorizePermission } = require('../middleware/authMiddleware');
+const { protect, authorizeAnyPermission } = require('../middleware/authMiddleware');
 
 router.use(protect);
-router.use(authorizePermission('viewReports'));
+router.use(authorizeAnyPermission([['viewReports'], ['reports', 'view'], ['reports', 'read'], ['analytics', 'view'], ['analytics', 'read']]));
 
 router.get('/pl',               getProfitLoss);
 router.get('/consumption',      getConsumption);
