@@ -778,7 +778,7 @@ export default function ThermalBillModal({ open, onClose, sale }) {
           {/* ────── MODE B: A4 Standard Invoice Document ────── */}
           {viewMode === 'a4' && (
             <div
-              className="relative w-full max-w-3xl bg-white text-slate-900 rounded-xl shadow-2xl p-5 sm:p-7 border border-slate-300 select-text my-2 overflow-hidden"
+              className="relative w-full max-w-3xl min-h-[820px] flex flex-col bg-white text-slate-900 rounded-xl shadow-2xl p-5 sm:p-7 border border-slate-300 select-text my-2 overflow-hidden"
               style={{ fontFamily: '"Segoe UI", Arial, sans-serif' }}
             >
               {/* Semi-transparent Diagonal Watermark: "Attachment" */}
@@ -801,7 +801,7 @@ export default function ThermalBillModal({ open, onClose, sale }) {
               </div>
 
               {/* Document Content Layer */}
-              <div className="relative z-10 flex flex-col justify-between">
+              <div className="relative z-10 flex-1 flex flex-col justify-between min-h-[760px]">
                 <div>
                   {/* Top Header Grid */}
                   <div className="flex flex-col sm:flex-row items-start justify-between gap-6 pb-2">
@@ -992,8 +992,8 @@ export default function ThermalBillModal({ open, onClose, sale }) {
                   </div>
                 </div>
 
-                {/* Bottom Workflow Operators, Notice, and Footer (Compact & Space-Optimized) */}
-                <div className="mt-3 pt-1">
+                {/* Bottom Workflow Operators, Notice, and Footer (Pinned to bottom/footer of bill frame) */}
+                <div className="mt-auto pt-6">
                   {/* Voucher Operators Section */}
                   <div className="font-bold text-slate-900 text-[10px] mb-1 uppercase tracking-wider">
                     Voucher Operators

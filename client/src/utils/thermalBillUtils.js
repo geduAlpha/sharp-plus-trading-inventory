@@ -539,20 +539,22 @@ export const exportBillToPDF = (sale, config = {}) => {
     doc.text(`ETB ${formatNumber(balance, 2)}`, 192, y + 37, { align: 'right' });
   }
 
-  // Voucher Operators Section (Prepared / Checked / Approved / Posted / Received)
-  y += summaryHeight + 10;
-  if (y > 230) {
+  // Voucher Operators Section — always aligned at the bottom/footer of the A4 page
+  const opsBoxH = checkedByName !== '—' || (postedByName !== '—' && postedByName !== approvedByName) ? 33 : 27;
+  const footerLineY = 282;
+  const noticeY = 278;
+  const opsBoxY = noticeY - 6 - opsBoxH;
+  const opsTitleY = opsBoxY - 3;
+
+  if (y + summaryHeight + 8 > opsTitleY) {
     doc.addPage();
-    y = 20;
   }
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(15, 23, 42);
-  doc.text('VOUCHER OPERATORS', 14, y);
+  doc.text('VOUCHER OPERATORS', 14, opsTitleY);
 
-  const opsBoxY = y + 2.5;
-  const opsBoxH = checkedByName !== '—' || (postedByName !== '—' && postedByName !== approvedByName) ? 33 : 27;
   doc.setFillColor(248, 250, 252);
   doc.roundedRect(14, opsBoxY, 182, opsBoxH, 2, 2, 'F');
   doc.setDrawColor(203, 213, 225);
@@ -616,11 +618,14 @@ export const exportBillToPDF = (sale, config = {}) => {
   doc.text('(Customer Acceptance)', 140, opsBoxY + 17.5);
   doc.text('Sign: ___________________', 140, opsBoxY + opsBoxH - 3.5);
 
-  // Notice below Voucher Operators
+  // Notice & Footer aligned at page bottom
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
   doc.setTextColor(15, 23, 42);
-  doc.text('INVALID WITHOUT FISCAL OR REFUND ATTACHED', 105, opsBoxY + opsBoxH + 7, { align: 'center' });
+  doc.text('INVALID WITHOUT FISCAL OR REFUND ATTACHED', 105, noticeY, { align: 'center' });
+
+  doc.setDrawColor(203, 213, 225);
+  doc.line(14, footerLineY, 196, footerLineY);
 
   // Footer & Machine Stamp
   doc.setFont('helvetica', 'normal');
@@ -1320,9 +1325,13 @@ export const openA4PrintWindow = (sale, config = {}) => {
           }
           .invoice-box {
             max-width: 800px;
+            min-height: 268mm;
             margin: 0 auto;
             position: relative;
             z-index: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
           }
           .header-grid {
             display: flex;
@@ -1450,8 +1459,9 @@ export const openA4PrintWindow = (sale, config = {}) => {
             white-space: nowrap;
           }
           .operators-section {
-            margin-top: 14px;
-            padding-top: 4px;
+            margin-top: auto;
+            padding-top: 18px;
+            page-break-inside: avoid;
           }
           .operators-title {
             font-weight: 800;
@@ -1689,7 +1699,7 @@ export const openA4PrintWindow = (sale, config = {}) => {
               </div>
             </div>
 
-            <div class="notice-text">INVALID WITHOUT FISCAL OR Refund ATTACHED</div>
+            <div class="notice-text">INVALID WITHOUT FISCAL OR REFUND ATTACHED</div>
             <div class="footer-divider"></div>
             <div class="footer-bar">
               <span>ERP System Made By ${orgName} System</span>
