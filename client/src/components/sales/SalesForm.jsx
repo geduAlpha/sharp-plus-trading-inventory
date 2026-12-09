@@ -1047,6 +1047,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
       setTimeout(() => setWorkflowSuccessMsg(''), 5000);
       loadRecentSales();
       loadMaterials();
+      if (!editingSale) fetchNextVoucherNo(salesMode);
     } catch (err) {
       const msg = err.response?.data?.message || 'Workflow action failed.';
       setApproveError(msg);
@@ -1078,6 +1079,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
       setTimeout(() => setWorkflowSuccessMsg(''), 5000);
       loadRecentSales();
       loadMaterials();
+      if (!editingSale) fetchNextVoucherNo(salesMode);
     } catch (err) {
       const msg = err.response?.data?.message || 'Bulk void failed';
       setPrivWarning({

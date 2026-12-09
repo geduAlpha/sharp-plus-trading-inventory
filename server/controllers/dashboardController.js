@@ -45,6 +45,7 @@ const getSummary = asyncHandler(async (req, res) => {
     weekTransactions,
     recentTransactions,
     salesTransactions,
+    voidedTransactions,
     salesRecords,
   ] = await Promise.all([
     RawMaterial.find({ isActive: true, deletedAt: null })
@@ -65,10 +66,12 @@ const getSummary = asyncHandler(async (req, res) => {
       date: { $gte: sevenDaysAgo },
       deletedAt: null,
       status: { $ne: 'voided' },
+      isVoided: { $ne: true },
     }).select('date type quantity items').lean(),
     StockTransaction.find({
       deletedAt: null,
       status: { $ne: 'voided' },
+      isVoided: { $ne: true },
     })
       .select('voucherType voucherNo type quantity totalAmount totalRevenue date createdAt material items supplier customerName performedBy paymentType reference')
       .populate('material', 'name unit')
@@ -82,7 +85,11 @@ const getSummary = asyncHandler(async (req, res) => {
       voucherType: { $in: ['cash_sale', 'cash_sales', 'credit_sale', 'credit_sales', 'sales_import'] },
       deletedAt: null,
       status: { $ne: 'voided' },
+      isVoided: { $ne: true },
     }).select('voucherType voucherNo reference paymentType totalAmount totalRevenue date createdAt customerName items').lean(),
+    StockTransaction.find({
+      $or: [{ deletedAt: { $ne: null } }, { status: 'voided' }, { isVoided: true }],
+    }).select('_id voucherNo').lean(),
     SalesRecord.find().select('voucherNo reference source totalRevenue totalAmount saleDate importDate createdAt stockTransaction').lean(),
   ]);
 
@@ -146,9 +153,19 @@ const getSummary = asyncHandler(async (req, res) => {
   }
 
   // 2. Process independent SalesRecords (POS/Excel reports) that have no companion StockTransaction
+  const voidedTxnIds = new Set((voidedTransactions || []).map((vt) => String(vt._id)));
+  const voidedVoucherNos = new Set(
+    (voidedTransactions || []).map((vt) => String(vt.voucherNo || '').trim().toUpperCase()).filter(Boolean)
+  );
+
   for (const sr of (salesRecords || [])) {
     const vNo = String(sr.voucherNo || '').trim().toUpperCase();
     const ref = String(sr.reference || '').trim().toUpperCase();
+
+    // Never count sales records belonging to voided/deleted transactions
+    if (sr.stockTransaction && voidedTxnIds.has(sr.stockTransaction.toString())) continue;
+    if (vNo && voidedVoucherNos.has(vNo)) continue;
+    if (ref && voidedVoucherNos.has(ref)) continue;
 
     // Prevent double counting if already processed via StockTransaction
     if (vNo && seenVoucherNos.has(vNo)) continue;

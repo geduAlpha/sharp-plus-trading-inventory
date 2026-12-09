@@ -33,7 +33,31 @@ const verifyUserPassword = async (userId, password) => {
   return ok ? user : null;
 };
 
-// ── Auto voucher number ───────────────────────────────────────────────
+// Active (non-voided, non-deleted) transaction filter used by sequence generators & counters
+const ACTIVE_TXN_FILTER = {
+  deletedAt: null,
+  status: { $nin: ['voided', 'deleted'] },
+  isVoided: { $ne: true },
+};
+
+// Clean up any companion SalesRecord linked to a voided/deleted StockTransaction
+const removeCompanionSalesRecords = async (txns = []) => {
+  const list = Array.isArray(txns) ? txns : [txns];
+  const ids = list.map((t) => t?._id).filter(Boolean);
+  const voucherNos = list.map((t) => String(t?.voucherNo || '').trim()).filter(Boolean);
+  if (!ids.length && !voucherNos.length) return;
+  try {
+    const SalesRecord = require('../models/SalesRecord');
+    const orClauses = [];
+    if (ids.length) orClauses.push({ stockTransaction: { $in: ids } });
+    if (voucherNos.length) orClauses.push({ voucherNo: { $in: voucherNos } });
+    await SalesRecord.deleteMany({ $or: orClauses });
+  } catch (err) {
+    console.warn('[removeCompanionSalesRecords] Warning:', err.message);
+  }
+};
+
+// ── Auto voucher number (ignores voided / cleared transactions; restarts at 00001 when empty) ──
 const generateVoucherNo = async (voucherType) => {
   const prefixes = {
     cash_grv: 'CGRV',
@@ -63,6 +87,7 @@ const generateVoucherNo = async (voucherType) => {
       : new RegExp(`^${prefix}-(\\d+)`, 'i'));
 
   const existing = await StockTransaction.find({
+    ...ACTIVE_TXN_FILTER,
     $or: [
       { voucherType: { $in: [voucherType, effectiveType] } },
       { voucherNo: prefixRegex },
@@ -70,6 +95,10 @@ const generateVoucherNo = async (voucherType) => {
   })
     .select('voucherNo')
     .lean();
+
+  if (existing.length === 0) {
+    return `${prefix}-00001`;
+  }
 
   let maxNum = 0;
   for (const doc of existing) {
@@ -92,9 +121,12 @@ const getNextVoucherNo = asyncHandler(async (req, res) => {
   res.json({ voucherNo: vNo });
 });
 
-// ── Auto Fiscal Serial (FS) Number for Sales ──────────────────────────────
+// ── Auto Fiscal Serial (FS) Number for Sales (ignores voided / cleared transactions) ──
 const generateFsNo = async () => {
-  const highest = await StockTransaction.findOne({ fsNumber: { $gt: 0 } })
+  const highest = await StockTransaction.findOne({
+    ...ACTIVE_TXN_FILTER,
+    fsNumber: { $gt: 0 },
+  })
     .sort({ fsNumber: -1 })
     .select('fsNumber')
     .lean();
@@ -104,6 +136,7 @@ const generateFsNo = async () => {
     nextFs = highest.fsNumber + 1;
   } else {
     const existing = await StockTransaction.find({
+      ...ACTIVE_TXN_FILTER,
       fsNo: { $exists: true, $ne: '' },
     })
       .select('fsNo')
@@ -121,6 +154,7 @@ const generateFsNo = async () => {
       nextFs = maxNum + 1;
     } else {
       const count = await StockTransaction.countDocuments({
+        ...ACTIVE_TXN_FILTER,
         voucherType: { $in: ['cash_sale', 'credit_sale', 'sales_import'] },
       });
       nextFs = count + 1;
@@ -1246,6 +1280,7 @@ const deleteTransaction = asyncHandler(async (req, res) => {
   transaction.deletedBy = req.user?.name || 'System';
   transaction.deletedFrom = 'transactions';
   await transaction.save();
+  await removeCompanionSalesRecords(transaction);
 
   tg.notifyTransactionDeleted(transaction, req.user);
   notify.push({ type: 'transaction', title: 'Transaction Deleted', message: `${req.user.name} deleted voucher ${transaction.voucherNo || transaction._id?.toString().slice(-6)}`, icon: '🗑️', link: '/transactions', severity: 'warning', userId: req.user._id });
@@ -1309,6 +1344,7 @@ const bulkDeleteTransactions = asyncHandler(async (req, res) => {
     transaction.deletedFrom = 'transactions';
     await transaction.save();
   }
+  await removeCompanionSalesRecords(transactions);
 
   invalidateDashboardCache();
   res.json({ message: `${ids.length} transaction(s) moved to recycle bin.` });
@@ -1370,6 +1406,7 @@ const restoreTransaction = asyncHandler(async (req, res) => {
 const permanentDeleteTransaction = asyncHandler(async (req, res) => {
   const transaction = await StockTransaction.findById(req.params.id);
   if (!transaction) { res.status(404); throw new Error('Transaction not found'); }
+  await removeCompanionSalesRecords(transaction);
   await transaction.deleteOne();
   invalidateDashboardCache();
   res.json({ message: 'Transaction permanently deleted.' });
@@ -1534,6 +1571,7 @@ const advanceTransaction = asyncHandler(async (req, res) => {
     txn.deletedAt = new Date();
     txn.deletedBy = actor.name || 'System';
     txn.deletedFrom = 'transactions';
+    await removeCompanionSalesRecords(txn);
   }
 
   await txn.save();

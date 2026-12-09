@@ -43,6 +43,7 @@ const getSecurityAuditReport = asyncHandler(async (req, res) => {
   const zeroingVouchers = await StockTransaction.find({
     voucherType: 'zeroing',
     deletedAt: null,
+    isVoided: { $ne: true },
   })
     .populate('performedBy', 'name role')
     .populate('approvedBy', 'name role')
@@ -179,6 +180,18 @@ const createZeroingVoucher = asyncHandler(async (req, res) => {
   originalTxn.zeroingReason = reason;
   originalTxn.status = 'voided';
   await originalTxn.save();
+
+  // Remove any companion SalesRecord so completed counts exclude this voided/zeroed voucher
+  try {
+    const SalesRecord = require('../models/SalesRecord');
+    const { invalidateDashboardCache } = require('./dashboardController');
+    const orClauses = [{ stockTransaction: originalTxn._id }];
+    if (originalTxn.voucherNo) orClauses.push({ voucherNo: originalTxn.voucherNo });
+    await SalesRecord.deleteMany({ $or: orClauses });
+    invalidateDashboardCache();
+  } catch (err) {
+    console.warn('[createZeroingVoucher] SalesRecord cleanup warning:', err.message);
+  }
 
   // 3. Reverse inventory movement if stock was previously deducted
   if (originalTxn.stockApplied && Array.isArray(originalTxn.items)) {

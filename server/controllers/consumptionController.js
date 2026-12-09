@@ -7,10 +7,25 @@ const { invalidateDashboardCache } = require('./dashboardController');
 const tg = require('../utils/telegramNotifier');
 const notify = require('../utils/notificationHelper');
 
-// ── Auto voucher number ───────────────────────────────────────────
+// ── Auto voucher number (ignores voided / cleared records; restarts at 00001 when empty) ──
 const generateVoucherNo = async () => {
-  const count = await Consumption.countDocuments();
-  return `CONS-${String(count + 1).padStart(5, '0')}`;
+  const active = await Consumption.find({
+    deletedAt: null,
+    status: { $ne: 'voided' },
+  }).select('voucherNo').lean();
+
+  if (!active.length) return 'CONS-00001';
+
+  let maxNum = 0;
+  for (const doc of active) {
+    const match = String(doc.voucherNo || '').match(/(\d+)/);
+    if (match) {
+      const val = parseInt(match[1], 10);
+      if (val > maxNum) maxNum = val;
+    }
+  }
+  const nextSeq = Math.max(maxNum + 1, active.length + 1);
+  return `CONS-${String(nextSeq).padStart(5, '0')}`;
 };
 
 // ── Helper: deduct Items based on product recipes ─────────

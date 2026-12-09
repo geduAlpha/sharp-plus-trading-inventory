@@ -59,6 +59,7 @@ const getUnclosedSalesStats = asyncHandler(async (req, res) => {
   const matchFilter = {
     deletedAt: null,
     status: { $ne: 'voided' },
+    isVoided: { $ne: true },
     salesClosingSession: null, // Vouchers that have not yet been closed
     voucherType: { $in: ['cash_sale', 'cash_sales', 'credit_sale', 'credit_sales', 'zeroing'] },
   };
