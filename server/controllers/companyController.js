@@ -964,8 +964,25 @@ const deleteCompany = asyncHandler(async (req, res) => {
     }
   }
 
-  // Deactivate associated users, remove isolated company settings and API keys, then delete company
-  await User.updateMany({ company: company._id }, { $set: { isActive: false } });
+  // Reassign any developer accounts pointing to this company back to the default root company
+  const defaultComp = await Company.findOne({ isDefault: true });
+  await User.updateMany(
+    { company: company._id, role: 'developer' },
+    {
+      $set: {
+        isActive: true,
+        company: defaultComp?._id || null,
+        companyName: defaultComp?.name || '',
+        tinNumber: defaultComp?.tinNumber || '',
+      },
+    }
+  );
+
+  // Deactivate non-developer company accounts (never lock out the acting user), remove isolated settings & API keys
+  await User.updateMany(
+    { company: company._id, role: { $ne: 'developer' }, _id: { $ne: req.user._id } },
+    { $set: { isActive: false } }
+  );
   await Setting.deleteMany({ company: company._id });
   await ApiKey.deleteMany({ company: company._id });
   await company.deleteOne();

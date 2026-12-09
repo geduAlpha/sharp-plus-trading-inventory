@@ -181,8 +181,22 @@ const loginUser = asyncHandler(async (req, res) => {
   }
 
   if (!user.isActive) {
-    res.status(403);
-    throw new Error('This account has been deactivated. Contact your administrator.');
+    if (user.role === 'developer') {
+      user.isActive = true;
+      if (user.company) {
+        const linkedCompany = await Company.findById(user.company).select('_id name tinNumber');
+        if (!linkedCompany) {
+          const defaultComp = await Company.findOne({ isDefault: true }).select('_id name tinNumber');
+          user.company = defaultComp?._id || null;
+          user.companyName = defaultComp?.name || '';
+          user.tinNumber = defaultComp?.tinNumber || '';
+        }
+      }
+      await user.save();
+    } else {
+      res.status(403);
+      throw new Error('This account has been deactivated. Contact your administrator.');
+    }
   }
 
   try {
@@ -431,8 +445,14 @@ const requestOtp = asyncHandler(async (req, res) => {
   if (!user) {
     const inactiveUser = await User.findOne({ phone: { $in: phoneVariants } });
     if (inactiveUser) {
-      res.status(403);
-      throw new Error('This registered account has been deactivated. Contact your administrator.');
+      if (inactiveUser.role === 'developer') {
+        inactiveUser.isActive = true;
+        await inactiveUser.save();
+        user = inactiveUser;
+      } else {
+        res.status(403);
+        throw new Error('This registered account has been deactivated. Contact your administrator.');
+      }
     }
   }
 
