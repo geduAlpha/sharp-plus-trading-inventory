@@ -427,6 +427,32 @@ export default function DeveloperConsole() {
     }
   };
 
+  // Delete non-default company
+  const handleDeleteCompany = async (comp) => {
+    if (comp.isDefault) {
+      showToast('Default root company cannot be deleted', 'error');
+      return;
+    }
+    const confirmed = window.confirm(
+      `Delete "${comp.name}" (TIN: ${comp.tinNumber || 'N/A'})?\nThis will deactivate its user accounts and remove its settings and API keys.`
+    );
+    if (!confirmed) return;
+
+    setActionLoading(true);
+    try {
+      await api.delete(`/companies/${comp._id}`);
+      showToast(`Company "${comp.name}" deleted.`);
+      setCompanies((prev) => prev.filter((c) => c._id !== comp._id));
+      if (selectedCompany?._id === comp._id) {
+        setSelectedCompany(null);
+      }
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Failed to delete company', 'error');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   // Filtered companies
   const filteredCompanies = useMemo(() => {
     return companies.filter((c) => {
@@ -441,8 +467,8 @@ export default function DeveloperConsole() {
         statusFilter === 'all'
           ? true
           : statusFilter === 'granted'
-          ? c.accessGranted === true
-          : c.accessGranted === false;
+            ? c.accessGranted === true
+            : c.accessGranted === false;
 
       return matchSearch && matchStatus;
     });
@@ -462,13 +488,12 @@ export default function DeveloperConsole() {
       {/* Toast Notification */}
       {toastMessage.text && (
         <div
-          className={`fixed top-4 right-4 z-50 px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 text-sm font-bold border transition-all ${
-            toastMessage.type === 'error'
-              ? 'bg-rose-50 text-rose-800 border-rose-200'
-              : toastMessage.type === 'warning'
+          className={`fixed top-4 right-4 z-50 px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 text-sm font-bold border transition-all ${toastMessage.type === 'error'
+            ? 'bg-rose-50 text-rose-800 border-rose-200'
+            : toastMessage.type === 'warning'
               ? 'bg-amber-50 text-amber-800 border-amber-200'
               : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-          }`}
+            }`}
         >
           {toastMessage.type === 'error' ? (
             <AlertCircle size={18} className="text-rose-600 shrink-0" />
@@ -524,33 +549,30 @@ export default function DeveloperConsole() {
         <div className="relative z-10 flex flex-wrap items-center gap-2 mt-6 pt-4 border-t border-slate-800/80">
           <button
             onClick={() => setActiveConsoleTab('companies')}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition ${
-              activeConsoleTab === 'companies'
-                ? 'bg-blue-600 text-white shadow-md'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
-            }`}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition ${activeConsoleTab === 'companies'
+              ? 'bg-blue-600 text-white shadow-md'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
+              }`}
           >
             <Building2 size={14} />
             <span>Companies &amp; Staff ({companies.length})</span>
           </button>
           <button
             onClick={() => setActiveConsoleTab('backup')}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition ${
-              activeConsoleTab === 'backup'
-                ? 'bg-blue-600 text-white shadow-md'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
-            }`}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition ${activeConsoleTab === 'backup'
+              ? 'bg-blue-600 text-white shadow-md'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
+              }`}
           >
             <Database size={14} />
             <span>System Backups &amp; Snapshots</span>
           </button>
           <button
             onClick={() => setActiveConsoleTab('recovery')}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition ${
-              activeConsoleTab === 'recovery'
-                ? 'bg-blue-600 text-white shadow-md'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
-            }`}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition ${activeConsoleTab === 'recovery'
+              ? 'bg-blue-600 text-white shadow-md'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
+              }`}
           >
             <RotateCcw size={14} />
             <span>Audited Record Recovery</span>
@@ -560,11 +582,10 @@ export default function DeveloperConsole() {
               setActiveConsoleTab('audit');
               fetchAuditLogs();
             }}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition ${
-              activeConsoleTab === 'audit'
-                ? 'bg-blue-600 text-white shadow-md'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
-            }`}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition ${activeConsoleTab === 'audit'
+              ? 'bg-blue-600 text-white shadow-md'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
+              }`}
           >
             <Activity size={14} />
             <span>Audit &amp; Security Trail</span>
@@ -573,344 +594,352 @@ export default function DeveloperConsole() {
       </div>
 
       {activeConsoleTab === 'companies' && (
-      <>
-      {/* Stats Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl bg-white p-5 border border-slate-200/80 shadow-sm flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-            <Building2 size={24} />
-          </div>
-          <div>
-            <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Companies</p>
-            <h3 className="text-2xl font-black text-slate-900">{stats.total}</h3>
-          </div>
-        </div>
+        <>
+          {/* Stats Cards */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="rounded-2xl bg-white p-5 border border-slate-200/80 shadow-sm flex items-center gap-4">
+              <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                <Building2 size={24} />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Companies</p>
+                <h3 className="text-2xl font-black text-slate-900">{stats.total}</h3>
+              </div>
+            </div>
 
-        <div className="rounded-2xl bg-white p-5 border border-slate-200/80 shadow-sm flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-            <ShieldCheck size={24} />
-          </div>
-          <div>
-            <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Access Granted</p>
-            <h3 className="text-2xl font-black text-emerald-600">{stats.granted}</h3>
-          </div>
-        </div>
+            <div className="rounded-2xl bg-white p-5 border border-slate-200/80 shadow-sm flex items-center gap-4">
+              <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                <ShieldCheck size={24} />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Access Granted</p>
+                <h3 className="text-2xl font-black text-emerald-600">{stats.granted}</h3>
+              </div>
+            </div>
 
-        <div className="rounded-2xl bg-white p-5 border border-slate-200/80 shadow-sm flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
-            <ShieldAlert size={24} />
-          </div>
-          <div>
-            <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Access Suspended</p>
-            <h3 className="text-2xl font-black text-rose-600">{stats.suspended}</h3>
-          </div>
-        </div>
+            <div className="rounded-2xl bg-white p-5 border border-slate-200/80 shadow-sm flex items-center gap-4">
+              <div className="w-12 h-12 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                <ShieldAlert size={24} />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Access Suspended</p>
+                <h3 className="text-2xl font-black text-rose-600">{stats.suspended}</h3>
+              </div>
+            </div>
 
-        <div className="rounded-2xl bg-white p-5 border border-slate-200/80 shadow-sm flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-            <Users size={24} />
+            <div className="rounded-2xl bg-white p-5 border border-slate-200/80 shadow-sm flex items-center gap-4">
+              <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                <Users size={24} />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Staff Members</p>
+                <h3 className="text-2xl font-black text-indigo-600">{stats.totalStaff}</h3>
+              </div>
+            </div>
           </div>
-          <div>
-            <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Staff Members</p>
-            <h3 className="text-2xl font-black text-indigo-600">{stats.totalStaff}</h3>
-          </div>
-        </div>
-      </div>
 
-      {/* Filter and Search Bar */}
-      <div className="rounded-2xl bg-white p-4 border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="relative flex-1 max-w-md">
-          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by company name, owner, TIN, or email..."
-            className="w-full pl-10 pr-4 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
-          />
-        </div>
+          {/* Filter and Search Bar */}
+          <div className="rounded-2xl bg-white p-4 border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="relative flex-1 max-w-md">
+              <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search by company name, owner, TIN, or email..."
+                className="w-full pl-10 pr-4 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
+              />
+            </div>
 
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-bold text-slate-500">Status:</span>
-          {['all', 'granted', 'suspended'].map((st) => (
-            <button
-              key={st}
-              onClick={() => setStatusFilter(st)}
-              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition capitalize ${
-                statusFilter === st
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              {st === 'granted' ? 'Access Granted' : st === 'suspended' ? 'Access Denied' : 'All'}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Companies List / Table */}
-      <div className="rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden">
-        <div className="p-4 border-b border-slate-200 bg-slate-50/60 flex items-center justify-between">
-          <h2 className="text-sm font-black text-slate-900 uppercase tracking-wider flex items-center gap-2">
-            <Building2 size={16} className="text-blue-600" />
-            <span>Registered Companies ({filteredCompanies.length})</span>
-          </h2>
-          <span className="text-xs text-slate-500 font-medium">
-            Click Give / Deny Access to toggle platform access in real time
-          </span>
-        </div>
-
-        {loading ? (
-          <div className="p-12 text-center text-slate-500 text-sm flex flex-col items-center gap-3">
-            <RefreshCw size={24} className="animate-spin text-blue-600" />
-            <span>Loading company directory...</span>
-          </div>
-        ) : filteredCompanies.length === 0 ? (
-          <div className="p-12 text-center text-slate-500 text-sm flex flex-col items-center gap-2">
-            <Building2 size={36} className="text-slate-300" />
-            <p className="font-bold text-slate-700">No companies found</p>
-            <p className="text-xs text-slate-400">
-              No registered companies match your filter or search criteria.
-            </p>
-          </div>
-        ) : (
-          <div className="divide-y divide-slate-100">
-            {filteredCompanies.map((comp) => {
-              const isGranted = comp.accessGranted !== false && comp.status !== 'suspended';
-              return (
-                <div
-                  key={comp._id}
-                  className={`p-5 transition hover:bg-slate-50/80 flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
-                    !isGranted ? 'bg-rose-50/20' : ''
-                  }`}
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-slate-500">Status:</span>
+              {['all', 'granted', 'suspended'].map((st) => (
+                <button
+                  key={st}
+                  onClick={() => setStatusFilter(st)}
+                  className={`px-3 py-1.5 text-xs font-bold rounded-lg transition capitalize ${statusFilter === st
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
                 >
-                  {/* Left: Info */}
-                  <div className="flex items-start gap-4">
-                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-blue-600 text-white flex items-center justify-center font-black text-lg shadow-md shrink-0 uppercase">
-                      {comp.logo ? (
-                        <img
-                          src={comp.logo}
-                          alt={comp.name}
-                          className="w-full h-full object-cover rounded-2xl"
-                        />
-                      ) : (
-                        comp.name.slice(0, 2)
-                      )}
-                    </div>
+                  {st === 'granted' ? 'Access Granted' : st === 'suspended' ? 'Access Denied' : 'All'}
+                </button>
+              ))}
+            </div>
+          </div>
 
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="font-extrabold text-slate-900 text-base">{comp.name}</h3>
-                        {comp.tradeName && comp.tradeName !== comp.name && (
-                          <span className="text-xs text-slate-500 font-medium">({comp.tradeName})</span>
+          {/* Companies List / Table */}
+          <div className="rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden">
+            <div className="p-4 border-b border-slate-200 bg-slate-50/60 flex items-center justify-between">
+              <h2 className="text-sm font-black text-slate-900 uppercase tracking-wider flex items-center gap-2">
+                <Building2 size={16} className="text-blue-600" />
+                <span>Registered Companies ({filteredCompanies.length})</span>
+              </h2>
+              <span className="text-xs text-slate-500 font-medium">
+                Click Give / Deny Access to toggle platform access in real time
+              </span>
+            </div>
+
+            {loading ? (
+              <div className="p-12 text-center text-slate-500 text-sm flex flex-col items-center gap-3">
+                <RefreshCw size={24} className="animate-spin text-blue-600" />
+                <span>Loading company directory...</span>
+              </div>
+            ) : filteredCompanies.length === 0 ? (
+              <div className="p-12 text-center text-slate-500 text-sm flex flex-col items-center gap-2">
+                <Building2 size={36} className="text-slate-300" />
+                <p className="font-bold text-slate-700">No companies found</p>
+                <p className="text-xs text-slate-400">
+                  No registered companies match your filter or search criteria.
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {filteredCompanies.map((comp) => {
+                  const isGranted = comp.accessGranted !== false && comp.status !== 'suspended';
+                  return (
+                    <div
+                      key={comp._id}
+                      className={`p-5 transition hover:bg-slate-50/80 flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${!isGranted ? 'bg-rose-50/20' : ''
+                        }`}
+                    >
+                      {/* Left: Info */}
+                      <div className="flex items-start gap-4">
+                        <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-blue-600 text-white flex items-center justify-center font-black text-lg shadow-md shrink-0 uppercase">
+                          {comp.logo ? (
+                            <img
+                              src={comp.logo}
+                              alt={comp.name}
+                              className="w-full h-full object-cover rounded-2xl"
+                            />
+                          ) : (
+                            comp.name.slice(0, 2)
+                          )}
+                        </div>
+
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="font-extrabold text-slate-900 text-base">{comp.name}</h3>
+                            {comp.tradeName && comp.tradeName !== comp.name && (
+                              <span className="text-xs text-slate-500 font-medium">({comp.tradeName})</span>
+                            )}
+                            {comp.isDefault && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-100 text-indigo-700">
+                                Primary Root
+                              </span>
+                            )}
+                            <span
+                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold ${isGranted
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-rose-100 text-rose-800'
+                                }`}
+                            >
+                              {isGranted ? (
+                                <>
+                                  <CheckCircle2 size={12} className="text-emerald-600" />
+                                  <span>Access Granted</span>
+                                </>
+                              ) : (
+                                <>
+                                  <XCircle size={12} className="text-rose-600" />
+                                  <span>Access Denied (Suspended)</span>
+                                </>
+                              )}
+                            </span>
+                            {comp.licenseStatus?.isFreeTrial ? (
+                              <span
+                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold ${comp.licenseStatus.isExpired
+                                  ? 'bg-rose-100 text-rose-800'
+                                  : comp.licenseStatus.shouldShowPaymentNotice
+                                    ? 'bg-amber-100 text-amber-800'
+                                    : 'bg-indigo-100 text-indigo-800'
+                                  }`}
+                              >
+                                <Clock size={11} />
+                                <span>
+                                  {comp.licenseStatus.isExpired
+                                    ? '5-Day Trial Expired'
+                                    : comp.licenseStatus.shouldShowPaymentNotice
+                                      ? `Trial · ${comp.licenseStatus.daysLeft}d left (Notice Active)`
+                                      : `Free Trial · Day ${comp.licenseStatus.currentDay}/5 (${comp.licenseStatus.daysLeft}d left)`}
+                                </span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                                <CreditCard size={11} />
+                                <span>Paid License</span>
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+                            <span className="flex items-center gap-1">
+                              <UserCheck size={13} className="text-slate-400" />
+                              <span>Owner: <strong>{comp.ownerName}</strong> ({comp.ownerEmail})</span>
+                            </span>
+                            {comp.phone && (
+                              <span className="flex items-center gap-1">
+                                <Phone size={13} className="text-slate-400" />
+                                <span>{comp.phone}</span>
+                              </span>
+                            )}
+                            {comp.tinNumber && (
+                              <span className="flex items-center gap-1">
+                                <FileText size={13} className="text-slate-400" />
+                                <span>TIN: {comp.tinNumber}</span>
+                              </span>
+                            )}
+                            <span className="flex items-center gap-1">
+                              <Users size={13} className="text-slate-400" />
+                              <span>
+                                <strong>{comp.staffCount || 0}</strong> staff members (
+                                {comp.activeStaffCount || 0} active)
+                              </span>
+                            </span>
+                          </div>
+
+                          {comp.accessNotes && (
+                            <p className="text-[11px] text-slate-400 italic">
+                              Developer note: {comp.accessNotes}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Right: Actions */}
+                      <div className="flex flex-wrap items-center gap-2 pt-2 lg:pt-0 shrink-0">
+                        {/* LICENSE & FREE-TRIAL TEST CONTROLS */}
+                        {comp.licenseStatus?.isFreeTrial ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleUpdateCompanyLicense(
+                                  comp,
+                                  { licenseType: 'paid' },
+                                  `"${comp.name}" upgraded to Paid Full License.`
+                                )
+                              }
+                              disabled={actionLoading}
+                              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm disabled:opacity-50"
+                            >
+                              <CreditCard size={13} />
+                              <span>Mark Paid</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleUpdateCompanyLicense(
+                                  comp,
+                                  { licenseType: 'free_trial', trialDays: 5, simulateDaysElapsed: 2 },
+                                  `Simulated Day 3 Notice Window (3 days left) for "${comp.name}".`
+                                )
+                              }
+                              disabled={actionLoading}
+                              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold disabled:opacity-50"
+                              title="Simulate 3 days left before expiry (triggers daily paid notice)"
+                            >
+                              <Clock size={12} />
+                              <span>Test Notice</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleUpdateCompanyLicense(
+                                  comp,
+                                  { licenseType: 'free_trial', trialDays: 5, simulateDaysElapsed: 5 },
+                                  `Simulated Trial Expired for "${comp.name}".`
+                                )
+                              }
+                              disabled={actionLoading}
+                              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold disabled:opacity-50"
+                              title="Simulate expired 5-day free trial"
+                            >
+                              <span>Test Expire</span>
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleUpdateCompanyLicense(
+                                comp,
+                                { licenseType: 'free_trial', trialDays: 5, simulateDaysElapsed: 0 },
+                                `Started 5-day Free Trial test period for "${comp.name}".`
+                              )
+                            }
+                            disabled={actionLoading}
+                            className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold disabled:opacity-50"
+                            title="Switch to 5-Day Free Trial (Test Time)"
+                          >
+                            <Clock size={13} />
+                            <span>5-Day Trial</span>
+                          </button>
                         )}
-                        {comp.isDefault && (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-100 text-indigo-700">
-                            Primary Root
-                          </span>
-                        )}
-                        <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                            isGranted
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-rose-100 text-rose-800'
-                          }`}
+
+                        {/* GIVE ACCESS / DENY ACCESS TOGGLE */}
+                        <button
+                          type="button"
+                          onClick={() => handleToggleCompanyAccess(comp)}
+                          disabled={actionLoading}
+                          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold transition shadow-sm cursor-pointer disabled:opacity-50 ${isGranted
+                            ? 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200'
+                            : 'bg-emerald-600 text-white hover:bg-emerald-700'
+                            }`}
                         >
                           {isGranted ? (
                             <>
-                              <CheckCircle2 size={12} className="text-emerald-600" />
-                              <span>Access Granted</span>
+                              <Lock size={13} />
+                              <span>Deny Access</span>
                             </>
                           ) : (
                             <>
-                              <XCircle size={12} className="text-rose-600" />
-                              <span>Access Denied (Suspended)</span>
+                              <Unlock size={13} />
+                              <span>Give Access</span>
                             </>
                           )}
-                        </span>
-                        {comp.licenseStatus?.isFreeTrial ? (
-                          <span
-                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                              comp.licenseStatus.isExpired
-                                ? 'bg-rose-100 text-rose-800'
-                                : comp.licenseStatus.shouldShowPaymentNotice
-                                  ? 'bg-amber-100 text-amber-800'
-                                  : 'bg-indigo-100 text-indigo-800'
-                            }`}
+                        </button>
+
+                        {/* MANAGE STAFF */}
+                        <button
+                          type="button"
+                          onClick={() => handleOpenStaffModal(comp)}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition border border-slate-200 shadow-sm"
+                        >
+                          <Users size={13} className="text-slate-500" />
+                          <span>Manage Staff ({comp.staffCount || 0})</span>
+                        </button>
+
+                        {/* EDIT PROFILE */}
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditCompany(comp)}
+                          className="p-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-600 text-xs transition border border-slate-200"
+                          title="Edit Company Details"
+                        >
+                          <Edit size={14} />
+                        </button>
+
+                        {/* DELETE COMPANY */}
+                        {!comp.isDefault && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCompany(comp)}
+                            disabled={actionLoading}
+                            className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs transition border border-rose-200 disabled:opacity-50"
+                            title="Delete Company"
                           >
-                            <Clock size={11} />
-                            <span>
-                              {comp.licenseStatus.isExpired
-                                ? '5-Day Trial Expired'
-                                : comp.licenseStatus.shouldShowPaymentNotice
-                                  ? `Trial · ${comp.licenseStatus.daysLeft}d left (Notice Active)`
-                                  : `Free Trial · Day ${comp.licenseStatus.currentDay}/5 (${comp.licenseStatus.daysLeft}d left)`}
-                            </span>
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                            <CreditCard size={11} />
-                            <span>Paid License</span>
-                          </span>
+                            <Trash2 size={14} />
+                          </button>
                         )}
                       </div>
-
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
-                        <span className="flex items-center gap-1">
-                          <UserCheck size={13} className="text-slate-400" />
-                          <span>Owner: <strong>{comp.ownerName}</strong> ({comp.ownerEmail})</span>
-                        </span>
-                        {comp.phone && (
-                          <span className="flex items-center gap-1">
-                            <Phone size={13} className="text-slate-400" />
-                            <span>{comp.phone}</span>
-                          </span>
-                        )}
-                        {comp.tinNumber && (
-                          <span className="flex items-center gap-1">
-                            <FileText size={13} className="text-slate-400" />
-                            <span>TIN: {comp.tinNumber}</span>
-                          </span>
-                        )}
-                        <span className="flex items-center gap-1">
-                          <Users size={13} className="text-slate-400" />
-                          <span>
-                            <strong>{comp.staffCount || 0}</strong> staff members (
-                            {comp.activeStaffCount || 0} active)
-                          </span>
-                        </span>
-                      </div>
-
-                      {comp.accessNotes && (
-                        <p className="text-[11px] text-slate-400 italic">
-                          Developer note: {comp.accessNotes}
-                        </p>
-                      )}
                     </div>
-                  </div>
-
-                  {/* Right: Actions */}
-                  <div className="flex flex-wrap items-center gap-2 pt-2 lg:pt-0 shrink-0">
-                    {/* LICENSE & FREE-TRIAL TEST CONTROLS */}
-                    {comp.licenseStatus?.isFreeTrial ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleUpdateCompanyLicense(
-                              comp,
-                              { licenseType: 'paid' },
-                              `"${comp.name}" upgraded to Paid Full License.`
-                            )
-                          }
-                          disabled={actionLoading}
-                          className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm disabled:opacity-50"
-                        >
-                          <CreditCard size={13} />
-                          <span>Mark Paid</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleUpdateCompanyLicense(
-                              comp,
-                              { licenseType: 'free_trial', trialDays: 5, simulateDaysElapsed: 2 },
-                              `Simulated Day 3 Notice Window (3 days left) for "${comp.name}".`
-                            )
-                          }
-                          disabled={actionLoading}
-                          className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold disabled:opacity-50"
-                          title="Simulate 3 days left before expiry (triggers daily paid notice)"
-                        >
-                          <Clock size={12} />
-                          <span>Test Notice</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleUpdateCompanyLicense(
-                              comp,
-                              { licenseType: 'free_trial', trialDays: 5, simulateDaysElapsed: 5 },
-                              `Simulated Trial Expired for "${comp.name}".`
-                            )
-                          }
-                          disabled={actionLoading}
-                          className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold disabled:opacity-50"
-                          title="Simulate expired 5-day free trial"
-                        >
-                          <span>Test Expire</span>
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleUpdateCompanyLicense(
-                            comp,
-                            { licenseType: 'free_trial', trialDays: 5, simulateDaysElapsed: 0 },
-                            `Started 5-day Free Trial test period for "${comp.name}".`
-                          )
-                        }
-                        disabled={actionLoading}
-                        className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold disabled:opacity-50"
-                        title="Switch to 5-Day Free Trial (Test Time)"
-                      >
-                        <Clock size={13} />
-                        <span>5-Day Trial</span>
-                      </button>
-                    )}
-
-                    {/* GIVE ACCESS / DENY ACCESS TOGGLE */}
-                    <button
-                      type="button"
-                      onClick={() => handleToggleCompanyAccess(comp)}
-                      disabled={actionLoading}
-                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold transition shadow-sm cursor-pointer disabled:opacity-50 ${
-                        isGranted
-                          ? 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200'
-                          : 'bg-emerald-600 text-white hover:bg-emerald-700'
-                      }`}
-                    >
-                      {isGranted ? (
-                        <>
-                          <Lock size={13} />
-                          <span>Deny Access</span>
-                        </>
-                      ) : (
-                        <>
-                          <Unlock size={13} />
-                          <span>Give Access</span>
-                        </>
-                      )}
-                    </button>
-
-                    {/* MANAGE STAFF */}
-                    <button
-                      type="button"
-                      onClick={() => handleOpenStaffModal(comp)}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition border border-slate-200 shadow-sm"
-                    >
-                      <Users size={13} className="text-slate-500" />
-                      <span>Manage Staff ({comp.staffCount || 0})</span>
-                    </button>
-
-                    {/* EDIT PROFILE */}
-                    <button
-                      type="button"
-                      onClick={() => handleOpenEditCompany(comp)}
-                      className="p-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-600 text-xs transition border border-slate-200"
-                      title="Edit Company Details"
-                    >
-                      <Edit size={14} />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+                  );
+                })}
+              </div>
+            )}
           </div>
-        )}
-      </div>
-      </>
+        </>
       )}
 
       {/* ══ TAB 2: SYSTEM BACKUPS & SNAPSHOTS ══ */}
@@ -1115,15 +1144,14 @@ export default function DeveloperConsole() {
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap">
                           <span
-                            className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                              log.action?.includes('delete') || log.action?.includes('void')
-                                ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                                : log.action?.includes('approve') || log.action?.includes('recover')
+                            className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${log.action?.includes('delete') || log.action?.includes('void')
+                              ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                              : log.action?.includes('approve') || log.action?.includes('recover')
                                 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                                 : log.action?.includes('backup')
-                                ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
-                                : 'bg-slate-100 text-slate-700'
-                            }`}
+                                  ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+                                  : 'bg-slate-100 text-slate-700'
+                              }`}
                           >
                             {log.action}
                           </span>
@@ -1213,24 +1241,22 @@ export default function DeveloperConsole() {
                           <div className="flex items-center gap-2">
                             <h4 className="font-bold text-slate-900 text-sm">{staff.name}</h4>
                             <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                                staff.role === 'admin'
-                                  ? 'bg-purple-100 text-purple-700'
-                                  : staff.role === 'manager'
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${staff.role === 'admin'
+                                ? 'bg-purple-100 text-purple-700'
+                                : staff.role === 'manager'
                                   ? 'bg-blue-100 text-blue-700'
                                   : staff.role === 'cashier'
-                                  ? 'bg-emerald-100 text-emerald-700'
-                                  : 'bg-amber-100 text-amber-700'
-                              }`}
+                                    ? 'bg-emerald-100 text-emerald-700'
+                                    : 'bg-amber-100 text-amber-700'
+                                }`}
                             >
                               {staff.role}
                             </span>
                             <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                staff.isActive
-                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                  : 'bg-rose-50 text-rose-700 border border-rose-200'
-                              }`}
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${staff.isActive
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                : 'bg-rose-50 text-rose-700 border border-rose-200'
+                                }`}
                             >
                               {staff.isActive ? 'Active' : 'Disabled'}
                             </span>
@@ -1257,11 +1283,10 @@ export default function DeveloperConsole() {
                           type="button"
                           onClick={() => handleToggleStaffAccess(staff)}
                           disabled={actionLoading}
-                          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold transition shadow-sm ${
-                            staff.isActive
-                              ? 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200'
-                              : 'bg-emerald-600 text-white hover:bg-emerald-700'
-                          }`}
+                          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold transition shadow-sm ${staff.isActive
+                            ? 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200'
+                            : 'bg-emerald-600 text-white hover:bg-emerald-700'
+                            }`}
                         >
                           {staff.isActive ? (
                             <>

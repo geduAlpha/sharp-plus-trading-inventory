@@ -295,6 +295,15 @@ const createCompany = asyncHandler(async (req, res) => {
   res.status(201).json(company);
 });
 
+const canManageCompany = (reqUser, company) => {
+  if (!reqUser || !company) return false;
+  if (reqUser.role === 'developer') return true;
+  if (reqUser.company && String(reqUser.company) === String(company._id)) return true;
+  if (company.registeredBy && String(company.registeredBy) === String(reqUser._id)) return true;
+  if (company.ownerUser && String(company.ownerUser) === String(reqUser._id)) return true;
+  return false;
+};
+
 // @desc    Update company profile
 // @route   PUT /api/companies/:id
 // @access  Private (Developer, Company Admin)
@@ -305,7 +314,7 @@ const updateCompany = asyncHandler(async (req, res) => {
     throw new Error('Company not found');
   }
 
-  if (req.user.role !== 'developer' && String(req.user.company) !== String(company._id)) {
+  if (!canManageCompany(req.user, company)) {
     res.status(403);
     throw new Error('Not authorized to modify another company');
   }
@@ -362,7 +371,7 @@ const updateCompany = asyncHandler(async (req, res) => {
     company.markModified('allowedModules');
   }
 
-  // Developer can also update access status directly here if requested
+  // Developer can also update access status & licensing directly here if requested
   if (req.user.role === 'developer') {
     if (req.body.accessGranted !== undefined) {
       company.accessGranted = Boolean(req.body.accessGranted);
@@ -371,6 +380,17 @@ const updateCompany = asyncHandler(async (req, res) => {
     if (req.body.status && ['active', 'suspended', 'pending'].includes(req.body.status)) {
       company.status = req.body.status;
       company.accessGranted = req.body.status === 'active';
+    }
+    if (
+      req.body.licenseType !== undefined ||
+      req.body.startDate !== undefined ||
+      req.body.trialDays !== undefined
+    ) {
+      applyCompanyLicenseFields(company, {
+        licenseType: req.body.licenseType || company.licenseType || 'paid',
+        trialDays: req.body.trialDays !== undefined && req.body.trialDays !== '' ? Number(req.body.trialDays) : company.trialDays,
+        startDate: req.body.startDate !== undefined ? req.body.startDate : company.trialStartedAt,
+      });
     }
   }
 
@@ -383,6 +403,12 @@ const updateCompany = asyncHandler(async (req, res) => {
 
   if (req.body.name) {
     await User.updateMany({ company: company._id }, { $set: { companyName: updated.name } });
+  }
+  if (req.body.name !== undefined || req.body.tinNumber !== undefined) {
+    await ApiKey.updateMany(
+      { company: company._id },
+      { $set: { companyName: updated.name, tinNumber: updated.tinNumber || '' } }
+    );
   }
 
   try {
@@ -413,7 +439,10 @@ const updateCompany = asyncHandler(async (req, res) => {
   clearModulesCache(company._id);
   emitCompanySettingsChanged(company._id, 'company_updated');
 
-  res.json(updated);
+  res.json({
+    ...updated.toObject(),
+    licenseStatus: computeLicenseState(updated),
+  });
 });
 
 // @desc    Toggle Give Access / Deny Access to a Company
@@ -911,7 +940,7 @@ const updateCompanyLicense = asyncHandler(async (req, res) => {
 
 // @desc    Delete a company
 // @route   DELETE /api/companies/:id
-// @access  Private (Developer only)
+// @access  Private (Developer or Admin on non-default companies)
 const deleteCompany = asyncHandler(async (req, res) => {
   const company = await Company.findById(req.params.id);
   if (!company) {
@@ -924,11 +953,30 @@ const deleteCompany = asyncHandler(async (req, res) => {
     throw new Error('Default root company cannot be deleted');
   }
 
-  // Deactivate staff or remove company reference
+  if (req.user.role !== 'developer') {
+    if (!canManageCompany(req.user, company)) {
+      res.status(403);
+      throw new Error('Not authorized to delete another company');
+    }
+    if (String(req.user.company) === String(company._id)) {
+      res.status(400);
+      throw new Error('Cannot delete your own currently active company');
+    }
+  }
+
+  // Deactivate associated users, remove isolated company settings and API keys, then delete company
   await User.updateMany({ company: company._id }, { $set: { isActive: false } });
+  await Setting.deleteMany({ company: company._id });
+  await ApiKey.deleteMany({ company: company._id });
   await company.deleteOne();
 
-  res.json({ message: `Company ${company.name} and associated accounts removed.` });
+  const { clearSettingsCache } = require('../middleware/authMiddleware');
+  const { clearModulesCache } = require('../middleware/moduleGateMiddleware');
+  clearSettingsCache(company._id);
+  clearModulesCache(company._id);
+  emitCompanySettingsChanged(company._id, 'company_deleted');
+
+  res.json({ message: `Company "${company.name}" and associated API keys & accounts were removed.` });
 });
 
 module.exports = {

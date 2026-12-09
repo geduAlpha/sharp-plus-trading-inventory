@@ -1161,6 +1161,11 @@ export default function Settings() {
   const [issuingKeyCompanyId, setIssuingKeyCompanyId] = useState('');
   const [rotatedCompanyKeyInfo, setRotatedCompanyKeyInfo] = useState(null);
   const [showCompRegPassword, setShowCompRegPassword] = useState(false);
+  const [editingCompModal, setEditingCompModal] = useState(null);
+  const [editingCompForm, setEditingCompForm] = useState({});
+  const [editingCompSaving, setEditingCompSaving] = useState(false);
+  const [editingCompError, setEditingCompError] = useState('');
+  const [deletingCompanyId, setDeletingCompanyId] = useState('');
 
   const loadRegisteredCompanies = useCallback(async (tinQ = '') => {
     if (!hasRole('admin') && user?.role !== 'developer') return;
@@ -1269,6 +1274,92 @@ export default function Settings() {
       setCompRegError(err.response?.data?.message || 'Failed to issue API key.');
     } finally {
       setIssuingKeyCompanyId('');
+    }
+  };
+
+  const handleOpenEditCompanyModal = (comp) => {
+    setCompRegError('');
+    setEditingCompError('');
+    const toDateInput = (d) => {
+      if (!d) return new Date().toLocaleDateString('en-CA');
+      const parsed = new Date(d);
+      return Number.isNaN(parsed.getTime())
+        ? new Date().toLocaleDateString('en-CA')
+        : parsed.toLocaleDateString('en-CA');
+    };
+    setEditingCompForm({
+      name: comp.name || '',
+      tradeName: comp.tradeName || '',
+      tinNumber: comp.tinNumber || '',
+      vatNumber: comp.vatNumber || '',
+      systemEmail: comp.systemEmail || '',
+      phone: comp.phone || '',
+      address: comp.address || '',
+      city: comp.city || '',
+      country: comp.country || 'Ethiopia',
+      currency: comp.currency || 'ETB',
+      currencySymbol: comp.currencySymbol || 'ETB',
+      taxRate: comp.taxRate ?? 15,
+      maxUsers: comp.maxUsers ?? 50,
+      ownerName: comp.ownerName || '',
+      ownerEmail: comp.ownerEmail || '',
+      ownerPhone: comp.ownerPhone || '',
+      licenseType: comp.licenseType || 'paid',
+      startDate: toDateInput(comp.trialStartedAt || comp.createdAt),
+    });
+    setEditingCompModal(comp);
+  };
+
+  const handleSaveCompanyEdit = async (e) => {
+    e.preventDefault();
+    if (!editingCompModal) return;
+    setEditingCompError('');
+
+    if (!editingCompForm.name?.trim()) {
+      return setEditingCompError('Company Legal Name is required.');
+    }
+    const tinCheck = validateTinNumber(editingCompForm.tinNumber, { required: false, label: 'TIN Number' });
+    if (!tinCheck.valid) return setEditingCompError(tinCheck.message);
+    const compPhoneCheck = validatePhoneNumber(editingCompForm.phone, { required: false, label: 'Company Phone' });
+    if (!compPhoneCheck.valid) return setEditingCompError(compPhoneCheck.message);
+    const ownerPhoneCheck = validatePhoneNumber(editingCompForm.ownerPhone, { required: false, label: 'Owner Phone' });
+    if (!ownerPhoneCheck.valid) return setEditingCompError(ownerPhoneCheck.message);
+
+    setEditingCompSaving(true);
+    try {
+      const payload = { ...editingCompForm };
+      if (user?.role !== 'developer') {
+        delete payload.licenseType;
+        delete payload.startDate;
+      }
+      await api.put(`/companies/${editingCompModal._id}`, payload);
+      setEditingCompModal(null);
+      loadRegisteredCompanies(tinSearchQuery);
+    } catch (err) {
+      setEditingCompError(err.response?.data?.message || 'Failed to update company.');
+    } finally {
+      setEditingCompSaving(false);
+    }
+  };
+
+  const handleDeleteCompanyFromSettings = async (comp) => {
+    if (comp.isDefault) {
+      return setCompRegError('Default root company cannot be deleted.');
+    }
+    const ok = window.confirm(
+      `Delete company "${comp.name}" (TIN: ${comp.tinNumber || 'N/A'})?\n\nThis will deactivate its user accounts and remove its isolated settings and API keys.`
+    );
+    if (!ok) return;
+
+    setCompRegError('');
+    setDeletingCompanyId(comp._id);
+    try {
+      await api.delete(`/companies/${comp._id}`);
+      loadRegisteredCompanies(tinSearchQuery);
+    } catch (err) {
+      setCompRegError(err.response?.data?.message || 'Failed to delete company.');
+    } finally {
+      setDeletingCompanyId('');
     }
   };
 
@@ -6917,19 +7008,47 @@ export default function Settings() {
                           {c.apiKeyPrefix || <span className="text-slate-400">Not issued</span>}
                         </td>
                         <td className="py-2.5 px-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => handleIssueCompanyApiKey(c._id)}
-                            disabled={issuingKeyCompanyId === c._id}
-                            className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-2.5 py-1 text-[11px] font-bold"
-                          >
-                            {issuingKeyCompanyId === c._id ? (
-                              <Loader2 size={11} className="animate-spin" />
-                            ) : (
-                              <KeyRound size={11} />
+                          <div className="inline-flex items-center justify-end gap-1.5 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => handleIssueCompanyApiKey(c._id)}
+                              disabled={issuingKeyCompanyId === c._id}
+                              className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-2.5 py-1 text-[11px] font-bold transition"
+                              title={c.apiKeyPrefix ? 'Rotate API Key' : 'Issue API Key'}
+                            >
+                              {issuingKeyCompanyId === c._id ? (
+                                <Loader2 size={11} className="animate-spin" />
+                              ) : (
+                                <KeyRound size={11} />
+                              )}
+                              <span>{c.apiKeyPrefix ? 'Rotate API Key' : 'Issue API Key'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEditCompanyModal(c)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 px-2.5 py-1 text-[11px] font-bold transition"
+                              title="Edit Company"
+                            >
+                              <Pencil size={11} />
+                              <span>Edit</span>
+                            </button>
+                            {!c.isDefault && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteCompanyFromSettings(c)}
+                                disabled={deletingCompanyId === c._id}
+                                className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 px-2.5 py-1 text-[11px] font-bold transition disabled:opacity-50"
+                                title="Delete Company"
+                              >
+                                {deletingCompanyId === c._id ? (
+                                  <Loader2 size={11} className="animate-spin" />
+                                ) : (
+                                  <Trash2 size={11} />
+                                )}
+                                <span>Delete</span>
+                              </button>
                             )}
-                            <span>{c.apiKeyPrefix ? 'Rotate API Key' : 'Issue API Key'}</span>
-                          </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -7576,6 +7695,239 @@ export default function Settings() {
                   className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold"
                 >
                   Add Printer
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Registered Company Modal */}
+      {editingCompModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full p-5 max-h-[90vh] overflow-y-auto space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <Building2 size={16} className="text-indigo-600" />
+                  Edit Company — {editingCompModal.name}
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Update profile, TIN, contact details{user?.role === 'developer' ? ', and licensing plan' : ''}.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingCompModal(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 text-sm font-bold"
+                aria-label="Close modal"
+              >
+                ✕
+              </button>
+            </div>
+
+            {editingCompError && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+                <AlertCircle size={14} className="shrink-0" />
+                <span>{editingCompError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSaveCompanyEdit} className="space-y-3 text-xs">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Company Legal Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={editingCompForm.name || ''}
+                    onChange={(e) => setEditingCompForm((p) => ({ ...p, name: e.target.value }))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Trade Name</label>
+                  <input
+                    type="text"
+                    value={editingCompForm.tradeName || ''}
+                    onChange={(e) => setEditingCompForm((p) => ({ ...p, tradeName: e.target.value }))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">TIN Number</label>
+                  <input
+                    type="text"
+                    maxLength={10}
+                    inputMode="numeric"
+                    value={editingCompForm.tinNumber || ''}
+                    onChange={(e) =>
+                      setEditingCompForm((p) => ({ ...p, tinNumber: sanitizeTinInput(e.target.value) }))
+                    }
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">VAT Number</label>
+                  <input
+                    type="text"
+                    value={editingCompForm.vatNumber || ''}
+                    onChange={(e) => setEditingCompForm((p) => ({ ...p, vatNumber: e.target.value }))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Company Email</label>
+                  <input
+                    type="email"
+                    value={editingCompForm.systemEmail || ''}
+                    onChange={(e) => setEditingCompForm((p) => ({ ...p, systemEmail: e.target.value }))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Company Phone (10 digits)</label>
+                  <input
+                    type="tel"
+                    maxLength={10}
+                    inputMode="numeric"
+                    value={editingCompForm.phone || ''}
+                    onChange={(e) =>
+                      setEditingCompForm((p) => ({ ...p, phone: sanitizePhoneInput(e.target.value) }))
+                    }
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">City</label>
+                  <input
+                    type="text"
+                    value={editingCompForm.city || ''}
+                    onChange={(e) => setEditingCompForm((p) => ({ ...p, city: e.target.value }))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Country</label>
+                  <input
+                    type="text"
+                    value={editingCompForm.country || ''}
+                    onChange={(e) => setEditingCompForm((p) => ({ ...p, country: e.target.value }))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Address</label>
+                  <input
+                    type="text"
+                    value={editingCompForm.address || ''}
+                    onChange={(e) => setEditingCompForm((p) => ({ ...p, address: e.target.value }))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Currency Code</label>
+                  <input
+                    type="text"
+                    value={editingCompForm.currency || ''}
+                    onChange={(e) => setEditingCompForm((p) => ({ ...p, currency: e.target.value }))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Tax Rate (%) & Max Users</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={editingCompForm.taxRate ?? 15}
+                      onChange={(e) => setEditingCompForm((p) => ({ ...p, taxRate: e.target.value }))}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs"
+                      title="Tax Rate %"
+                    />
+                    <input
+                      type="number"
+                      value={editingCompForm.maxUsers ?? 50}
+                      onChange={(e) => setEditingCompForm((p) => ({ ...p, maxUsers: e.target.value }))}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs"
+                      title="Max Users"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Customer Owner Name</label>
+                  <input
+                    type="text"
+                    value={editingCompForm.ownerName || ''}
+                    onChange={(e) => setEditingCompForm((p) => ({ ...p, ownerName: e.target.value }))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Owner Email</label>
+                  <input
+                    type="email"
+                    value={editingCompForm.ownerEmail || ''}
+                    onChange={(e) => setEditingCompForm((p) => ({ ...p, ownerEmail: e.target.value }))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Owner Phone (10 digits)</label>
+                  <input
+                    type="tel"
+                    maxLength={10}
+                    inputMode="numeric"
+                    value={editingCompForm.ownerPhone || ''}
+                    onChange={(e) =>
+                      setEditingCompForm((p) => ({ ...p, ownerPhone: sanitizePhoneInput(e.target.value) }))
+                    }
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs"
+                  />
+                </div>
+                {user?.role === 'developer' && (
+                  <>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Licensing Plan</label>
+                      <select
+                        value={editingCompForm.licenseType || 'paid'}
+                        onChange={(e) => setEditingCompForm((p) => ({ ...p, licenseType: e.target.value }))}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+                      >
+                        <option value="free_trial">Free Trial (5 Days)</option>
+                        <option value="paid">Paid License</option>
+                        <option value="unlimited">Unlimited</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Start Date</label>
+                      <input
+                        type="date"
+                        value={editingCompForm.startDate || ''}
+                        onChange={(e) => setEditingCompForm((p) => ({ ...p, startDate: e.target.value }))}
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs"
+                      />
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setEditingCompModal(null)}
+                  className="text-xs"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={editingCompSaving}
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5"
+                >
+                  {editingCompSaving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
+                  <span>Save Changes</span>
                 </Button>
               </div>
             </form>

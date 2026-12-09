@@ -27,7 +27,7 @@ router.route('/')
 router.route('/:id')
   .get(protect, authorize('developer', 'admin'), getCompanyById)
   .put(protect, authorize('developer', 'admin'), updateCompany)
-  .delete(protect, authorize('developer'), deleteCompany);
+  .delete(protect, authorize('developer', 'admin'), deleteCompany);
 
 router.post('/:id/issue-api-key', protect, authorize('developer', 'admin'), issueCompanyApiKey);
 
