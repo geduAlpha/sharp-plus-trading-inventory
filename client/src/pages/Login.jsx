@@ -247,10 +247,14 @@ export default function Login() {
   // ── Step 1: Request OTP via Telegram Bot ────────────────────
   const handleRequestOtp = async (e) => {
     if (e) e.preventDefault();
-    if (!phone.trim()) { setOtpError('Please enter your phone number.'); return; }
+    const digits = String(phone || '').replace(/\D/g, '');
+    if (!/^\d{10}$/.test(digits)) {
+      setOtpError('Verification ID / Phone number must be exactly 10 digits (e.g. 09XXXXXXXX).');
+      return;
+    }
     setOtpLoading(true); setOtpError('');
     try {
-      const res = await api.post('/auth/request-otp', { phone: phone.trim() });
+      const res = await api.post('/auth/request-otp', { phone: digits });
       setBackendStatus('online');
       setUserId(res.data.userId || '');
       setMaskedName(res.data.maskedName || '');
@@ -912,18 +916,31 @@ export default function Login() {
                         )}
 
                         <div className="space-y-1.5">
-                          <label className="text-xs font-semibold text-slate-400 block">Phone Number *</label>
+                          <label className="text-xs font-semibold text-slate-400 block">Verification ID / Phone Number (10 Digits) *</label>
                           <div className="phone-input-wrap">
                             <Phone size={15} style={{ color: '#6b7280', flexShrink: 0 }} />
                             <input
                               type="tel"
+                              inputMode="numeric"
+                              maxLength={10}
                               value={phone}
-                              onChange={(e) => { setPhone(e.target.value); setOtpError(''); }}
+                              onChange={(e) => {
+                                const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                                setPhone(digits);
+                                setOtpError('');
+                              }}
                               placeholder="09XXXXXXXX"
                               autoComplete="off"
                               required
                               autoFocus
                             />
+                            <span
+                              className={`text-[10px] font-mono font-bold shrink-0 ${
+                                phone.length === 10 ? 'text-emerald-400' : 'text-slate-500'
+                              }`}
+                            >
+                              {phone.length}/10
+                            </span>
                           </div>
                         </div>
 

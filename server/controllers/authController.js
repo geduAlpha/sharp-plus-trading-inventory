@@ -357,15 +357,25 @@ function sendTelegramDirect(chatId, text) {
   });
 }
 
-// @desc  Request OTP — sends 6-digit code to the phone-linked Telegram chat
+// @desc  Request OTP — strictly requires a registered 10-digit Verification ID / Phone Number
 // @route POST /api/auth/request-otp
 // @access Public
 const requestOtp = asyncHandler(async (req, res) => {
   const { phone } = req.body;
-  if (!phone) { res.status(400); throw new Error('Phone number is required'); }
+  const rawCompact = String(phone || '').replace(/\s+/g, '');
 
-  // Robust normalizer for Ethiopian phone formats:
-  // +251912627366, 00251912627366, 251912627366, 912627366, 0912627366, etc. -> '0912627366'
+  if (!rawCompact) {
+    res.status(400);
+    throw new Error('Verification ID / Phone number is required.');
+  }
+
+  // Strictly enforce 10-digit numeric format on login
+  if (!/^\d{10}$/.test(rawCompact)) {
+    res.status(400);
+    throw new Error('Verification ID / Phone number must be exactly 10 digits (e.g. 09XXXXXXXX).');
+  }
+
+  // Canonical 10-digit normalizer for comparing stored DB formats (+251..., 251..., 00251..., 9..., 09...)
   const normalize = (p = '') => {
     let clean = String(p).replace(/[\s\-\(\)\.]+/g, '');
     clean = clean.replace(/^00251/, '');
@@ -377,141 +387,106 @@ const requestOtp = asyncHandler(async (req, res) => {
     return clean;
   };
 
-  const normalized = normalize(phone);
+  const normalized = rawCompact;
+  const nineDigits = normalized.replace(/^0/, '');
+  const phoneVariants = Array.from(
+    new Set([
+      normalized,
+      `+251${nineDigits}`,
+      `251${nineDigits}`,
+      `00251${nineDigits}`,
+      nineDigits,
+    ].filter(Boolean))
+  );
 
-  // ── PERMANENT AUTHORIZED NUMBERS ──────────────────────────────────
-  const DEV_PHONES = ['0912627366', '0918592028'];
-  const isAuthorizedPhone = DEV_PHONES.some(p => normalize(p) === normalized);
-
-  // ── Look up the phone in the registered subscriber list ─────────
+  // ── Look up registered Telegram subscribers across Settings & local file ─
   const Setting = require('../models/Setting');
-  let settings = await Setting.findOne();
-  if (!settings) {
-    try {
-      settings = new Setting();
-      await settings.save();
-    } catch {}
-  }
+  const Company = require('../models/Company');
+  const allSettings = await Setting.find({});
+  let settings = allSettings[0] || null;
 
   const { loadSubscribersFromFile, saveSubscribersToFile } = require('./telegramController');
   const fileSubscribers = loadSubscribersFromFile ? loadSubscribersFromFile() : [];
 
-  // Merge DB and file subscribers — file always wins for phone-linked entries
-  let subscribers = settings?.telegramSubscribers || [];
   const mergedMap = new Map();
-  for (const s of [...subscribers, ...fileSubscribers]) {
-    if (s.chatId) mergedMap.set(String(s.chatId), s);
+  for (const st of allSettings) {
+    for (const s of (st.telegramSubscribers || [])) {
+      if (s?.chatId) mergedMap.set(String(s.chatId), s);
+    }
   }
-  subscribers = Array.from(mergedMap.values());
+  for (const s of fileSubscribers) {
+    if (s?.chatId) mergedMap.set(String(s.chatId), s);
+  }
+  const subscribers = Array.from(mergedMap.values());
 
-  // Sync merged list back to DB safely without VersionError
   if (settings?._id && subscribers.length > (settings?.telegramSubscribers?.length || 0)) {
     await Setting.updateOne({ _id: settings._id }, { $set: { telegramSubscribers: subscribers } }).catch(() => {});
   }
 
-  let matchedSub = subscribers.find(s => s.phone && normalize(s.phone) === normalized);
+  let matchedSub = subscribers.find((s) => s.phone && normalize(s.phone) === normalized) || null;
 
-  // If no subscriber has this exact phone yet:
-  // Only auto-link if there is exactly ONE subscriber (single-admin setup).
-  if (!matchedSub && subscribers.length === 1) {
-    const onlySub = subscribers[0];
-    if (onlySub && onlySub.chatId) {
-      onlySub.phone = normalized;
-      matchedSub = onlySub;
-      if (settings?._id) {
-        await Setting.updateOne({ _id: settings._id }, { $set: { telegramSubscribers: subscribers } }).catch(() => {});
-      }
-      if (saveSubscribersToFile) saveSubscribersToFile(subscribers);
-      console.log(`[OTP] Auto-linked phone ${normalized} to single subscriber ${onlySub.name} (Chat ID: ${onlySub.chatId})`);
+  // ── Verify phone registration in User, Company, or Setting records ───
+  let user = await User.findOne({ isActive: true, phone: { $in: phoneVariants } });
+
+  if (!user) {
+    const inactiveUser = await User.findOne({ phone: { $in: phoneVariants } });
+    if (inactiveUser) {
+      res.status(403);
+      throw new Error('This registered account has been deactivated. Contact your administrator.');
     }
   }
 
-  // Fallback to process.env.TELEGRAM_CHAT_ID or default admin Telegram chat for authorized phone or general access
+  let matchedCompany = null;
+  if (!user) {
+    matchedCompany = await Company.findOne({
+      $or: [{ phone: { $in: phoneVariants } }, { ownerPhone: { $in: phoneVariants } }],
+    }).lean();
+
+    if (matchedCompany) {
+      if (matchedCompany.ownerUser) {
+        user = await User.findOne({ _id: matchedCompany.ownerUser, isActive: true });
+      }
+      if (!user && matchedCompany.ownerEmail) {
+        user = await User.findOne({ email: matchedCompany.ownerEmail.toLowerCase(), isActive: true });
+      }
+      if (!user) {
+        user = await User.findOne({ company: matchedCompany._id, isActive: true, role: { $in: ['admin', 'developer'] } });
+      }
+    }
+  }
+
+  let matchedSetting = null;
+  if (!user) {
+    matchedSetting = allSettings.find(
+      (st) =>
+        (st.phone && normalize(st.phone) === normalized) ||
+        (st.ownerPhone && normalize(st.ownerPhone) === normalized) ||
+        (st.telegramSubscribers || []).some((sub) => sub.phone && normalize(sub.phone) === normalized)
+    );
+    if (matchedSetting) {
+      if (matchedSetting.company) {
+        user = await User.findOne({ company: matchedSetting.company, isActive: true, role: { $in: ['admin', 'developer'] } });
+      }
+      if (!user && matchedSetting.ownerEmail) {
+        user = await User.findOne({ email: matchedSetting.ownerEmail.toLowerCase(), isActive: true });
+      }
+    }
+  }
+
+  // Strictly block unregistered 10-digit numbers
+  if (!user) {
+    res.status(404);
+    throw new Error(`Verification ID / Phone number "${normalized}" is not registered in the system.`);
+  }
+
+  // Only resolve Telegram chat delivery after confirming the phone/account is genuinely registered
   if (!matchedSub) {
-    const fallbackChatId = process.env.TELEGRAM_CHAT_ID || '5930970864';
+    const fallbackChatId = user.telegramChatId || process.env.TELEGRAM_CHAT_ID || '5930970864';
     matchedSub = {
       chatId: fallbackChatId,
       phone: normalized,
-      name: isAuthorizedPhone ? 'Gedamu Walelgn' : 'Authorized User',
+      name: user.name || 'Registered User',
     };
-  }
-
-  // ── Find the system user whose phone matches (optional) ─────────
-  const phoneVariants = [
-    normalize(normalized),
-    normalize(normalized).replace(/^0/, '+2519'),
-    normalized,
-    normalized.replace(/^\+251/, '0'),
-  ];
-
-  let user = null;
-  // 1. Try finding by matching phone (active)
-  for (const v of phoneVariants) {
-    if (!v) continue;
-    user = await User.findOne({ isActive: true, phone: v });
-    if (user) break;
-  }
-
-  // 2. Try regex match on phone digits (active)
-  if (!user) {
-    const cleanDigits = normalize(normalized).replace(/\D/g, '');
-    if (cleanDigits.length >= 8) {
-      user = await User.findOne({ isActive: true, phone: { $regex: cleanDigits.slice(-8) } });
-    }
-  }
-
-  // 3. Try finding matching user even if inactive, and re-activate them
-  if (!user) {
-    for (const v of phoneVariants) {
-      if (!v) continue;
-      user = await User.findOne({ phone: v });
-      if (user) {
-        user.isActive = true;
-        await user.save();
-        break;
-      }
-    }
-  }
-
-  // 4. Fallback: Any active admin account
-  if (!user) {
-    user = await User.findOne({ isActive: true, role: 'admin' });
-  }
-
-  // 5. Fallback: Any admin account in DB (reactivate it)
-  if (!user) {
-    user = await User.findOne({ role: 'admin' });
-    if (user) {
-      user.isActive = true;
-      await user.save();
-    }
-  }
-
-  // 6. Fallback: Any active user in the system
-  if (!user) {
-    user = await User.findOne({ isActive: true });
-  }
-
-  // 7. Fallback: Any user in the database (reactivate)
-  if (!user) {
-    user = await User.findOne({});
-    if (user) {
-      user.isActive = true;
-      await user.save();
-    }
-  }
-
-  // 8. Auto-heal: If database has NO users at all, create default admin immediately
-  if (!user) {
-    user = await User.create({
-      name: 'Sharp Plus Admin',
-      email: 'admin@company.com',
-      password: 'admin123',
-      role: 'admin',
-      phone: normalized || '0912627366',
-      isActive: true,
-    });
-    console.log('[AUTO-HEAL] Initialized default admin account for OTP verification.');
   }
 
   // ── Generate OTP ─────────────────────────────────────────────────
