@@ -36,6 +36,7 @@ import {
   formatNumber,
   toAsteriskAmount,
   toCaretTotal,
+  resolveVoucherOperators,
 } from '../../utils/thermalBillUtils';
 import { useAuth } from '../../context/AuthContext';
 
@@ -68,7 +69,10 @@ export default function ThermalBillModal({ open, onClose, sale }) {
     phone: companyInfo?.phone || 'TEL-+251 91 100 0111',
     machineNo: companyInfo?.machineNo || companyInfo?.mrc || 'FG10044280',
     poweredBy: `${companyInfo?.companyName || 'Sharp Plus'} System`,
-    operator: user?.name || (companyInfo?.ownerName ? `${companyInfo.ownerName} (Admin)` : 'System Operator'),
+    operator:
+      (sale ? resolveVoucherOperators(sale, {}, '').preparedByName : '') ||
+      user?.name ||
+      (companyInfo?.ownerName ? `${companyInfo.ownerName} (Admin)` : 'System Operator'),
     taxRate: sale?.taxRate !== undefined ? Number(sale.taxRate) : (companyInfo?.taxRate || 15),
     fsNo: '',
   }));
@@ -77,12 +81,13 @@ export default function ThermalBillModal({ open, onClose, sale }) {
   useEffect(() => {
     if (sale) {
       const defaultTax = sale.taxRate !== undefined ? Number(sale.taxRate) : (companyInfo?.taxRate || 15);
+      const issuerName = resolveVoucherOperators(sale, {}, '').preparedByName;
       setConfig((prev) => ({
         ...prev,
         tinNumber: companyInfo?.tinNumber || prev.tinNumber || '',
         vatNumber: companyInfo?.vatNumber || companyInfo?.vat || prev.vatNumber || '',
         taxRate: defaultTax,
-        operator: user?.name || prev.operator || 'System Operator',
+        operator: issuerName || user?.name || prev.operator || 'System Operator',
         fsNo: sale.fsNo || prev.fsNo || '',
       }));
     }
@@ -204,28 +209,14 @@ export default function ThermalBillModal({ open, onClose, sale }) {
     };
   }, [items, sale, effectiveTaxRate, withholdingAmt]);
 
-  // Workflow Participant Details
-  const preparedByName =
-    sale?.performedBy?.name ||
-    sale?.createdByName ||
-    sale?.employeeName ||
-    config.operator ||
-    user?.name ||
-    'System Operator';
-
-  const preparedDate = sale?.createdAt
-    ? new Date(sale.createdAt).toLocaleDateString('en-GB')
-    : dateStr;
-
-  const approvedByName =
-    sale?.approvedBy?.name ||
-    sale?.postedBy?.name ||
-    (typeof sale?.approvedBy === 'string' ? sale.approvedBy : null) ||
-    '—';
-
-  const approvedDate = sale?.approvedAt
-    ? new Date(sale.approvedAt).toLocaleDateString('en-GB')
-    : (sale?.postedAt ? new Date(sale.postedAt).toLocaleDateString('en-GB') : '');
+  // Workflow Participant Details (always reflects the user who issued/prepared the voucher)
+  const voucherOps = resolveVoucherOperators(sale, config, dateStr);
+  const {
+    preparedByName,
+    preparedDate,
+    approvedByName,
+    approvedDate,
+  } = voucherOps;
 
   const receiptText = sale
     ? generateThermalReceiptText(sale, {

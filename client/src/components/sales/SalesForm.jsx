@@ -2461,7 +2461,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                     vatNumber: companySettings?.vatNumber || '',
                     phone: companySettings?.phone || '',
                     addressLine1: companySettings?.address || '',
-                    operator: successVoucher?.performedBy?.name || user?.name || 'System Operator',
+                    operator: successVoucher?.performedBy?.name || successVoucher?.trail?.[0]?.byName || user?.name || 'System Operator',
                   })}
                   className="px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-bold flex items-center gap-1.5"
                 >
@@ -2522,7 +2522,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                               vatNumber: companySettings?.vatNumber || '',
                               phone: companySettings?.phone || '',
                               addressLine1: companySettings?.address || '',
-                              operator: successVoucher?.performedBy?.name || user?.name || 'System Operator',
+                              operator: successVoucher?.performedBy?.name || successVoucher?.trail?.[0]?.byName || user?.name || 'System Operator',
                             });
                             setExportedFileNotice(`Exported ${successVoucher.voucherNo || 'bill'} (${fmt.ext})`);
                             setSuccessExportDropdownOpen(false);

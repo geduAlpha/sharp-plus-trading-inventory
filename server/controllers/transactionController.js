@@ -785,7 +785,8 @@ const createTransaction = asyncHandler(async (req, res) => {
     .populate('material', 'name unit unitCost category currentStock')
     .populate('items.material', 'name unit unitCost category currentStock')
     .populate('supplier', 'name')
-    .populate('performedBy', 'name role');
+    .populate('customer', 'name tin phone')
+    .populate('performedBy checkedBy approvedBy postedBy', 'name role email');
 
   invalidateDashboardCache();
   tg.notifyTransaction(populated, req.user);
@@ -2446,7 +2447,8 @@ const recordSalePayment = asyncHandler(async (req, res) => {
     .populate('material', 'name unit unitCost category currentStock')
     .populate('items.material', 'name unit unitCost category currentStock')
     .populate('supplier', 'name')
-    .populate('performedBy', 'name role');
+    .populate('customer', 'name tin phone')
+    .populate('performedBy checkedBy approvedBy postedBy', 'name role email');
 
   res.json(populated);
 });
@@ -2490,7 +2492,7 @@ const updateTransactionAttachments = asyncHandler(async (req, res) => {
     .populate('items.material', 'name unit unitCost category currentStock')
     .populate('supplier', 'name')
     .populate('customer', 'name tin phone')
-    .populate('performedBy', 'name role');
+    .populate('performedBy checkedBy approvedBy postedBy', 'name role email');
 
   res.json(populated);
 });

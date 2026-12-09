@@ -137,8 +137,7 @@ export const generateThermalReceiptText = (sale, config = {}) => {
     sale?.voucherNo ||
     (isCredit ? 'CRSALE-00001' : 'CSALE-00001');
   const operator =
-    config.operator ||
-    sale?.performedBy?.name ||
+    resolveVoucherOperators(sale, config, dateStr).preparedByName ||
     'Sharp Plus Admin';
 
   const taxRate = typeof config.taxRate === 'number'
@@ -255,16 +254,11 @@ export const generateThermalReceiptText = (sale, config = {}) => {
 };
 
 /**
- * Resolve Voucher Operators (Prepared, Checked, Approved, Posted, Received)
+ * Resolve Voucher Operators (Prepared, Checked, Approved, Posted, Received).
+ * Always prioritizes the logged-in user who prepared/issued the transaction
+ * (performedBy / creator trail) over the current viewer's config.operator.
  */
-const resolveVoucherOperators = (sale, config = {}, fallbackDateStr = '') => {
-  const operator =
-    config.operator ||
-    sale?.performedBy?.name ||
-    sale?.createdByName ||
-    sale?.employeeName ||
-    'Authorized Cashier';
-
+export const resolveVoucherOperators = (sale, config = {}, fallbackDateStr = '') => {
   const findTrail = (actions = []) =>
     (Array.isArray(sale?.trail) ? [...sale.trail].reverse() : []).find((t) =>
       actions.includes(String(t?.action || '').toLowerCase())
@@ -285,9 +279,15 @@ const resolveVoucherOperators = (sale, config = {}, fallbackDateStr = '') => {
 
   const preparedByName =
     pickName(sale?.performedBy, preparedTrail?.byName) ||
+    pickName(sale?.recordedBy, preparedTrail?.byName) ||
+    pickName(sale?.createdBy, preparedTrail?.byName) ||
+    sale?.performedByName ||
     sale?.createdByName ||
     sale?.employeeName ||
-    operator;
+    config.operator ||
+    'Authorized Cashier';
+
+  const operator = preparedByName;
 
   const preparedDate = sale?.createdAt
     ? new Date(sale.createdAt).toLocaleDateString('en-GB')
@@ -709,7 +709,7 @@ export const exportBillToWord = (sale, config = {}) => {
       <table class="meta-table">
         <tr>
           <td style="width: 50%;"><strong>Invoice No:</strong> ${invoiceNo}<br><strong>FS No:</strong> ${cleanFsDigits}<br><strong>MRC No:</strong> ${cleanMrc}<br><strong>Date:</strong> ${dateStr}</td>
-          <td style="width: 50%;"><strong>Customer:</strong> ${customerName}<br><strong>Operator:</strong> ${config.operator || 'Operator'}<br><strong>Payment:</strong> ${isCredit ? 'Credit Settlement' : 'Cash Counter'}</td>
+          <td style="width: 50%;"><strong>Customer:</strong> ${customerName}<br><strong>Operator / Prepared by:</strong> ${resolveVoucherOperators(sale, config, dateStr).preparedByName}<br><strong>Payment:</strong> ${isCredit ? 'Credit Settlement' : 'Cash Counter'}</td>
         </tr>
       </table>
 
@@ -848,7 +848,7 @@ export const exportBillToCSV = (sale, config = {}) => {
   rows.push(['Invoice Type', isCredit ? 'Credit Invoice' : 'Cash Invoice']);
   rows.push(['Date', dateStr]);
   rows.push(['Customer', customerName]);
-  rows.push(['Operator', config.operator || sale?.performedBy?.name || 'Operator']);
+  rows.push(['Operator', resolveVoucherOperators(sale, config, dateStr).preparedByName || 'Operator']);
   rows.push([]);
   rows.push(['#', 'Description', 'Quantity', 'Unit Price', 'Amount (ETB)']);
 
@@ -943,7 +943,7 @@ export const exportBillToExcel = (sale, config = {}) => {
     { A: 'Invoice No', B: invoiceNo },
     { A: 'Date & Time', B: dateStr },
     { A: 'Customer Name', B: customerName },
-    { A: 'Cashier / Operator', B: config.operator || sale?.performedBy?.name || 'Operator' },
+    { A: 'Cashier / Operator', B: resolveVoucherOperators(sale, config, dateStr).preparedByName || 'Operator' },
     {},
     { A: '#', B: 'Item Description', C: 'Quantity', D: 'Unit Price (ETB)', E: 'Amount (ETB)' },
   ];
@@ -1052,7 +1052,7 @@ export const exportBillToJSON = (sale, config = {}) => {
       invoiceNo: sale?.voucherNo || (isCredit ? 'CRSALE-00001' : 'CSALE-00001'),
       type: isCredit ? 'credit_invoice' : 'cash_invoice',
       customer: sale?.customerName || 'Walk-in Customer',
-      operator: config.operator || sale?.performedBy?.name || 'Sharp Plus Admin',
+      operator: resolveVoucherOperators(sale, config).preparedByName || 'Sharp Plus Admin',
       items: (sale?.items || []).map((it) => ({
         description: it.description || it.material?.name || it.name,
         quantity: Number(it.quantity || 1),
@@ -1204,27 +1204,14 @@ export const openA4PrintWindow = (sale, config = {}) => {
   const customerName = sale?.customerName || (typeof sale?.customer === 'object' ? sale?.customer?.name : sale?.customer) || 'Walk-in Customer';
   const customerTin = sale?.tin || sale?.customerTin || '';
   const customerPhone = sale?.customerPhone || '';
-  const operator = config.operator || sale?.performedBy?.name || 'Authorized Cashier';
-
-  const preparedByName =
-    sale?.performedBy?.name ||
-    sale?.createdByName ||
-    sale?.employeeName ||
-    operator;
-
-  const preparedDate = sale?.createdAt
-    ? new Date(sale.createdAt).toLocaleDateString('en-GB')
-    : dateStr;
-
-  const approvedByName =
-    sale?.approvedBy?.name ||
-    sale?.postedBy?.name ||
-    (typeof sale?.approvedBy === 'string' ? sale.approvedBy : null) ||
-    '—';
-
-  const approvedDate = sale?.approvedAt
-    ? new Date(sale.approvedAt).toLocaleDateString('en-GB')
-    : (sale?.postedAt ? new Date(sale.postedAt).toLocaleDateString('en-GB') : '');
+  const a4Ops = resolveVoucherOperators(sale, config, dateStr);
+  const {
+    operator,
+    preparedByName,
+    preparedDate,
+    approvedByName,
+    approvedDate,
+  } = a4Ops;
 
   const rawItems = sale?.items || [];
   const items = rawItems.length > 0 ? rawItems : [
