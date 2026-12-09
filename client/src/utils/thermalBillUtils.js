@@ -255,6 +255,92 @@ export const generateThermalReceiptText = (sale, config = {}) => {
 };
 
 /**
+ * Resolve Voucher Operators (Prepared, Checked, Approved, Posted, Received)
+ */
+const resolveVoucherOperators = (sale, config = {}, fallbackDateStr = '') => {
+  const operator =
+    config.operator ||
+    sale?.performedBy?.name ||
+    sale?.createdByName ||
+    sale?.employeeName ||
+    'Authorized Cashier';
+
+  const findTrail = (actions = []) =>
+    (Array.isArray(sale?.trail) ? [...sale.trail].reverse() : []).find((t) =>
+      actions.includes(String(t?.action || '').toLowerCase())
+    );
+
+  const preparedTrail = findTrail(['pending', 'prepared', 'created']);
+  const checkedTrail = findTrail(['checked', 'check']);
+  const approvedTrail = findTrail(['approved', 'approve']);
+  const postedTrail = findTrail(['posted', 'post']);
+
+  const preparedByName =
+    sale?.performedBy?.name ||
+    (typeof sale?.performedBy === 'string' ? sale.performedBy : null) ||
+    sale?.createdByName ||
+    sale?.employeeName ||
+    preparedTrail?.byName ||
+    operator;
+
+  const preparedDate = sale?.createdAt
+    ? new Date(sale.createdAt).toLocaleDateString('en-GB')
+    : (sale?.date ? new Date(sale.date).toLocaleDateString('en-GB') : fallbackDateStr);
+
+  const checkedByName =
+    sale?.checkedBy?.name ||
+    (typeof sale?.checkedBy === 'string' ? sale.checkedBy : null) ||
+    checkedTrail?.byName ||
+    '—';
+  const checkedDate = sale?.checkedAt
+    ? new Date(sale.checkedAt).toLocaleDateString('en-GB')
+    : (checkedTrail?.at ? new Date(checkedTrail.at).toLocaleDateString('en-GB') : '');
+
+  const approvedByName =
+    sale?.approvedBy?.name ||
+    (typeof sale?.approvedBy === 'string' ? sale.approvedBy : null) ||
+    approvedTrail?.byName ||
+    sale?.postedBy?.name ||
+    (typeof sale?.postedBy === 'string' ? sale.postedBy : null) ||
+    postedTrail?.byName ||
+    '—';
+  const approvedDate = sale?.approvedAt
+    ? new Date(sale.approvedAt).toLocaleDateString('en-GB')
+    : (sale?.postedAt
+        ? new Date(sale.postedAt).toLocaleDateString('en-GB')
+        : (approvedTrail?.at
+            ? new Date(approvedTrail.at).toLocaleDateString('en-GB')
+            : (postedTrail?.at ? new Date(postedTrail.at).toLocaleDateString('en-GB') : '')));
+
+  const postedByName =
+    sale?.postedBy?.name ||
+    (typeof sale?.postedBy === 'string' ? sale.postedBy : null) ||
+    postedTrail?.byName ||
+    '—';
+  const postedDate = sale?.postedAt
+    ? new Date(sale.postedAt).toLocaleDateString('en-GB')
+    : (postedTrail?.at ? new Date(postedTrail.at).toLocaleDateString('en-GB') : '');
+
+  const customerName =
+    sale?.customerName ||
+    (typeof sale?.customer === 'object' ? sale?.customer?.name : sale?.customer) ||
+    'Walk-in Customer';
+
+  return {
+    operator,
+    preparedByName,
+    preparedDate,
+    checkedByName,
+    checkedDate,
+    approvedByName,
+    approvedDate,
+    postedByName,
+    postedDate,
+    customerName,
+  };
+};
+
+/**
  * Export bill as official PDF Document (.pdf) using jsPDF
  */
 export const exportBillToPDF = (sale, config = {}) => {
@@ -273,10 +359,21 @@ export const exportBillToPDF = (sale, config = {}) => {
   const tin = config.tinNumber || '0089234125';
   const address = `${config.addressLine1 || 'Addis Ababa, Bole Medhanialem'}, ${config.addressLine2 || 'Commercial Center 4th Floor'}`;
   const phone = config.phone || 'Tel: +251 91 100 0111';
-  const customerName = sale?.customerName || (typeof sale?.customer === 'object' ? sale?.customer?.name : sale?.customer) || 'Walk-in Customer';
   const customerTin = sale?.tin || sale?.customerTin || 'N/A';
   const dateStr = formatFiscalDate(sale?.date);
-  const operator = config.operator || sale?.performedBy?.name || 'System Operator';
+  const ops = resolveVoucherOperators(sale, config, dateStr);
+  const {
+    operator,
+    preparedByName,
+    preparedDate,
+    checkedByName,
+    checkedDate,
+    approvedByName,
+    approvedDate,
+    postedByName,
+    postedDate,
+    customerName,
+  } = ops;
   const rawFsPdf = config.fsNo || sale?.fsNo || (sale?.fsNumber ? String(sale.fsNumber).padStart(8, '0') : '') || String(sale?.voucherNo || '00000001').replace(/\D/g, '').padStart(8, '0').slice(-8);
   const cleanFsDigits = String(rawFsPdf).replace(/^FS\s*No\.?:?\s*/i, '').trim() || '00000001';
   const cleanMrc = String(sale?.mrc || config.machineNo || 'SPM00000189').replace(/^MRC\s*No\.?:?\s*/i, '').trim() || 'SPM00000189';
@@ -442,11 +539,94 @@ export const exportBillToPDF = (sale, config = {}) => {
     doc.text(`ETB ${formatNumber(balance, 2)}`, 192, y + 37, { align: 'right' });
   }
 
+  // Voucher Operators Section (Prepared / Checked / Approved / Posted / Received)
+  y += summaryHeight + 10;
+  if (y > 230) {
+    doc.addPage();
+    y = 20;
+  }
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text('VOUCHER OPERATORS', 14, y);
+
+  const opsBoxY = y + 2.5;
+  const opsBoxH = checkedByName !== '—' || (postedByName !== '—' && postedByName !== approvedByName) ? 33 : 27;
+  doc.setFillColor(248, 250, 252);
+  doc.roundedRect(14, opsBoxY, 182, opsBoxH, 2, 2, 'F');
+  doc.setDrawColor(203, 213, 225);
+  doc.roundedRect(14, opsBoxY, 182, opsBoxH, 2, 2, 'D');
+
+  // Column dividers
+  doc.setDrawColor(226, 232, 240);
+  doc.line(75, opsBoxY + 2, 75, opsBoxY + opsBoxH - 2);
+  doc.line(136, opsBoxY + 2, 136, opsBoxY + opsBoxH - 2);
+
+  // Col 1: Prepared by
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7);
+  doc.setTextColor(100, 116, 139);
+  doc.text('PREPARED BY', 18, opsBoxY + 6.5);
+  doc.setFontSize(8.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text(String(preparedByName).slice(0, 28), 18, opsBoxY + 12.5);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text(`on ${preparedDate}`, 18, opsBoxY + 17.5);
+  if (checkedByName !== '—') {
+    doc.text(`Checked: ${String(checkedByName).slice(0, 24)}${checkedDate ? ` (${checkedDate})` : ''}`, 18, opsBoxY + 23);
+  }
+  doc.text('Sign: ___________________', 18, opsBoxY + opsBoxH - 3.5);
+
+  // Col 2: Approved / Posted by
+  const approverDisplay = approvedByName !== '—' ? approvedByName : 'System / Manager';
+  const approverStatusText = approvedDate
+    ? `on ${approvedDate}`
+    : (sale?.status === 'approved' || sale?.status === 'posted' ? String(sale.status).toUpperCase() : 'Pending');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7);
+  doc.setTextColor(100, 116, 139);
+  doc.text('APPROVED / POSTED BY', 79, opsBoxY + 6.5);
+  doc.setFontSize(8.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text(String(approverDisplay).slice(0, 28), 79, opsBoxY + 12.5);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text(approverStatusText, 79, opsBoxY + 17.5);
+  if (postedByName !== '—' && postedByName !== approverDisplay) {
+    doc.text(`Posted: ${String(postedByName).slice(0, 22)}${postedDate ? ` (${postedDate})` : ''}`, 79, opsBoxY + 23);
+  }
+  doc.text('Sign: ___________________', 79, opsBoxY + opsBoxH - 3.5);
+
+  // Col 3: Received by (Customer)
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7);
+  doc.setTextColor(100, 116, 139);
+  doc.text('RECEIVED BY', 140, opsBoxY + 6.5);
+  doc.setFontSize(8.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text(String(customerName).slice(0, 28), 140, opsBoxY + 12.5);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text('(Customer Acceptance)', 140, opsBoxY + 17.5);
+  doc.text('Sign: ___________________', 140, opsBoxY + opsBoxH - 3.5);
+
+  // Notice below Voucher Operators
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(15, 23, 42);
+  doc.text('INVALID WITHOUT FISCAL OR REFUND ATTACHED', 105, opsBoxY + opsBoxH + 7, { align: 'center' });
+
   // Footer & Machine Stamp
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(148, 163, 184);
-  doc.text(`Official Fiscal Document · ERCA Machine: ${sale?.mrc || config.machineNo || 'FG10044280'} · Generated by Sharp Plus ERP`, 14, 287);
+  doc.text(`Official Fiscal Document · ERCA Machine: ${cleanMrc} · Generated by Sharp Plus ERP`, 14, 287);
 
   doc.save(`${invoiceNo}.pdf`);
 };
@@ -550,7 +730,40 @@ export const exportBillToWord = (sale, config = {}) => {
         ${isCredit ? `<p style="margin: 4px 0 0 0; color: #dc2626;">Balance Due: <span style="float: right;">ETB ${formatNumber(Math.max(0, subtotal - (sale?.amountPaid || 0)), 2)}</span></p>` : ''}
       </div>
 
-      <div style="clear: both; margin-top: 50px; padding-top: 15px; border-top: 1px dashed #cbd5e1; font-size: 8.5pt; color: #94a3b8; text-align: center;">
+      ${(() => {
+        const wOps = resolveVoucherOperators(sale, config, dateStr);
+        const wApprover = wOps.approvedByName !== '—' ? wOps.approvedByName : 'System / Manager';
+        const wAppDate = wOps.approvedDate
+          ? `on ${wOps.approvedDate}`
+          : (sale?.status === 'approved' || sale?.status === 'posted' ? String(sale.status).toUpperCase() : 'Pending');
+        return `
+        <div style="clear: both; margin-top: 24px;">
+          <div style="font-weight: bold; font-size: 9pt; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; color: #0f172a;">Voucher Operators</div>
+          <table style="width: 100%; border-collapse: collapse; background: #f8fafc; border: 1px solid #cbd5e1; font-size: 9pt;">
+            <tr>
+              <td style="width: 33.3%; padding: 8px 10px; border-right: 1px solid #e2e8f0; vertical-align: top;">
+                <div style="font-size: 7.5pt; font-weight: bold; color: #64748b; text-transform: uppercase;">Prepared by</div>
+                <div style="font-weight: bold; color: #0f172a; margin-top: 3px;">${wOps.preparedByName}</div>
+                <div style="font-size: 8pt; color: #64748b;">on ${wOps.preparedDate}</div>
+                ${wOps.checkedByName !== '—' ? `<div style="font-size: 8pt; color: #475569; margin-top: 2px;">Checked: ${wOps.checkedByName}${wOps.checkedDate ? ` (${wOps.checkedDate})` : ''}</div>` : ''}
+              </td>
+              <td style="width: 33.3%; padding: 8px 10px; border-right: 1px solid #e2e8f0; vertical-align: top;">
+                <div style="font-size: 7.5pt; font-weight: bold; color: #64748b; text-transform: uppercase;">Approved / Posted by</div>
+                <div style="font-weight: bold; color: #0f172a; margin-top: 3px;">${wApprover}</div>
+                <div style="font-size: 8pt; color: #64748b;">${wAppDate}</div>
+              </td>
+              <td style="width: 33.4%; padding: 8px 10px; vertical-align: top;">
+                <div style="font-size: 7.5pt; font-weight: bold; color: #64748b; text-transform: uppercase;">Received by</div>
+                <div style="font-weight: bold; color: #0f172a; margin-top: 3px;">${wOps.customerName}</div>
+                <div style="font-size: 8pt; color: #64748b;">(Customer Acceptance)</div>
+              </td>
+            </tr>
+          </table>
+          <div style="text-align: center; font-weight: bold; font-size: 8.5pt; color: #0f172a; margin-top: 8px; text-transform: uppercase;">INVALID WITHOUT FISCAL OR REFUND ATTACHED</div>
+        </div>`;
+      })()}
+
+      <div style="clear: both; margin-top: 24px; padding-top: 12px; border-top: 1px dashed #cbd5e1; font-size: 8.5pt; color: #94a3b8; text-align: center;">
         ${fsNo} · ERCA Machine: ${sale?.mrc || config.machineNo || 'FG10044280'} · Generated via Sharp Plus ERP System
       </div>
     </body>

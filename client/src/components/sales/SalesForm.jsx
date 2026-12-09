@@ -90,7 +90,7 @@ const UOM_OPTIONS = ['pcs', 'kg', 'g', 'ltr', 'ml', 'box', 'pack', 'carton', 'se
 
 export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale', onSuccess, onClose }) {
   const navigate = useNavigate();
-  const { isDeveloper, isAdmin, can, checkActionPrivilege, companySettings } = useAuth();
+  const { user, isDeveloper, isAdmin, can, checkActionPrivilege, companySettings } = useAuth();
 
   // ── Sales Type / Payment Mode (Cash vs Credit) ───────────────────────────
   const [salesMode, setSalesMode] = useState(initialVoucherType || 'cash_sale');
@@ -2454,7 +2454,15 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                 </button>
                 <button
                   type="button"
-                  onClick={() => openThermalPrintWindow(successVoucher, { taxRate })}
+                  onClick={() => openThermalPrintWindow(successVoucher, {
+                    taxRate,
+                    companyLines: [companySettings?.companyName || user?.companyName || 'SHARP PLUS TRADING PLC'],
+                    tinNumber: companySettings?.tinNumber || user?.tinNumber || '',
+                    vatNumber: companySettings?.vatNumber || '',
+                    phone: companySettings?.phone || '',
+                    addressLine1: companySettings?.address || '',
+                    operator: successVoucher?.performedBy?.name || user?.name || 'System Operator',
+                  })}
                   className="px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-bold flex items-center gap-1.5"
                 >
                   <Printer size={14} /> Print Bill
@@ -2507,7 +2515,15 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                           key={fmt.id}
                           type="button"
                           onClick={() => {
-                            exportBillByFormat(fmt.id, successVoucher, { taxRate });
+                            exportBillByFormat(fmt.id, successVoucher, {
+                              taxRate,
+                              companyLines: [companySettings?.companyName || user?.companyName || 'SHARP PLUS TRADING PLC'],
+                              tinNumber: companySettings?.tinNumber || user?.tinNumber || '',
+                              vatNumber: companySettings?.vatNumber || '',
+                              phone: companySettings?.phone || '',
+                              addressLine1: companySettings?.address || '',
+                              operator: successVoucher?.performedBy?.name || user?.name || 'System Operator',
+                            });
                             setExportedFileNotice(`Exported ${successVoucher.voucherNo || 'bill'} (${fmt.ext})`);
                             setSuccessExportDropdownOpen(false);
                           }}
