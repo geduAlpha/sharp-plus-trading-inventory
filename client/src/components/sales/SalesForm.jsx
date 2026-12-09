@@ -182,6 +182,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
   const [approveError, setApproveError] = useState(null);
 
   const [successExportDropdownOpen, setSuccessExportDropdownOpen] = useState(false);
+  const [exportedFileNotice, setExportedFileNotice] = useState('');
   const successExportDropdownRef = useRef(null);
 
   // ── Master Loaders ───────────────────────────────────────────────────────
@@ -2320,9 +2321,14 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
       {successVoucher && (
         <Modal
           open={Boolean(successVoucher)}
-          onClose={() => setSuccessVoucher(null)}
+          onClose={() => {
+            setSuccessExportDropdownOpen(false);
+            setExportedFileNotice('');
+            setSuccessVoucher(null);
+          }}
           title={`Sales Voucher ${successVoucher.voucherNo} (${successVoucher.status === 'pending' ? 'Awaiting Approval' : 'Posted'})`}
           width="max-w-2xl"
+          bodyClassName="max-h-[85vh] overflow-y-auto px-5 py-4"
         >
           <div className="space-y-4">
             <div className="flex items-center gap-3 p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-900 text-xs">
@@ -2338,60 +2344,101 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setSuccessVoucher(null)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => openThermalPrintWindow(successVoucher, { taxRate })}
-                className="px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-bold flex items-center gap-1.5"
-              >
-                <Printer size={14} /> Print Bill
-              </button>
-              <div className="relative" ref={successExportDropdownRef}>
+            {exportedFileNotice && (
+              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-blue-50 border border-blue-200 text-blue-800 text-xs font-semibold">
+                <span>{exportedFileNotice}</span>
+              </div>
+            )}
+
+            <div ref={successExportDropdownRef} className="space-y-3">
+              <div className="flex flex-wrap items-center justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setSuccessExportDropdownOpen(!successExportDropdownOpen)}
-                  className="px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs font-bold flex items-center gap-1.5"
+                  onClick={() => {
+                    setSuccessExportDropdownOpen(false);
+                    setExportedFileNotice('');
+                    setSuccessVoucher(null);
+                  }}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
                 >
-                  <Download size={14} /> Export <ChevronDown size={13} />
+                  Close
                 </button>
-                {successExportDropdownOpen && (
-                  <div className="absolute right-0 bottom-full mb-2 w-60 rounded-xl border border-slate-200 bg-white shadow-xl p-1.5 z-50 text-xs">
-                    {EXPORT_FORMATS.map((fmt) => (
-                      <button
-                        key={fmt.id}
-                        type="button"
-                        onClick={() => {
-                          setSuccessExportDropdownOpen(false);
-                          exportBillByFormat(fmt.id, successVoucher, { taxRate });
-                        }}
-                        className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-100 text-left"
-                      >
-                        <span className="font-semibold">{fmt.name}</span>
-                        <span className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-bold ${fmt.badgeClass}`}>{fmt.ext}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
+                <button
+                  type="button"
+                  onClick={() => openThermalPrintWindow(successVoucher, { taxRate })}
+                  className="px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-bold flex items-center gap-1.5"
+                >
+                  <Printer size={14} /> Print Bill
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSuccessExportDropdownOpen((prev) => !prev)}
+                  className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition ${
+                    successExportDropdownOpen
+                      ? 'border-emerald-500 bg-emerald-600 text-white shadow-xs'
+                      : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                  }`}
+                >
+                  <Download size={14} /> Export <ChevronDown size={13} className={`transition-transform ${successExportDropdownOpen ? 'rotate-180' : ''}`} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const v = successVoucher;
+                    setSuccessExportDropdownOpen(false);
+                    setExportedFileNotice('');
+                    setSuccessVoucher(null);
+                    setCurrentBillSale(v);
+                    setThermalBillOpen(true);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-xs font-bold text-white flex items-center gap-1.5"
+                >
+                  <Eye size={14} /> View Full Bill
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  const v = successVoucher;
-                  setSuccessVoucher(null);
-                  setCurrentBillSale(v);
-                  setThermalBillOpen(true);
-                }}
-                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-xs font-bold text-white flex items-center gap-1.5"
-              >
-                <Eye size={14} /> View Full Bill
-              </button>
+
+              {successExportDropdownOpen && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 space-y-2">
+                  <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-600 px-0.5">
+                    <span>Select Bill File Extension to Export</span>
+                    <span className="text-[10px] font-semibold text-emerald-700 normal-case">Click a format to download</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {EXPORT_FORMATS.map((fmt) => {
+                      const lightBadgeStyles = {
+                        pdf: 'bg-rose-100 text-rose-700 border-rose-200',
+                        xlsx: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+                        doc: 'bg-blue-100 text-blue-700 border-blue-200',
+                        csv: 'bg-cyan-100 text-cyan-800 border-cyan-200',
+                        txt: 'bg-amber-100 text-amber-800 border-amber-200',
+                        json: 'bg-purple-100 text-purple-700 border-purple-200',
+                      };
+                      return (
+                        <button
+                          key={fmt.id}
+                          type="button"
+                          onClick={() => {
+                            exportBillByFormat(fmt.id, successVoucher, { taxRate });
+                            setExportedFileNotice(`Exported ${successVoucher.voucherNo || 'bill'} (${fmt.ext})`);
+                            setSuccessExportDropdownOpen(false);
+                          }}
+                          className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:border-emerald-400 hover:bg-emerald-50/60 text-left transition shadow-2xs cursor-pointer group"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-slate-800 group-hover:text-emerald-900 truncate">
+                              {fmt.name}
+                            </div>
+                            <div className="text-[10px] text-slate-500 truncate">{fmt.desc}</div>
+                          </div>
+                          <span className={`shrink-0 text-[10px] px-2 py-0.5 rounded border font-mono font-extrabold ${lightBadgeStyles[fmt.id] || 'bg-slate-100 text-slate-700 border-slate-200'}`}>
+                            {fmt.ext}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </Modal>

@@ -1,7 +1,7 @@
 import React from 'react';
 import { X } from 'lucide-react';
 
-const Modal = ({ open, onClose, title, children, width = 'max-w-lg' }) => {
+const Modal = ({ open, onClose, title, children, width = 'max-w-lg', bodyClassName = 'max-h-[75vh] overflow-y-auto px-5 py-4' }) => {
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
@@ -12,7 +12,7 @@ const Modal = ({ open, onClose, title, children, width = 'max-w-lg' }) => {
             <X size={18} />
           </button>
         </div>
-        <div className="max-h-[75vh] overflow-y-auto px-5 py-4">{children}</div>
+        <div className={bodyClassName}>{children}</div>
       </div>
     </div>
   );
