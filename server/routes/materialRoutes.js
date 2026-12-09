@@ -16,7 +16,9 @@ const {
   validateMaterialsExcel,
   importMaterialsExcel,
 } = require('../controllers/materialController');
-const { protect, authorize, authorizePermission } = require('../middleware/authMiddleware');
+const { protect, authorize, authorizePermission, authorizeAnyPermission } = require('../middleware/authMiddleware');
+
+const canReadMaterials = authorizeAnyPermission([['items', 'view'], ['purchases', 'view'], ['stockMovements', 'view'], ['recordGoods'], ['cashSales', 'view'], ['creditSales', 'view']]);
 
 const upload = multer({ storage: multer.memoryStorage() });
 
@@ -28,7 +30,7 @@ router.post('/import/validate', authorizePermission('items', 'create'), upload.s
 router.post('/import/excel', authorizePermission('items', 'create'), upload.single('file'), importMaterialsExcel);
 
 // Next sequential code generation (before /:id)
-router.get('/next-code', authorizePermission('items', 'view'), getNextCode);
+router.get('/next-code', canReadMaterials, getNextCode);
 
 // Bulk + restore (before /:id)
 router.delete('/bulk',          authorizePermission('items', 'delete'), bulkDeleteMaterials);
@@ -38,8 +40,8 @@ router.delete('/:id/permanent', authorize('admin'), permanentDeleteMaterial);
 // Activate / Deactivate status toggle
 router.patch('/:id/status',     authorizePermission('items', 'edit'), toggleMaterialStatus);
 
-router.get('/', authorizePermission('items', 'view'), getMaterials);
-router.get('/:id', authorizePermission('items', 'view'), getMaterialById);
+router.get('/', canReadMaterials, getMaterials);
+router.get('/:id', canReadMaterials, getMaterialById);
 router.post('/', authorizePermission('items', 'create'), createMaterial);
 router.put('/:id', authorizePermission('items', 'edit'), updateMaterial);
 router.delete('/:id', authorizePermission('items', 'delete'), deleteMaterial);

@@ -59,7 +59,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
     delete: { employee: false, storekeeper: false, manager: false, admin: true, cashier: false },
   },
   suppliers: {
-    view: { employee: false, storekeeper: false, manager: true, admin: true, cashier: false },
+    view: { employee: true, storekeeper: true, manager: true, admin: true, cashier: true },
     create: { employee: false, storekeeper: false, manager: true, admin: true, cashier: false },
     read: { employee: false, storekeeper: false, manager: true, admin: true, cashier: false },
     edit: { employee: false, storekeeper: false, manager: true, admin: true, cashier: false },
@@ -462,10 +462,29 @@ const authorizePermission = (capability, action) => {
   });
 };
 
+// Succeed if the user is granted ANY of the listed [capability, action?] pairs
+const authorizeAnyPermission = (checks = []) => {
+  return asyncHandler(async (req, res, next) => {
+    if (!req.user) {
+      res.status(401);
+      throw new Error('Not authorized, no user found');
+    }
+    for (const entry of checks) {
+      const [capability, action] = Array.isArray(entry) ? entry : [entry, undefined];
+      if (await hasPermission(req.user, capability, action)) {
+        return next();
+      }
+    }
+    res.status(403);
+    throw new Error('Access denied: You do not have permission to perform this action.');
+  });
+};
+
 module.exports = {
   protect,
   authorize,
   authorizePermission,
+  authorizeAnyPermission,
   hasPermission,
   clearSettingsCache,
   getCachedRolePermissions,

@@ -17,23 +17,27 @@ const {
   recordSalePayment,
   updateTransactionAttachments,
 } = require('../controllers/transactionController');
-const { protect, authorize, authorizePermission } = require('../middleware/authMiddleware');
+const { protect, authorize, authorizePermission, authorizeAnyPermission } = require('../middleware/authMiddleware');
 const { checkModuleEnabled } = require('../middleware/moduleGateMiddleware');
 
 router.use(protect);
 
-router.get('/next-voucher-no', authorizePermission('stockMovements', 'view'), getNextVoucherNo);
-router.get('/reconciliation', authorizePermission('stockMovements', 'view'), getReconciliationSummary);
-router.get('/summary', authorizePermission('stockMovements', 'view'), getVoucherSummary);
-router.get('/', authorizePermission('stockMovements', 'view'), getTransactions);
-router.post('/', authorizePermission('stockMovements', 'create'), createTransaction);
+const canViewVouchers = authorizeAnyPermission([['stockMovements', 'view'], ['purchases', 'view'], ['recordGoods']]);
+const canCreateVouchers = authorizeAnyPermission([['stockMovements', 'create'], ['purchases', 'create'], ['recordGoods']]);
+const canEditVouchers = authorizeAnyPermission([['stockMovements', 'edit'], ['purchases', 'edit'], ['recordGoods']]);
+
+router.get('/next-voucher-no', canViewVouchers, getNextVoucherNo);
+router.get('/reconciliation', canViewVouchers, getReconciliationSummary);
+router.get('/summary', canViewVouchers, getVoucherSummary);
+router.get('/', canViewVouchers, getTransactions);
+router.post('/', canCreateVouchers, createTransaction);
 router.post('/check-sales-stock', checkModuleEnabled('salesMarketing'), authorizePermission('stockMovements', 'view'), checkSalesStock);
 router.post('/import-sales', checkModuleEnabled('salesMarketing'), authorizePermission('stockMovements', 'create'), importSales);
 router.post('/parse-image-sales', checkModuleEnabled('salesMarketing'), authorizePermission('stockMovements', 'create'), require('../controllers/transactionController').parseImageSales);
 router.delete('/bulk', authorizePermission('voidTransactions'), bulkDeleteTransactions);
 router.put('/:id/payment', checkModuleEnabled('salesMarketing'), authorizePermission('stockMovements', 'edit'), recordSalePayment);
-router.put('/:id/attachments', authorizePermission('stockMovements', 'view'), updateTransactionAttachments);
-router.put('/:id', authorizePermission('stockMovements', 'edit'), updateTransaction);
+router.put('/:id/attachments', canViewVouchers, updateTransactionAttachments);
+router.put('/:id', canEditVouchers, updateTransaction);
 router.post('/:id/advance', advanceTransaction);
 router.post('/:id/restore', authorize('developer'), restoreTransaction);
 router.delete('/:id/permanent', authorizePermission('voidTransactions'), permanentDeleteTransaction);

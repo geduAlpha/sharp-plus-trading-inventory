@@ -167,12 +167,12 @@ const quickEmployeeEmptyForm = {
 export default function StockTransactions({ defaultVoucher } = {}) {
   const { user, can, hasRole, canApprove, canCheck, canPost, canSeeNav, companyInfo } = useAuth();
   const navigate = useNavigate();
-  const canEdit   = can('recordGoods');
+  const isDev = user?.role === 'developer';
+  const isAdmin = hasRole('admin') || isDev;
   const canDelete = can('voidTransactions');
-  const isAdmin   = hasRole('admin') || user?.role === 'developer';
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const { navItems } = useThemeSidebar();
+  const { navItems, modulesEnabled } = useThemeSidebar();
   const parentCategory = useMemo(() => {
     const group = (navItems || []).find(
       (n) => n.id === 'storeOps' || (n.children && n.children.some((c) => c.to?.startsWith('/transactions')))
@@ -180,9 +180,34 @@ export default function StockTransactions({ defaultVoucher } = {}) {
     return group?.label || 'Stock Management System';
   }, [navItems]);
 
-  const activeVoucherKey = defaultVoucher ?? searchParams.get('voucherType') ?? 'cash_grv';
+  const activeVoucherKey = searchParams.get('voucherType') ?? defaultVoucher ?? 'cash_grv';
   const currentVoucherConfig = voucherByKey[activeVoucherKey] || voucherByKey['cash_grv'];
   const isAdjustmentVoucher = currentVoucherConfig.isAdjustment === true;
+  const isGrvVoucher = activeVoucherKey === 'cash_grv' || activeVoucherKey === 'credit_grv';
+  const isGrvModuleActive = isDev || modulesEnabled?.purchases !== false;
+  const canViewCashGrv = isDev || (isGrvModuleActive && canSeeNav('movements_cash_grv'));
+  const canViewCreditGrv = isDev || (isGrvModuleActive && canSeeNav('movements_credit_grv'));
+  const canEdit = isAdmin || (isGrvVoucher
+    ? (can('recordGoods') || can('purchases', 'create') || can('purchases', 'edit') || can('stockMovements', 'create'))
+    : (can('recordGoods') || can('stockMovements', 'create')));
+  const canCreateSupplier = isAdmin || can('suppliers', 'create');
+
+  // Clear stale ?voucherType query override when navigating between sidebar voucher routes
+  const prevDefaultVoucherRef = useRef(defaultVoucher);
+  useEffect(() => {
+    if (prevDefaultVoucherRef.current !== defaultVoucher) {
+      prevDefaultVoucherRef.current = defaultVoucher;
+      setViewMode('list');
+      setEditingTxn(null);
+      setSearchParams((prev) => {
+        if (!prev.has('voucherType')) return prev;
+        const next = new URLSearchParams(prev);
+        next.delete('voucherType');
+        return next;
+      }, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [defaultVoucher]);
 
   // View mode: 'list' (Voucher table) or 'preparation' (Screenshot layout)
   const [viewMode, setViewMode] = useState('list');
@@ -312,8 +337,8 @@ export default function StockTransactions({ defaultVoucher } = {}) {
   const loadMasterData = useCallback(async () => {
     try {
       const [matRes, supRes, userRes, empRes] = await Promise.all([
-        api.get('/materials'),
-        api.get('/suppliers'),
+        api.get('/materials').catch(() => ({ data: [] })),
+        api.get('/suppliers').catch(() => ({ data: [] })),
         api.get('/users').catch(() => ({ data: [] })),
         api.get('/employees').catch(() => ({ data: [] })),
       ]);
@@ -436,6 +461,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
 
   // ── Open Form to Create New Voucher (Matches "New" in reference) ──
   const handleOpenNew = useCallback(async () => {
+    if (!canEdit) return;
     setEditingTxn(null);
     const vNo = await fetchNextVoucherNo(activeVoucherKey);
     const newF = emptyForm(activeVoucherKey);
@@ -456,7 +482,17 @@ export default function StockTransactions({ defaultVoucher } = {}) {
     setFormError('');
     setFormSuccess('');
     setViewMode('preparation');
-  }, [activeVoucherKey, isAdjustmentVoucher, employees, fetchNextVoucherNo]);
+  }, [activeVoucherKey, isAdjustmentVoucher, employees, fetchNextVoucherNo, canEdit]);
+
+  // Switch between Cash GRV & Credit GRV seamlessly while keeping supplier, store & items
+  const handleSwitchPrepGrvType = useCallback(async (nextType) => {
+    if (editingTxn || !form || form.voucherType === nextType) return;
+    if (nextType === 'cash_grv' && !canViewCashGrv) return;
+    if (nextType === 'credit_grv' && !canViewCreditGrv) return;
+    const nextNo = await fetchNextVoucherNo(nextType);
+    setForm((prev) => (prev ? { ...prev, voucherType: nextType, voucherNo: nextNo } : prev));
+    setSearchParams({ voucherType: nextType });
+  }, [editingTxn, form, canViewCashGrv, canViewCreditGrv, fetchNextVoucherNo, setSearchParams]);
 
   // ── Open Form to Edit an Existing Voucher (Never editable once Posted or Voided) ──
   const handleOpenEdit = useCallback((txn) => {
@@ -1338,7 +1374,10 @@ export default function StockTransactions({ defaultVoucher } = {}) {
     sales: 'salesMarketing',
   };
   const voucherNavKey = VOUCHER_NAV_KEY_MAP[activeVoucherKey] || 'stockMovements';
-  if (user?.role !== 'developer' && !canSeeNav(voucherNavKey)) {
+  const isCurrentVoucherVisible = isGrvVoucher
+    ? (activeVoucherKey === 'cash_grv' ? canViewCashGrv : canViewCreditGrv)
+    : canSeeNav(voucherNavKey);
+  if (!isDev && !isCurrentVoucherVisible) {
     return (
       <ComingSoonNotice
         moduleName={currentVoucherConfig?.fullLabel || currentVoucherConfig?.label || 'Voucher Access'}
@@ -1422,9 +1461,9 @@ export default function StockTransactions({ defaultVoucher } = {}) {
             <button
               type="button"
               onClick={handleFormSave}
-              disabled={submitting || (editingTxn && ['posted', 'voided'].includes(editingTxn.status))}
+              disabled={submitting || !canEdit || (editingTxn && ['posted', 'voided'].includes(editingTxn.status))}
               className="flex flex-col items-center justify-center min-w-[76px] py-2 px-3 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 shadow-xs transition active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed group"
-              title={editingTxn && ['posted', 'voided'].includes(editingTxn.status) ? 'Posted transactions cannot be edited again' : 'Save voucher (stock effect performed immediately in real balance at preparation time)'}
+              title={!canEdit ? 'Requires GRV / Record Goods permission' : editingTxn && ['posted', 'voided'].includes(editingTxn.status) ? 'Posted transactions cannot be edited again' : 'Save voucher (stock effect performed immediately in real balance at preparation time)'}
             >
               <Save size={20} className="text-blue-700 group-hover:scale-110 mb-0.5" />
               <span className="text-xs font-medium">{submitting ? 'Saving...' : 'Save'}</span>
@@ -1456,6 +1495,40 @@ export default function StockTransactions({ defaultVoucher } = {}) {
               <RefreshCw size={19} className="text-slate-600 group-hover:text-blue-600 mb-0.5" />
               <span className="text-xs font-medium">Refresh</span>
             </button>
+
+            {/* Flexible GRV Switcher inside Preparation View (when Developer/Admin permits Cash & Credit GRV) */}
+            {!editingTxn && isGrvVoucher && (
+              <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
+                {canViewCashGrv && (
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchPrepGrvType('cash_grv')}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                      (form.voucherType || activeVoucherKey) === 'cash_grv'
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white'
+                    }`}
+                  >
+                    <ShoppingBag size={13} />
+                    <span>Cash GRV</span>
+                  </button>
+                )}
+                {canViewCreditGrv && (
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchPrepGrvType('credit_grv')}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                      (form.voucherType || activeVoucherKey) === 'credit_grv'
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white'
+                    }`}
+                  >
+                    <CreditCard size={13} />
+                    <span>Credit GRV</span>
+                  </button>
+                )}
+              </div>
+            )}
 
             {/* Workflow actions when editing a saved voucher */}
             {editingTxn && (
@@ -1602,14 +1675,16 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                 <span className="font-bold">{form.supplierCode || (form.tin ? `TIN: ${form.tin}` : 'Sup-00000-')}</span>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setQuickSupplierOpen(true)}
-                className="h-8 px-2.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-600 text-xs font-bold shadow-xs transition"
-                title="Add or view supplier details"
-              >
-                ...
-              </button>
+              {canCreateSupplier && (
+                <button
+                  type="button"
+                  onClick={() => setQuickSupplierOpen(true)}
+                  className="h-8 px-2.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-600 text-xs font-bold shadow-xs transition"
+                  title="Add or view supplier details"
+                >
+                  ...
+                </button>
+              )}
             </div>
           )}
 
@@ -2023,7 +2098,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
               </div>
 
               {/* GRV Credit specific fields */}
-              {activeVoucherKey === 'credit_grv' && (
+              {(form.voucherType || activeVoucherKey) === 'credit_grv' && (
                 <div className="p-2 rounded bg-amber-50/70 border border-amber-200 space-y-2">
                   <div className="grid grid-cols-12 gap-2 items-center">
                     <span className="col-span-4 font-bold text-amber-900">Credit Terms</span>
@@ -2368,8 +2443,9 @@ export default function StockTransactions({ defaultVoucher } = {}) {
               <button
                 type="button"
                 onClick={handleOpenNew}
-                className="flex-1 flex flex-col items-center justify-center gap-1.5 py-3 px-2 rounded-xl border border-blue-200 bg-blue-50/60 hover:bg-blue-600 hover:text-white text-blue-700 transition-all duration-150 group shadow-xs active:scale-95"
-                title={`Create a new ${currentVoucherConfig.label}`}
+                disabled={!canEdit}
+                className="flex-1 flex flex-col items-center justify-center gap-1.5 py-3 px-2 rounded-xl border border-blue-200 bg-blue-50/60 hover:bg-blue-600 hover:text-white text-blue-700 transition-all duration-150 group shadow-xs active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed"
+                title={!canEdit ? 'Requires GRV / Record Goods permission (managed by System Developer/Admin)' : `Create a new ${currentVoucherConfig.label}`}
               >
                 <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-100 text-blue-700 group-hover:bg-white group-hover:text-blue-600 transition shadow-xs">
                   <Plus size={18} strokeWidth={2.5} />
@@ -2521,7 +2597,9 @@ export default function StockTransactions({ defaultVoucher } = {}) {
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
               {VOUCHERS.filter(v => {
                 if (['cash_grv', 'credit_grv'].includes(activeVoucherKey)) {
-                  return ['cash_grv', 'credit_grv'].includes(v.key);
+                  if (v.key === 'cash_grv') return canViewCashGrv;
+                  if (v.key === 'credit_grv') return canViewCreditGrv;
+                  return false;
                 }
                 if (['pos_adjustment', 'neg_adjustment'].includes(activeVoucherKey)) {
                   return ['pos_adjustment', 'neg_adjustment'].includes(v.key);

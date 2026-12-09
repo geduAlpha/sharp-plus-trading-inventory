@@ -59,7 +59,7 @@ export const DEFAULT_PERMISSIONS = {
     delete: { employee: false, storekeeper: false, manager: false, admin: true, cashier: false },
   },
   suppliers: {
-    view: { employee: false, storekeeper: false, manager: true, admin: true, cashier: false },
+    view: { employee: true, storekeeper: true, manager: true, admin: true, cashier: true },
     create: { employee: false, storekeeper: false, manager: true, admin: true, cashier: false },
     read: { employee: false, storekeeper: false, manager: true, admin: true, cashier: false },
     edit: { employee: false, storekeeper: false, manager: true, admin: true, cashier: false },
