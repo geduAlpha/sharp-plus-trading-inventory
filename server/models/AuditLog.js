@@ -96,6 +96,27 @@ const auditLogSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    isVoided: {
+      type: Boolean,
+      default: false,
+    },
+    voidedAt: {
+      type: Date,
+      default: null,
+    },
+    voidedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    voidedByName: {
+      type: String,
+      default: '',
+    },
+    voidReason: {
+      type: String,
+      default: '',
+    },
   },
   { timestamps: true }
 );

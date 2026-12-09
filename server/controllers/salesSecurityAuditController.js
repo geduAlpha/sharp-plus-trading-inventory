@@ -5,6 +5,7 @@ const Customer = require('../models/Customer');
 const RawMaterial = require('../models/RawMaterial');
 const { updateStockBalance } = require('../utils/stockBalanceHelper');
 const { dispatchWebhookEvent } = require('../utils/webhookDispatcher');
+const { hasPermission } = require('../middleware/authMiddleware');
 const {
   buildRangeFilter,
   formatLocalDate,
@@ -14,9 +15,12 @@ const {
 // @route   GET /api/sales-security/report
 // @access  Private (Owner, Admin, Manager)
 const getSecurityAuditReport = asyncHandler(async (req, res) => {
-  const { from, to, action, user: filterUser, severity } = req.query;
+  const { from, to, action, user: filterUser, includeVoided } = req.query;
 
   const filter = {};
+  if (includeVoided !== 'true') {
+    filter.isVoided = { $ne: true };
+  }
   if (action && action !== 'all') {
     filter.action = action;
   }
@@ -48,7 +52,8 @@ const getSecurityAuditReport = asyncHandler(async (req, res) => {
   // Calculate Security KPIs
   const totalAuditEvents = logs.length;
   const zeroingCount = zeroingVouchers.length;
-  const voidEventsCount = logs.filter((l) => ['VOID', 'DELETE', 'SOFT_DELETE'].includes(l.action)).length;
+  const voidedLogsTotal = await AuditLog.countDocuments({ isVoided: true });
+  const voidEventsCount = logs.filter((l) => ['VOID', 'DELETE', 'SOFT_DELETE'].includes(l.action)).length + voidedLogsTotal;
   const authEventsCount = logs.filter((l) => ['APPROVE', 'ROLE_CHANGE', 'PERMISSIONS_CHANGE'].includes(l.action)).length;
 
   res.json({
@@ -60,6 +65,55 @@ const getSecurityAuditReport = asyncHandler(async (req, res) => {
       voidEventsCount,
       authEventsCount,
     },
+  });
+});
+
+// @desc    Void selected security audit logs (System Developer & authorized Admin)
+// @route   POST /api/sales-security/logs/void  |  DELETE /api/sales-security/logs/:id
+// @access  Private (Developer, authorized Admin)
+const voidSecurityLogs = asyncHandler(async (req, res) => {
+  if (!req.user) {
+    res.status(401);
+    throw new Error('Not authorized');
+  }
+
+  if (req.user.role === 'developer') {
+    // Full System Developer authority
+  } else if (req.user.role === 'admin') {
+    const allowed = await hasPermission(req.user, 'voidTransactions', null, req.user.company);
+    if (!allowed) {
+      res.status(403);
+      throw new Error('Access denied — No privilege: System Developer/Owner has not granted Admin permission to void security logs (voidTransactions).');
+    }
+  } else {
+    res.status(403);
+    throw new Error(`Access denied — No privilege: Only System Developer or an authorized Admin can void security audit logs (${req.user.role} denied).`);
+  }
+
+  const rawIds = req.params?.id ? [req.params.id] : (Array.isArray(req.body?.ids) ? req.body.ids : []);
+  const ids = rawIds.filter(Boolean);
+  if (!ids.length) {
+    res.status(400);
+    throw new Error('Please select at least one security audit log entry to void.');
+  }
+
+  const reason = String(req.body?.reason || `Voided by ${req.user.name} (${req.user.role})`).trim();
+  const result = await AuditLog.updateMany(
+    { _id: { $in: ids }, isVoided: { $ne: true } },
+    {
+      $set: {
+        isVoided: true,
+        voidedAt: new Date(),
+        voidedBy: req.user._id,
+        voidedByName: req.user.name || req.user.role,
+        voidReason: reason,
+      },
+    }
+  );
+
+  res.json({
+    message: `${result.modifiedCount || 0} security audit log(s) voided.`,
+    voidedCount: result.modifiedCount || 0,
   });
 });
 
@@ -323,6 +377,7 @@ const getCustomerCreditLedger = asyncHandler(async (req, res) => {
 
 module.exports = {
   getSecurityAuditReport,
+  voidSecurityLogs,
   createZeroingVoucher,
   recordCreditCollection,
   getCustomerCreditLedger,

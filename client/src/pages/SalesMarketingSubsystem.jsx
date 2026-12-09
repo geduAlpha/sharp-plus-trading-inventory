@@ -54,6 +54,7 @@ import {
   Check,
   CheckCheck,
   Ban,
+  Trash2,
   HelpCircle,
   Truck,
   Compass,
@@ -162,6 +163,9 @@ export default function SalesMarketingSubsystem() {
   // Security Audit Report States
   const [securityLogs, setSecurityLogs] = useState([]);
   const [securitySummary, setSecuritySummary] = useState(null);
+  const [selectedSecurityLogIds, setSelectedSecurityLogIds] = useState(new Set());
+  const [voidingLogs, setVoidingLogs] = useState(false);
+  const [securityLogMsg, setSecurityLogMsg] = useState('');
 
   // Customer Credit Ledger State
   const [creditLedger, setCreditLedger] = useState([]);
@@ -233,8 +237,15 @@ export default function SalesMarketingSubsystem() {
     } else if (activeTab === 'security-report') {
       try {
         const resSec = await api.get('/sales-security/report');
-        setSecurityLogs(Array.isArray(resSec.data?.logs) ? resSec.data.logs : []);
+        const nextLogs = Array.isArray(resSec.data?.logs) ? resSec.data.logs : [];
+        setSecurityLogs(nextLogs);
         setSecuritySummary(resSec.data?.summary || null);
+        setSelectedSecurityLogIds((prev) => {
+          if (!prev.size) return prev;
+          const validIds = new Set(nextLogs.map((l) => String(l._id)));
+          const filtered = new Set([...prev].filter((id) => validIds.has(id)));
+          return filtered;
+        });
       } catch (e) {
         console.warn('Failed to load security report:', e);
       }
@@ -453,6 +464,66 @@ export default function SalesMarketingSubsystem() {
       setApproveError(err.response?.data?.message || 'Workflow advancement failed.');
     } finally {
       setApproveLoading(false);
+    }
+  };
+
+  const handleToggleAllSecurityLogs = () => {
+    if (!securityLogs.length) return;
+    if (selectedSecurityLogIds.size === securityLogs.length) {
+      setSelectedSecurityLogIds(new Set());
+    } else {
+      setSelectedSecurityLogIds(new Set(securityLogs.map((l) => String(l._id))));
+    }
+  };
+
+  const handleToggleSecurityLog = (id) => {
+    const sid = String(id);
+    setSelectedSecurityLogIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(sid)) next.delete(sid);
+      else next.add(sid);
+      return next;
+    });
+  };
+
+  const handleVoidSecurityLogs = async (idsToVoid = null) => {
+    const targetIds = Array.isArray(idsToVoid)
+      ? idsToVoid
+      : Array.from(selectedSecurityLogIds);
+    if (!targetIds.length) return;
+
+    const priv = checkActionPrivilege('void', null, 'salesMarketing');
+    if (!priv.allowed) {
+      setPrivWarning(priv);
+      return;
+    }
+
+    const ok = window.confirm(
+      `Void ${targetIds.length} selected security audit log entry(s)?\nVoided logs will be removed from the active audit view.`
+    );
+    if (!ok) return;
+
+    setVoidingLogs(true);
+    setSecurityLogMsg('');
+    try {
+      const res = await api.post('/sales-security/logs/void', {
+        ids: targetIds,
+        reason: `Voided from Security Report by ${user?.name || user?.role}`,
+      });
+      setSelectedSecurityLogIds(new Set());
+      setSecurityLogMsg(res.data?.message || `${targetIds.length} security audit log(s) voided.`);
+      setTimeout(() => setSecurityLogMsg(''), 5000);
+      fetchAuxiliaryData();
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Failed to void security audit logs.';
+      setPrivWarning({
+        title: err.response?.status === 403 ? 'No Privilege — Void Denied' : 'Void Logs Failed',
+        actionLabel: 'Void Security Audit Logs',
+        privilegeKey: 'voidTransactions',
+        message: msg,
+      });
+    } finally {
+      setVoidingLogs(false);
     }
   };
 
@@ -707,7 +778,10 @@ export default function SalesMarketingSubsystem() {
           {/* "Show" Action Tile */}
           <button
             type="button"
-            onClick={fetchTransactions}
+            onClick={() => {
+              fetchTransactions();
+              fetchAuxiliaryData();
+            }}
             className="flex-1 flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl border border-blue-600 bg-blue-600 hover:bg-blue-700 text-white transition duration-150 shadow-xs active:scale-95"
             title="Refresh & Show Transactions"
           >
@@ -1126,8 +1200,47 @@ export default function SalesMarketingSubsystem() {
 
           {/* Audit Logs Table */}
           <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
-            <div className="p-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-800">Security Audit Logs &amp; Authorization Activity</span>
+            <div className="p-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <span className="text-xs font-bold text-slate-800">Security Audit Logs &amp; Authorization Activity</span>
+                {(isDeveloper || isAdmin) && securityLogs.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleToggleAllSecurityLogs}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition cursor-pointer ${
+                      selectedSecurityLogIds.size === securityLogs.length && securityLogs.length > 0
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                    }`}
+                  >
+                    <CheckCheck size={12} />
+                    <span>
+                      {selectedSecurityLogIds.size === securityLogs.length && securityLogs.length > 0
+                        ? `Deselect All (${selectedSecurityLogIds.size})`
+                        : `Select All (${securityLogs.length})`}
+                    </span>
+                  </button>
+                )}
+                {(isDeveloper || isAdmin) && selectedSecurityLogIds.size > 0 && (() => {
+                  const voidPriv = checkActionPrivilege('void', null, 'salesMarketing');
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => handleVoidSecurityLogs()}
+                      disabled={voidingLogs}
+                      title={voidPriv.allowed ? 'Void selected security logs' : voidPriv.message}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer disabled:opacity-50 ${
+                        voidPriv.allowed
+                          ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-xs'
+                          : 'bg-rose-50 text-rose-700 border border-dashed border-rose-300'
+                      }`}
+                    >
+                      {voidPriv.allowed ? <Ban size={12} /> : <Lock size={11} />}
+                      <span>{voidingLogs ? 'Voiding...' : `Void Selected (${selectedSecurityLogIds.size})`}</span>
+                    </button>
+                  );
+                })()}
+              </div>
               <button
                 type="button"
                 onClick={fetchAuxiliaryData}
@@ -1136,55 +1249,113 @@ export default function SalesMarketingSubsystem() {
                 Refresh Logs
               </button>
             </div>
+
+            {securityLogMsg && (
+              <div className="px-4 py-2 bg-emerald-50 border-b border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+                <Check size={14} className="text-emerald-600 shrink-0" />
+                <span>{securityLogMsg}</span>
+              </div>
+            )}
+
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase text-[10px]">
+                    {(isDeveloper || isAdmin) && (
+                      <th className="py-2.5 px-3 w-9 text-center">
+                        <input
+                          type="checkbox"
+                          checked={securityLogs.length > 0 && selectedSecurityLogIds.size === securityLogs.length}
+                          onChange={handleToggleAllSecurityLogs}
+                          className="rounded border-slate-300 text-blue-600 cursor-pointer"
+                          title="Select or deselect all security logs"
+                        />
+                      </th>
+                    )}
                     <th className="py-2.5 px-3">Timestamp</th>
                     <th className="py-2.5 px-3">Action</th>
                     <th className="py-2.5 px-3">Actor / User</th>
                     <th className="py-2.5 px-3">Resource</th>
                     <th className="py-2.5 px-3">Details / Reason</th>
                     <th className="py-2.5 px-3">IP Address</th>
+                    {(isDeveloper || isAdmin) && (
+                      <th className="py-2.5 px-3 text-right">Actions</th>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-mono text-[11px]">
                   {securityLogs.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-8 text-center text-slate-400 font-sans">
+                      <td colSpan={(isDeveloper || isAdmin) ? 8 : 6} className="py-8 text-center text-slate-400 font-sans">
                         No security audit logs recorded yet.
                       </td>
                     </tr>
                   ) : (
-                    securityLogs.map((log) => (
-                      <tr key={log._id} className="hover:bg-slate-50">
-                        <td className="py-2 px-3 text-slate-600 whitespace-nowrap">
-                          {new Date(log.createdAt).toLocaleString()}
-                        </td>
-                        <td className="py-2 px-3 whitespace-nowrap font-sans">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                            log.action === 'ZEROING' ? 'bg-purple-100 text-purple-800' :
-                            log.action === 'VOID' || log.action === 'DELETE' ? 'bg-rose-100 text-rose-800' :
-                            log.action === 'APPROVE' ? 'bg-emerald-100 text-emerald-800' :
-                            'bg-slate-100 text-slate-800'
-                          }`}>
-                            {log.action}
-                          </span>
-                        </td>
-                        <td className="py-2 px-3 font-sans text-slate-900 font-medium">
-                          {log.userName} ({log.userRole})
-                        </td>
-                        <td className="py-2 px-3 text-blue-700 font-bold">
-                          {log.resourceName || log.resourceId || '—'}
-                        </td>
-                        <td className="py-2 px-3 font-sans text-slate-600 max-w-xs truncate" title={JSON.stringify(log.details)}>
-                          {log.details?.reason || log.details?.originalVoucherNo || JSON.stringify(log.details)}
-                        </td>
-                        <td className="py-2 px-3 text-slate-400">
-                          {log.ip || 'Local / Internal'}
-                        </td>
-                      </tr>
-                    ))
+                    securityLogs.map((log) => {
+                      const isSelected = selectedSecurityLogIds.has(String(log._id));
+                      const voidPriv = checkActionPrivilege('void', null, 'salesMarketing');
+                      return (
+                        <tr
+                          key={log._id}
+                          className={`transition ${isSelected ? 'bg-rose-50/50' : 'hover:bg-slate-50'}`}
+                        >
+                          {(isDeveloper || isAdmin) && (
+                            <td className="py-2 px-3 text-center">
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={() => handleToggleSecurityLog(log._id)}
+                                className="rounded border-slate-300 text-blue-600 cursor-pointer"
+                                aria-label={`Select log ${log._id}`}
+                              />
+                            </td>
+                          )}
+                          <td className="py-2 px-3 text-slate-600 whitespace-nowrap">
+                            {new Date(log.createdAt).toLocaleString()}
+                          </td>
+                          <td className="py-2 px-3 whitespace-nowrap font-sans">
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                              log.action === 'ZEROING' ? 'bg-purple-100 text-purple-800' :
+                              log.action === 'VOID' || log.action === 'DELETE' ? 'bg-rose-100 text-rose-800' :
+                              log.action === 'APPROVE' ? 'bg-emerald-100 text-emerald-800' :
+                              'bg-slate-100 text-slate-800'
+                            }`}>
+                              {log.action}
+                            </span>
+                          </td>
+                          <td className="py-2 px-3 font-sans text-slate-900 font-medium">
+                            {log.userName} ({log.userRole})
+                          </td>
+                          <td className="py-2 px-3 text-blue-700 font-bold">
+                            {log.resourceName || log.resourceId || '—'}
+                          </td>
+                          <td className="py-2 px-3 font-sans text-slate-600 max-w-xs truncate" title={JSON.stringify(log.details)}>
+                            {log.details?.reason || log.details?.originalVoucherNo || JSON.stringify(log.details)}
+                          </td>
+                          <td className="py-2 px-3 text-slate-400">
+                            {log.ip || 'Local / Internal'}
+                          </td>
+                          {(isDeveloper || isAdmin) && (
+                            <td className="py-2 px-3 text-right font-sans">
+                              <button
+                                type="button"
+                                onClick={() => handleVoidSecurityLogs([log._id])}
+                                disabled={voidingLogs}
+                                title={voidPriv.allowed ? 'Void this security log' : voidPriv.message}
+                                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer disabled:opacity-50 ${
+                                  voidPriv.allowed
+                                    ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200'
+                                    : 'bg-slate-100 text-slate-500 border border-dashed border-slate-300'
+                                }`}
+                              >
+                                {voidPriv.allowed ? <Trash2 size={11} /> : <Lock size={10} />}
+                                <span>Void</span>
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>

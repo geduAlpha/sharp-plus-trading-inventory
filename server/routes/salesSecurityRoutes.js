@@ -1,9 +1,10 @@
 const express = require('express');
 const router = express.Router();
-const { protect } = require('../middleware/authMiddleware');
+const { protect, authorize } = require('../middleware/authMiddleware');
 const { checkModuleEnabled } = require('../middleware/moduleGateMiddleware');
 const {
   getSecurityAuditReport,
+  voidSecurityLogs,
   createZeroingVoucher,
   recordCreditCollection,
   getCustomerCreditLedger,
@@ -13,6 +14,8 @@ router.use(protect);
 router.use(checkModuleEnabled('salesMarketing'));
 
 router.get('/report', getSecurityAuditReport);
+router.post('/logs/void', authorize('developer', 'admin'), voidSecurityLogs);
+router.delete('/logs/:id', authorize('developer', 'admin'), voidSecurityLogs);
 router.post('/zeroing', createZeroingVoucher);
 router.post('/collect-credit', recordCreditCollection);
 router.get('/credit-ledger', getCustomerCreditLedger);
