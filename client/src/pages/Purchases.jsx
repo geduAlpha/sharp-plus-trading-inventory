@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import SearchableSelect from '../components/common/SearchableSelect';
-import { Plus, Trash2, ChevronDown, ChevronRight, Eye, X, ShoppingCart } from 'lucide-react';
+import { Plus, Trash2, ChevronDown, ChevronRight, Eye, X, ShoppingCart, Lock } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import api from '../api/axios';
 import DataTable from '../components/ui/DataTable';
@@ -8,6 +8,7 @@ import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
 import WorkflowBadge from '../components/ui/WorkflowBadge';
 import ApproveModal, { TrailTimeline } from '../components/ui/ApproveModal';
+import PrivilegeWarningModal from '../components/ui/PrivilegeWarningModal';
 import ExportDropdown from '../components/ui/ExportDropdown';
 import { useAuth } from '../context/AuthContext';
 import { formatDateTime } from '../utils/dateUtils';
@@ -35,7 +36,7 @@ const ACTION_COLORS = {
 };
 
 export default function Purchases() {
-  const { user, can, canApprove, canCheck, canPost } = useAuth();
+  const { user, can, canApprove, canCheck, canPost, checkActionPrivilege } = useAuth();
   const [purchases,  setPurchases]  = useState([]);
   const [suppliers,  setSuppliers]  = useState([]);
   const [materials,  setMaterials]  = useState([]);
@@ -58,6 +59,7 @@ export default function Purchases() {
   const [approvePurchase,setApprovePurchase]= useState(null);
   const [approveLoading, setApproveLoading] = useState(false);
   const [approveError,   setApproveError]   = useState(null);
+  const [privWarning,    setPrivWarning]    = useState(null);
 
   const load = () =>
     api.get('/purchases')
@@ -154,6 +156,12 @@ export default function Purchases() {
 
   // ── Open approve modal ──
   const openApprove = (purchase, action) => {
+    const priv = checkActionPrivilege(action, purchase, 'purchases');
+    if (!priv.allowed) {
+      setPrivWarning(priv);
+      return;
+    }
+    setPrivWarning(null);
     setApprovePurchase(purchase);
     setApproveAction(action);
     setApproveError(null);
@@ -170,7 +178,16 @@ export default function Purchases() {
       setApproveOpen(false);
       load();
     } catch (err) {
-      setApproveError(err.response?.data?.message || 'Action failed');
+      const msg = err.response?.data?.message || 'Action failed';
+      setApproveError(msg);
+      if (err.response?.status === 403) {
+        setPrivWarning({
+          title: 'Access Denied — Privilege Required',
+          actionLabel: approveAction,
+          privilegeKey: approveAction,
+          message: msg,
+        });
+      }
     } finally {
       setApproveLoading(false);
     }
@@ -213,21 +230,19 @@ export default function Purchases() {
               <Eye size={14} />
             </button>
             {acts.map(a => {
-              if (a.action === 'approve') {
-                if (!canApprove(r, 'purchases')) return null;
-              } else if (a.action === 'check') {
-                if (!canCheck(r, 'purchases')) return null;
-              } else if (a.action === 'post') {
-                if (!canPost(r, 'purchases')) return null;
-              } else if (a.cap && !can(a.cap)) {
-                return null;
-              }
+              const priv = checkActionPrivilege(a.action, r, 'purchases');
               return (
                 <button
                   key={a.action}
                   onClick={() => openApprove(r, a.action)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold text-white transition-all ${ACTION_COLORS[a.action]}`}
+                  title={priv.allowed ? a.label : priv.message}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold inline-flex items-center gap-1 transition-all ${
+                    priv.allowed
+                      ? `text-white ${ACTION_COLORS[a.action]}`
+                      : 'bg-slate-100 text-slate-500 border border-dashed border-slate-300 opacity-75'
+                  }`}
                 >
+                  {!priv.allowed && <Lock size={10} />}
                   {a.label}
                 </button>
               );
@@ -390,14 +405,24 @@ export default function Purchases() {
             {actionsFor(detailPurchase).length > 0 && (
               <div className="flex flex-wrap gap-2 pt-1 border-t border-ink-100">
                 {actionsFor(detailPurchase).map(a => {
-                  if (a.action === 'approve' && !canApprove(detailPurchase, 'purchases')) return null;
-                  if (a.action === 'check' && !canCheck(detailPurchase, 'purchases')) return null;
-                  if (a.action === 'post' && !canPost(detailPurchase, 'purchases')) return null;
-                  if (a.cap && !can(a.cap)) return null;
+                  const priv = checkActionPrivilege(a.action, detailPurchase, 'purchases');
                   return (
                     <button key={a.action}
-                      onClick={() => { setDetailOpen(false); openApprove(detailPurchase, a.action); }}
-                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold text-white ${ACTION_COLORS[a.action]}`}>
+                      onClick={() => {
+                        if (!priv.allowed) {
+                          setPrivWarning(priv);
+                          return;
+                        }
+                        setDetailOpen(false);
+                        openApprove(detailPurchase, a.action);
+                      }}
+                      title={priv.allowed ? a.label : priv.message}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1 ${
+                        priv.allowed
+                          ? `text-white ${ACTION_COLORS[a.action]}`
+                          : 'bg-slate-100 text-slate-500 border border-dashed border-slate-300 opacity-75'
+                      }`}>
+                      {!priv.allowed && <Lock size={11} />}
                       {a.label}
                     </button>
                   );
@@ -420,6 +445,15 @@ export default function Purchases() {
         currentStatus={approvePurchase?.status}
         mode="purchase"
         trail={approvePurchase?.trail ?? []}
+      />
+
+      <PrivilegeWarningModal
+        open={Boolean(privWarning)}
+        onClose={() => setPrivWarning(null)}
+        title={privWarning?.title}
+        message={privWarning?.message}
+        privilegeKey={privWarning?.privilegeKey}
+        actionLabel={privWarning?.actionLabel}
       />
     </div>
   );

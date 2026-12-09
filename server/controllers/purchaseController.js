@@ -151,10 +151,10 @@ const advancePurchase = asyncHandler(async (req, res) => {
     throw new Error(`Cannot ${action} a purchase that is currently "${purchase.status}"`);
   }
 
-  const allowed = await hasPermission(actor.role, cap);
+  const allowed = await hasPermission(actor, cap, null, purchase.company || req.user?.company);
   if (!allowed) {
     res.status(403);
-    throw new Error(`Your role (${actor.role}) does not have permission to "${action}" purchases`);
+    throw new Error(`Access denied — No privilege: Your role (${actor.role}) does not have "${cap}" permission to ${action} purchases.`);
   }
 
   // Anti-self-approval rule (Segregation of Duties)

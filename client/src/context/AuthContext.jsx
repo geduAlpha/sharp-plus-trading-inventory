@@ -826,11 +826,10 @@ export const AuthProvider = ({ children }) => {
     if (!user) return false;
     if (user.role === 'developer') return true;
 
-    // Check privilege
+    // Check privilege via Role Privileges & custom overrides
     const hasPrivilege =
-      user.role === 'admin' ||
       can('approveGoods') ||
-      (moduleKey ? (can(moduleKey, 'approve') || can(moduleKey, 'edit')) : false) ||
+      (moduleKey ? can(moduleKey, 'approve') : false) ||
       can('purchases', 'approve') ||
       can('stockMovements', 'approve');
     if (!hasPrivilege) return false;
@@ -848,7 +847,6 @@ export const AuthProvider = ({ children }) => {
     if (user.role === 'developer') return true;
 
     const hasPrivilege =
-      user.role === 'admin' ||
       can('checkReview') ||
       (moduleKey ? can(moduleKey, 'edit') : false);
     if (!hasPrivilege) return false;
@@ -864,15 +862,121 @@ export const AuthProvider = ({ children }) => {
     if (!user) return false;
     if (user.role === 'developer') return true;
 
-    const hasPrivilege =
-      user.role === 'admin' ||
-      can('postLedger');
+    const hasPrivilege = can('postLedger');
     if (!hasPrivilege) return false;
 
-    if (item && isActorOfItem(item)) {
+    if (item && user.role !== 'admin' && isActorOfItem(item)) {
       return false;
     }
     return true;
+  };
+
+  /** Check whether user has privilege to check, approve, post, void, or delete a transaction */
+  const checkActionPrivilege = (action, item = null, moduleKey = '') => {
+    if (!user) {
+      return {
+        allowed: false,
+        title: 'Authentication Required',
+        actionLabel: action || 'Action',
+        privilegeKey: 'authenticated',
+        message: 'Please sign in to perform this action.',
+      };
+    }
+    if (user.role === 'developer') {
+      return { allowed: true, title: '', message: '', privilegeKey: '', actionLabel: '' };
+    }
+
+    const act = String(action || '').toLowerCase();
+    const isActor = Boolean(item && isActorOfItem(item));
+
+    if (act === 'check') {
+      const hasPriv = can('checkReview') || (moduleKey ? can(moduleKey, 'edit') : false);
+      if (!hasPriv) {
+        return {
+          allowed: false,
+          title: 'No Privilege — Check Denied',
+          actionLabel: 'Check & Review Voucher',
+          privilegeKey: 'checkReview',
+          message: `Access Denied: Your role (${user.role}) does not have privilege to Check / Review transactions.`,
+        };
+      }
+      if (isActor) {
+        return {
+          allowed: false,
+          title: 'Segregation of Duties Warning',
+          actionLabel: 'Check & Review Voucher',
+          privilegeKey: 'checkReview (Independent Reviewer)',
+          message: 'You cannot check a voucher that you prepared. Another authorized reviewer must check it.',
+        };
+      }
+      return { allowed: true, title: '', message: '', privilegeKey: 'checkReview', actionLabel: 'Check' };
+    }
+
+    if (act === 'approve') {
+      const hasPriv =
+        can('approveGoods') ||
+        (moduleKey ? can(moduleKey, 'approve') : false) ||
+        can('purchases', 'approve') ||
+        can('stockMovements', 'approve');
+      if (!hasPriv) {
+        return {
+          allowed: false,
+          title: 'No Privilege — Approval Denied',
+          actionLabel: 'Approve Voucher',
+          privilegeKey: 'approveGoods',
+          message: `Access Denied: Your role (${user.role}) does not have privilege to Approve transactions.`,
+        };
+      }
+      if (isActor) {
+        return {
+          allowed: false,
+          title: 'Segregation of Duties Warning',
+          actionLabel: 'Approve Voucher',
+          privilegeKey: 'approveGoods (Independent Approver)',
+          message: 'You cannot approve a voucher that you prepared. An independent administrator or approver is required.',
+        };
+      }
+      return { allowed: true, title: '', message: '', privilegeKey: 'approveGoods', actionLabel: 'Approve' };
+    }
+
+    if (act === 'post' || act === 'receive') {
+      const hasPriv = act === 'receive' ? can('recordGoods') : can('postLedger');
+      if (!hasPriv) {
+        return {
+          allowed: false,
+          title: 'No Privilege — Post Denied',
+          actionLabel: act === 'receive' ? 'Receive Goods' : 'Post to Ledger',
+          privilegeKey: act === 'receive' ? 'recordGoods' : 'postLedger',
+          message: `Access Denied: Your role (${user.role}) does not have privilege to ${act === 'receive' ? 'receive goods' : 'Post transactions to the ledger'}.`,
+        };
+      }
+      if (act === 'post' && user.role !== 'admin' && isActor) {
+        return {
+          allowed: false,
+          title: 'Segregation of Duties Warning',
+          actionLabel: 'Post to Ledger',
+          privilegeKey: 'postLedger (Independent Poster)',
+          message: 'You cannot post a voucher that you prepared. An authorized reviewer must post it.',
+        };
+      }
+      return { allowed: true, title: '', message: '', privilegeKey: 'postLedger', actionLabel: 'Post' };
+    }
+
+    if (act === 'void' || act === 'delete' || act === 'cancel') {
+      const hasPriv = can('voidTransactions') || (moduleKey ? can(moduleKey, act === 'cancel' ? 'void' : act) : false);
+      if (!hasPriv) {
+        return {
+          allowed: false,
+          title: 'No Privilege — Void / Delete Denied',
+          actionLabel: act === 'delete' ? 'Delete Transaction' : 'Void Transaction',
+          privilegeKey: 'voidTransactions',
+          message: `Access Denied: Your role (${user.role}) does not have privilege to ${act === 'delete' ? 'delete' : 'void'} transactions. Only System Developer or an authorized Admin granted "Void / Reverse Transactions" privilege can perform this action.`,
+        };
+      }
+      return { allowed: true, title: '', message: '', privilegeKey: 'voidTransactions', actionLabel: 'Void / Delete' };
+    }
+
+    return { allowed: true, title: '', message: '', privilegeKey: '', actionLabel: act };
   };
 
   /** Check whether a sidebar nav section or exact menu item is visible for this user's role and custom permissions */
@@ -1149,6 +1253,7 @@ export const AuthProvider = ({ children }) => {
         canApprove,
         canCheck,
         canPost,
+        checkActionPrivilege,
         isActorOfItem,
         user,
         loading,

@@ -1200,25 +1200,25 @@ const updateTransaction = asyncHandler(async (req, res) => {
 
 // ── DELETE /api/transactions/:id ──────────────────────────────────────
 const deleteTransaction = asyncHandler(async (req, res) => {
-  // STRICT SECURITY: Only Developer and Admin can delete/void transactions.
-  // Admin must have explicit authority granted by the System Developer/Owner.
+  const transaction = await StockTransaction.findById(req.params.id);
+  if (!transaction) { res.status(404); throw new Error('Transaction not found'); }
+
+  // STRICT SECURITY: Only Developer and Admin (with explicit voidTransactions privilege) can delete/void transactions.
   if (req.user?.role === 'developer') {
     // Unrestricted developer access
   } else if (req.user?.role === 'admin') {
     const Setting = require('../models/Setting');
-    const settings = await Setting.findOne();
+    const companyScope = transaction.company || req.user.company;
+    const settings = (companyScope ? await Setting.findOne({ company: companyScope }) : null) || (await Setting.findOne());
     const adminAllowed = Boolean(settings?.allowAdminVoidDelete || settings?.rolePermissions?.voidTransactions?.admin);
     if (!adminAllowed) {
       res.status(403);
-      throw new Error('Access denied: System Developer/Owner has not granted Admin permission to void or delete transactions.');
+      throw new Error('Access denied — No privilege: System Developer/Owner has not granted Admin permission to void or delete transactions (voidTransactions).');
     }
   } else {
     res.status(403);
-    throw new Error('Access denied: Only Developer and authorized Admin can delete or void transactions.');
+    throw new Error(`Access denied — No privilege: Your role (${req.user?.role || 'user'}) does not have permission to void or delete transactions.`);
   }
-
-  const transaction = await StockTransaction.findById(req.params.id);
-  if (!transaction) { res.status(404); throw new Error('Transaction not found'); }
 
   const direction = transaction.type || VOUCHER_DIRECTION[transaction.voucherType];
 
@@ -1271,15 +1271,15 @@ const bulkDeleteTransactions = asyncHandler(async (req, res) => {
     // Unrestricted developer access
   } else if (req.user?.role === 'admin') {
     const Setting = require('../models/Setting');
-    const settings = await Setting.findOne();
+    const settings = (req.user?.company ? await Setting.findOne({ company: req.user.company }) : null) || (await Setting.findOne());
     const adminAllowed = Boolean(settings?.allowAdminVoidDelete || settings?.rolePermissions?.voidTransactions?.admin);
     if (!adminAllowed) {
       res.status(403);
-      throw new Error('Access denied: System Developer/Owner has not granted Admin permission to void or delete transactions.');
+      throw new Error('Access denied — No privilege: System Developer/Owner has not granted Admin permission to void or delete transactions (voidTransactions).');
     }
   } else {
     res.status(403);
-    throw new Error('Access denied: Only Developer and authorized Admin can delete or void transactions.');
+    throw new Error(`Access denied — No privilege: Your role (${req.user?.role || 'user'}) does not have permission to void or delete transactions.`);
   }
 
   const { ids } = req.body;
@@ -1436,10 +1436,10 @@ const advanceTransaction = asyncHandler(async (req, res) => {
     throw new Error(`Cannot ${action} a voucher that is currently "${txn.status}"`);
   }
 
-  const allowed = await hasPermission(actor.role, cap);
+  const allowed = await hasPermission(actor, cap, null, txn.company || req.user?.company);
   if (!allowed) {
     res.status(403);
-    throw new Error(`Your role (${actor.role}) does not have permission to "${action}" vouchers`);
+    throw new Error(`Access denied — No privilege: Your role (${actor.role}) does not have "${cap}" permission to ${action} vouchers.`);
   }
 
   // STRICT SECURITY: Voiding can only be performed by Developer and authorized Admin
@@ -1448,15 +1448,16 @@ const advanceTransaction = asyncHandler(async (req, res) => {
       // Unrestricted developer access
     } else if (actor.role === 'admin') {
       const Setting = require('../models/Setting');
-      const settings = await Setting.findOne();
+      const companyScope = txn.company || actor.company || req.user?.company;
+      const settings = (companyScope ? await Setting.findOne({ company: companyScope }) : null) || (await Setting.findOne());
       const adminAllowed = Boolean(settings?.allowAdminVoidDelete || settings?.rolePermissions?.voidTransactions?.admin);
       if (!adminAllowed) {
         res.status(403);
-        throw new Error('Access denied: System Developer/Owner has not granted Admin permission to void transactions.');
+        throw new Error('Access denied — No privilege: System Developer/Owner has not granted Admin permission to void transactions (voidTransactions).');
       }
     } else {
       res.status(403);
-      throw new Error('Access denied: Only Developer and authorized Admin can void transactions.');
+      throw new Error(`Access denied — No privilege: Your role (${actor.role}) does not have permission to void or delete transactions.`);
     }
   }
 

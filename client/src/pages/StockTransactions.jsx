@@ -15,6 +15,7 @@ import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
 import WorkflowBadge from '../components/ui/WorkflowBadge';
 import ApproveModal, { TrailTimeline } from '../components/ui/ApproveModal';
+import PrivilegeWarningModal from '../components/ui/PrivilegeWarningModal';
 import ExportDropdown from '../components/ui/ExportDropdown';
 import AttachmentUploader, { AttachmentViewer } from '../components/ui/AttachmentUploader';
 import Pagination from '../components/ui/Pagination';
@@ -165,7 +166,7 @@ const quickEmployeeEmptyForm = {
 };
 
 export default function StockTransactions({ defaultVoucher } = {}) {
-  const { user, can, hasRole, canApprove, canCheck, canPost, canSeeNav, companyInfo } = useAuth();
+  const { user, can, hasRole, canApprove, canCheck, canPost, checkActionPrivilege, canSeeNav, companyInfo } = useAuth();
   const navigate = useNavigate();
   const isDev = user?.role === 'developer';
   const isAdmin = hasRole('admin') || isDev;
@@ -248,6 +249,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [importText,      setImportText]      = useState('');
   const [importErrors,    setImportErrors]    = useState([]);
+  const [privWarning,     setPrivWarning]     = useState(null);
 
   // Smart Reconciliation Modal
   const [reconcileModalOpen, setReconcileModalOpen] = useState(false);
@@ -1280,6 +1282,12 @@ export default function StockTransactions({ defaultVoucher } = {}) {
 
   // Workflow Advance (Check, Approve, Post, Void)
   const openApproveModal = (txn, action) => {
+    const priv = checkActionPrivilege(action, txn, 'stockMovements');
+    if (!priv.allowed) {
+      setPrivWarning(priv);
+      return;
+    }
+    setPrivWarning(null);
     setApproveTxn(txn);
     setApproveAction(action);
     setApproveError(null);
@@ -1305,27 +1313,52 @@ export default function StockTransactions({ defaultVoucher } = {}) {
       loadTransactions();
       loadMasterData();
     } catch (err) {
-      setApproveError(err.response?.data?.message || 'Workflow action failed.');
+      const msg = err.response?.data?.message || 'Workflow action failed.';
+      setApproveError(msg);
+      if (err.response?.status === 403) {
+        setPrivWarning({
+          title: 'Access Denied — Privilege Required',
+          actionLabel: approveAction,
+          privilegeKey: approveAction,
+          message: msg,
+        });
+      }
     } finally {
       setApproveLoading(false);
     }
   };
 
   // Delete Transaction
-  const handleDeleteTxn = async (id) => {
+  const handleDeleteTxn = async (id, txnObj = null) => {
+    const priv = checkActionPrivilege('delete', txnObj, 'stockMovements');
+    if (!priv.allowed) {
+      setPrivWarning(priv);
+      return;
+    }
     if (!confirm('Are you sure you want to move this voucher to the recycle bin? Stock will be reversed automatically.')) return;
     try {
       await api.delete(`/transactions/${id}`);
       loadTransactions();
       loadMasterData();
     } catch (err) {
-      alert(err.response?.data?.message || 'Delete failed');
+      const msg = err.response?.data?.message || 'Delete failed';
+      setPrivWarning({
+        title: err.response?.status === 403 ? 'No Privilege — Delete Denied' : 'Delete Failed',
+        actionLabel: 'Void / Delete Voucher',
+        privilegeKey: 'voidTransactions',
+        message: msg,
+      });
     }
   };
 
   // Bulk Delete
   const handleBulkDelete = async () => {
     if (!selectedBulk.size) return;
+    const priv = checkActionPrivilege('delete', null, 'stockMovements');
+    if (!priv.allowed) {
+      setPrivWarning(priv);
+      return;
+    }
     if (!confirm(`Move ${selectedBulk.size} selected voucher(s) to recycle bin?`)) return;
     try {
       await api.delete('/transactions/bulk', { data: { ids: Array.from(selectedBulk) } });
@@ -1333,7 +1366,13 @@ export default function StockTransactions({ defaultVoucher } = {}) {
       loadTransactions();
       loadMasterData();
     } catch (err) {
-      alert(err.response?.data?.message || 'Bulk delete failed');
+      const msg = err.response?.data?.message || 'Bulk delete failed';
+      setPrivWarning({
+        title: err.response?.status === 403 ? 'No Privilege — Delete Denied' : 'Bulk Delete Failed',
+        actionLabel: 'Bulk Delete Vouchers',
+        privilegeKey: 'voidTransactions',
+        message: msg,
+      });
     }
   };
 
@@ -1535,51 +1574,81 @@ export default function StockTransactions({ defaultVoucher } = {}) {
               <div className="ml-auto flex flex-wrap items-center gap-2">
                 <WorkflowBadge status={editingTxn.status} />
 
-                {editingTxn.status === 'pending' && canCheck(editingTxn, 'stockMovements') && (
-                  <button
-                    type="button"
-                    onClick={() => openApproveModal(editingTxn, 'check')}
-                    className="flex items-center gap-1 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition"
-                  >
-                    <CheckCircle2 size={14} />
-                    <span>Check</span>
-                  </button>
-                )}
+                {editingTxn.status === 'pending' && (() => {
+                  const p = checkActionPrivilege('check', editingTxn, 'stockMovements');
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => openApproveModal(editingTxn, 'check')}
+                      title={p.allowed ? 'Check voucher' : p.message}
+                      className={`flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-bold shadow-xs transition ${
+                        p.allowed
+                          ? 'bg-blue-600 hover:bg-blue-700 text-white'
+                          : 'bg-slate-100 text-slate-500 border border-dashed border-slate-300 opacity-75'
+                      }`}
+                    >
+                      {p.allowed ? <CheckCircle2 size={14} /> : <Lock size={13} />}
+                      <span>Check</span>
+                    </button>
+                  );
+                })()}
 
-                {['pending', 'checked'].includes(editingTxn.status) && canApprove(editingTxn, 'stockMovements') && (
-                  <button
-                    type="button"
-                    onClick={() => openApproveModal(editingTxn, 'approve')}
-                    className="flex items-center gap-1 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition"
-                  >
-                    <ShieldCheck size={14} />
-                    <span>Approve</span>
-                  </button>
-                )}
+                {['pending', 'checked'].includes(editingTxn.status) && (() => {
+                  const p = checkActionPrivilege('approve', editingTxn, 'stockMovements');
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => openApproveModal(editingTxn, 'approve')}
+                      title={p.allowed ? 'Approve voucher' : p.message}
+                      className={`flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-bold shadow-xs transition ${
+                        p.allowed
+                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                          : 'bg-slate-100 text-slate-500 border border-dashed border-slate-300 opacity-75'
+                      }`}
+                    >
+                      {p.allowed ? <ShieldCheck size={14} /> : <Lock size={13} />}
+                      <span>Approve</span>
+                    </button>
+                  );
+                })()}
 
-                {['pending', 'checked', 'approved'].includes(editingTxn.status) && canPost(editingTxn, 'stockMovements') && (
-                  <button
-                    type="button"
-                    onClick={() => openApproveModal(editingTxn, 'post')}
-                    className="flex items-center gap-1 px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition"
-                    title="Officially post voucher and apply inventory adjustment atomically"
-                  >
-                    <Package size={14} />
-                    <span>Post to Stock</span>
-                  </button>
-                )}
+                {['pending', 'checked', 'approved'].includes(editingTxn.status) && (() => {
+                  const p = checkActionPrivilege('post', editingTxn, 'stockMovements');
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => openApproveModal(editingTxn, 'post')}
+                      title={p.allowed ? 'Officially post voucher and apply inventory adjustment atomically' : p.message}
+                      className={`flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-bold shadow-xs transition ${
+                        p.allowed
+                          ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                          : 'bg-slate-100 text-slate-500 border border-dashed border-slate-300 opacity-75'
+                      }`}
+                    >
+                      {p.allowed ? <Package size={14} /> : <Lock size={13} />}
+                      <span>Post to Stock</span>
+                    </button>
+                  );
+                })()}
 
-                {editingTxn.status !== 'voided' && (canDelete || user?.role === 'developer' || isAdmin) && (
-                  <button
-                    type="button"
-                    onClick={() => openApproveModal(editingTxn, 'void')}
-                    className="flex items-center gap-1 px-3 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs transition"
-                    title="Void this voucher and reverse stock automatically"
-                  >
-                    <Ban size={14} />
-                    <span>Void</span>
-                  </button>
-                )}
+                {editingTxn.status !== 'voided' && (() => {
+                  const p = checkActionPrivilege('void', editingTxn, 'stockMovements');
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => openApproveModal(editingTxn, 'void')}
+                      title={p.allowed ? 'Void this voucher and reverse stock automatically' : p.message}
+                      className={`flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-bold shadow-xs transition ${
+                        p.allowed
+                          ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                          : 'bg-slate-100 text-slate-500 border border-dashed border-slate-300 opacity-75'
+                      }`}
+                    >
+                      {p.allowed ? <Ban size={14} /> : <Lock size={13} />}
+                      <span>Void</span>
+                    </button>
+                  );
+                })()}
 
                 <button
                   type="button"
@@ -2772,16 +2841,21 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                                   <Pencil size={14} />
                                 </button>
                               )}
-                              {(canDelete || user?.role === 'developer' || isAdmin) && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteTxn(t._id)}
-                                  className="p-1 rounded text-slate-500 hover:text-red-600 hover:bg-slate-100"
-                                  title="Void voucher"
-                                >
-                                  <Trash2 size={14} />
-                                </button>
-                              )}
+                              {t.status !== 'voided' && (() => {
+                                const delPriv = checkActionPrivilege('delete', t, 'stockMovements');
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteTxn(t._id, t)}
+                                    className={`p-1 rounded hover:bg-slate-100 ${
+                                      delPriv.allowed ? 'text-slate-500 hover:text-red-600' : 'text-slate-300 hover:text-rose-500 opacity-75'
+                                    }`}
+                                    title={delPriv.allowed ? 'Void / Delete voucher' : delPriv.message}
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                );
+                              })()}
                             </div>
                           </td>
                         </tr>
@@ -3377,58 +3451,90 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                 Print Voucher
               </Button>
               <div className="flex flex-wrap items-center gap-2">
-                {detailTxn.status === 'pending' && canCheck(detailTxn, 'stockMovements') && (
-                  <Button
-                    variant="primary"
-                    onClick={() => {
-                      setDetailOpen(false);
-                      openApproveModal(detailTxn, 'check');
-                    }}
-                    className="bg-blue-600 hover:bg-blue-700 text-white"
-                  >
-                    <CheckCircle2 size={14} className="mr-1" />
-                    Check
-                  </Button>
-                )}
-                {['pending', 'checked'].includes(detailTxn.status) && canApprove(detailTxn, 'stockMovements') && (
-                  <Button
-                    variant="primary"
-                    onClick={() => {
-                      setDetailOpen(false);
-                      openApproveModal(detailTxn, 'approve');
-                    }}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white"
-                  >
-                    <ShieldCheck size={14} className="mr-1" />
-                    Approve
-                  </Button>
-                )}
-                {['pending', 'checked', 'approved'].includes(detailTxn.status) && canPost(detailTxn, 'stockMovements') && (
-                  <Button
-                    variant="primary"
-                    onClick={() => {
-                      setDetailOpen(false);
-                      openApproveModal(detailTxn, 'post');
-                    }}
-                    className="bg-indigo-600 hover:bg-indigo-700 text-white"
-                  >
-                    <Package size={14} className="mr-1" />
-                    Post to Stock
-                  </Button>
-                )}
-                {detailTxn.status !== 'voided' && (canDelete || user?.role === 'developer' || isAdmin) && (
-                  <Button
-                    variant="danger"
-                    onClick={() => {
-                      setDetailOpen(false);
-                      openApproveModal(detailTxn, 'void');
-                    }}
-                    className="bg-rose-600 hover:bg-rose-700 text-white"
-                  >
-                    <Ban size={14} className="mr-1" />
-                    Void Voucher
-                  </Button>
-                )}
+                {detailTxn.status === 'pending' && (() => {
+                  const p = checkActionPrivilege('check', detailTxn, 'stockMovements');
+                  return (
+                    <Button
+                      variant="primary"
+                      onClick={() => {
+                        if (!p.allowed) {
+                          setPrivWarning(p);
+                          return;
+                        }
+                        setDetailOpen(false);
+                        openApproveModal(detailTxn, 'check');
+                      }}
+                      title={p.allowed ? 'Check voucher' : p.message}
+                      className={p.allowed ? 'bg-blue-600 hover:bg-blue-700 text-white' : 'bg-slate-200 text-slate-600 border border-dashed border-slate-400 opacity-80'}
+                    >
+                      {p.allowed ? <CheckCircle2 size={14} className="mr-1" /> : <Lock size={13} className="mr-1" />}
+                      Check
+                    </Button>
+                  );
+                })()}
+                {['pending', 'checked'].includes(detailTxn.status) && (() => {
+                  const p = checkActionPrivilege('approve', detailTxn, 'stockMovements');
+                  return (
+                    <Button
+                      variant="primary"
+                      onClick={() => {
+                        if (!p.allowed) {
+                          setPrivWarning(p);
+                          return;
+                        }
+                        setDetailOpen(false);
+                        openApproveModal(detailTxn, 'approve');
+                      }}
+                      title={p.allowed ? 'Approve voucher' : p.message}
+                      className={p.allowed ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-slate-200 text-slate-600 border border-dashed border-slate-400 opacity-80'}
+                    >
+                      {p.allowed ? <ShieldCheck size={14} className="mr-1" /> : <Lock size={13} className="mr-1" />}
+                      Approve
+                    </Button>
+                  );
+                })()}
+                {['pending', 'checked', 'approved'].includes(detailTxn.status) && (() => {
+                  const p = checkActionPrivilege('post', detailTxn, 'stockMovements');
+                  return (
+                    <Button
+                      variant="primary"
+                      onClick={() => {
+                        if (!p.allowed) {
+                          setPrivWarning(p);
+                          return;
+                        }
+                        setDetailOpen(false);
+                        openApproveModal(detailTxn, 'post');
+                      }}
+                      title={p.allowed ? 'Post voucher to stock ledger' : p.message}
+                      className={p.allowed ? 'bg-indigo-600 hover:bg-indigo-700 text-white' : 'bg-slate-200 text-slate-600 border border-dashed border-slate-400 opacity-80'}
+                    >
+                      {p.allowed ? <Package size={14} className="mr-1" /> : <Lock size={13} className="mr-1" />}
+                      Post to Stock
+                    </Button>
+                  );
+                })()}
+                {detailTxn.status !== 'voided' && (() => {
+                  const p = checkActionPrivilege('void', detailTxn, 'stockMovements');
+                  return (
+                    <Button
+                      variant="danger"
+                      onClick={() => {
+                        if (!p.allowed) {
+                          setPrivWarning(p);
+                          return;
+                        }
+                        setDetailOpen(false);
+                        openApproveModal(detailTxn, 'void');
+                      }}
+                      title={p.allowed ? 'Void voucher' : p.message}
+                      className={p.allowed ? 'bg-rose-600 hover:bg-rose-700 text-white' : 'bg-slate-200 text-slate-600 border border-dashed border-slate-400 opacity-80'}
+                    >
+                      {p.allowed ? <Ban size={14} className="mr-1" /> : <Lock size={13} className="mr-1" />}
+                      Void Voucher
+                    </Button>
+                  );
+                })()}
                 {!['posted', 'voided'].includes(detailTxn.status) && (detailTxn.status === 'pending' || user?.role === 'developer') && canEdit && (
                   <Button variant="primary" onClick={() => { setDetailOpen(false); handleOpenEdit(detailTxn); }}>
                     Edit in Preparation
@@ -3504,6 +3610,15 @@ export default function StockTransactions({ defaultVoucher } = {}) {
           </div>
         </div>
       </Modal>
+
+      <PrivilegeWarningModal
+        open={Boolean(privWarning)}
+        onClose={() => setPrivWarning(null)}
+        title={privWarning?.title}
+        message={privWarning?.message}
+        privilegeKey={privWarning?.privilegeKey}
+        actionLabel={privWarning?.actionLabel}
+      />
 
     </div>
   );

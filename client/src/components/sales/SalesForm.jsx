@@ -7,6 +7,7 @@ import Badge from '../ui/Badge';
 import Modal from '../ui/Modal';
 import WorkflowBadge from '../ui/WorkflowBadge';
 import ApproveModal from '../ui/ApproveModal';
+import PrivilegeWarningModal from '../ui/PrivilegeWarningModal';
 import AttachmentUploader from '../ui/AttachmentUploader';
 import ThermalBillModal from './ThermalBillModal';
 import {
@@ -39,6 +40,8 @@ import {
   Pencil,
   Eye,
   Download,
+  Lock,
+  ShieldAlert,
   ChevronsLeft,
   ChevronLeft,
   ChevronRight,
@@ -87,7 +90,7 @@ const UOM_OPTIONS = ['pcs', 'kg', 'g', 'ltr', 'ml', 'box', 'pack', 'carton', 'se
 
 export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale', onSuccess, onClose }) {
   const navigate = useNavigate();
-  const { isDeveloper, isAdmin, can, companySettings } = useAuth();
+  const { isDeveloper, isAdmin, can, checkActionPrivilege, companySettings } = useAuth();
 
   // ── Sales Type / Payment Mode (Cash vs Credit) ───────────────────────────
   const [salesMode, setSalesMode] = useState(initialVoucherType || 'cash_sale');
@@ -180,6 +183,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
   const [approveAction, setApproveAction] = useState('approve');
   const [approveLoading, setApproveLoading] = useState(false);
   const [approveError, setApproveError] = useState(null);
+  const [privWarning, setPrivWarning] = useState(null);
 
   const [successExportDropdownOpen, setSuccessExportDropdownOpen] = useState(false);
   const [exportedFileNotice, setExportedFileNotice] = useState('');
@@ -1013,6 +1017,13 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
   };
 
   const openApproveModal = (sale, action) => {
+    const moduleKey = isCredit ? 'creditSales' : 'cashSales';
+    const priv = checkActionPrivilege(action, sale, moduleKey);
+    if (!priv.allowed) {
+      setPrivWarning(priv);
+      return;
+    }
+    setPrivWarning(null);
     setApproveTxn(sale);
     setApproveAction(action);
     setApproveError(null);
@@ -1037,7 +1048,16 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
       loadRecentSales();
       loadMaterials();
     } catch (err) {
-      setApproveError(err.response?.data?.message || 'Workflow action failed.');
+      const msg = err.response?.data?.message || 'Workflow action failed.';
+      setApproveError(msg);
+      if (err.response?.status === 403) {
+        setPrivWarning({
+          title: 'Access Denied — Privilege Required',
+          actionLabel: approveAction,
+          privilegeKey: approveAction,
+          message: msg,
+        });
+      }
     } finally {
       setApproveLoading(false);
     }
@@ -1045,6 +1065,11 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
 
   const handleBulkDeleteSales = async () => {
     if (!selectedSales.size) return;
+    const priv = checkActionPrivilege('delete', null, isCredit ? 'creditSales' : 'cashSales');
+    if (!priv.allowed) {
+      setPrivWarning(priv);
+      return;
+    }
     if (!confirm(`Move ${selectedSales.size} selected sale voucher(s) to Recycle Bin?`)) return;
     try {
       await api.delete('/transactions/bulk', { data: { ids: Array.from(selectedSales) } });
@@ -1054,7 +1079,13 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
       loadRecentSales();
       loadMaterials();
     } catch (err) {
-      alert(err.response?.data?.message || 'Bulk void failed');
+      const msg = err.response?.data?.message || 'Bulk void failed';
+      setPrivWarning({
+        title: err.response?.status === 403 ? 'No Privilege — Delete Denied' : 'Void / Delete Failed',
+        actionLabel: 'Void / Delete Selected',
+        privilegeKey: 'voidTransactions',
+        message: msg,
+      });
     }
   };
 
@@ -1925,6 +1956,23 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
           </div>
         </div>
 
+        {privWarning && (
+          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-semibold">
+              <ShieldAlert size={16} className="text-rose-600 shrink-0" />
+              <span>{privWarning.message}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPrivWarning(null)}
+              className="text-rose-500 hover:text-rose-700 shrink-0"
+              aria-label="Dismiss privilege warning"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        )}
+
         {workflowSuccessMsg && (
           <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 flex items-center gap-2">
             <CheckCircle size={16} className="text-emerald-600 shrink-0" />
@@ -1932,28 +1980,36 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
           </div>
         )}
 
-        {(isDeveloper || isAdmin) && selectedSales.size > 0 && (
-          <div className="flex items-center justify-between p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs">
-            <span className="font-bold text-rose-800">{selectedSales.size} sale voucher(s) selected</span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleBulkDeleteSales}
-                className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold flex items-center gap-1 transition shadow-xs"
-              >
-                <Trash2 size={13} />
-                <span>Void Selected to Recycle Bin</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedSales(new Set())}
-                className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-600 font-semibold transition"
-              >
-                Clear
-              </button>
+        {selectedSales.size > 0 && (() => {
+          const deletePriv = checkActionPrivilege('delete', null, isCredit ? 'creditSales' : 'cashSales');
+          return (
+            <div className="flex items-center justify-between p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs">
+              <span className="font-bold text-rose-800">{selectedSales.size} sale voucher(s) selected</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleBulkDeleteSales}
+                  title={deletePriv.allowed ? 'Void selected vouchers to Recycle Bin' : deletePriv.message}
+                  className={`px-3 py-1 rounded-lg font-bold flex items-center gap-1 transition shadow-xs ${
+                    deletePriv.allowed
+                      ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                      : 'bg-rose-100 text-rose-700 border border-dashed border-rose-300 opacity-80'
+                  }`}
+                >
+                  {deletePriv.allowed ? <Trash2 size={13} /> : <Lock size={12} />}
+                  <span>Void Selected to Recycle Bin</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedSales(new Set())}
+                  className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-600 font-semibold transition"
+                >
+                  Clear
+                </button>
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {showRecentTable && (
           <div className="overflow-x-auto rounded-xl border border-slate-200">
@@ -2059,46 +2115,79 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                               <Pencil size={14} />
                             </button>
                           )}
-                          {(isDeveloper || isAdmin) && sale.status !== 'voided' && (
-                            <button
-                              type="button"
-                              onClick={() => openApproveModal(sale, 'void')}
-                              className="p-1 rounded text-slate-400 hover:text-rose-600"
-                              title="Void voucher"
-                            >
-                              <Ban size={14} />
-                            </button>
-                          )}
+                          {sale.status !== 'voided' && (() => {
+                            const voidPriv = checkActionPrivilege('void', sale, isCredit ? 'creditSales' : 'cashSales');
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => openApproveModal(sale, 'void')}
+                                className={`p-1 rounded transition ${
+                                  voidPriv.allowed
+                                    ? 'text-slate-400 hover:text-rose-600'
+                                    : 'text-slate-300 hover:text-rose-500 opacity-75'
+                                }`}
+                                title={voidPriv.allowed ? 'Void voucher' : voidPriv.message}
+                              >
+                                <Ban size={14} />
+                              </button>
+                            );
+                          })()}
                           {sale.status !== 'posted' && sale.status !== 'voided' && (
                             <div className="flex items-center gap-1 ml-1 pl-1 border-l border-slate-200">
-                              {sale.status === 'pending' && (isAdmin || isDeveloper || can('checkReview')) && (
-                                <button
-                                  type="button"
-                                  onClick={() => openApproveModal(sale, 'check')}
-                                  className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 hover:bg-blue-200 text-blue-800"
-                                >
-                                  Check
-                                </button>
-                              )}
-                              {(sale.status === 'pending' || sale.status === 'checked') && (isAdmin || isDeveloper || can('approveGoods')) && (
-                                <button
-                                  type="button"
-                                  onClick={() => openApproveModal(sale, 'approve')}
-                                  className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-100 hover:bg-purple-200 text-purple-800"
-                                >
-                                  Approve
-                                </button>
-                              )}
-                              {(sale.status === 'approved' || sale.status === 'checked' || sale.status === 'pending') &&
-                                (isAdmin || isDeveloper || can('postLedger')) && (
+                              {sale.status === 'pending' && (() => {
+                                const checkPriv = checkActionPrivilege('check', sale, isCredit ? 'creditSales' : 'cashSales');
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={() => openApproveModal(sale, 'check')}
+                                    title={checkPriv.allowed ? 'Check voucher' : checkPriv.message}
+                                    className={`px-2 py-0.5 rounded text-[10px] font-bold inline-flex items-center gap-1 transition ${
+                                      checkPriv.allowed
+                                        ? 'bg-blue-100 hover:bg-blue-200 text-blue-800'
+                                        : 'bg-slate-100 text-slate-500 border border-dashed border-slate-300 opacity-75'
+                                    }`}
+                                  >
+                                    {!checkPriv.allowed && <Lock size={9} />}
+                                    Check
+                                  </button>
+                                );
+                              })()}
+                              {(sale.status === 'pending' || sale.status === 'checked') && (() => {
+                                const appPriv = checkActionPrivilege('approve', sale, isCredit ? 'creditSales' : 'cashSales');
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={() => openApproveModal(sale, 'approve')}
+                                    title={appPriv.allowed ? 'Approve voucher' : appPriv.message}
+                                    className={`px-2 py-0.5 rounded text-[10px] font-bold inline-flex items-center gap-1 transition ${
+                                      appPriv.allowed
+                                        ? 'bg-purple-100 hover:bg-purple-200 text-purple-800'
+                                        : 'bg-slate-100 text-slate-500 border border-dashed border-slate-300 opacity-75'
+                                    }`}
+                                  >
+                                    {!appPriv.allowed && <Lock size={9} />}
+                                    Approve
+                                  </button>
+                                );
+                              })()}
+                              {(sale.status === 'approved' || sale.status === 'checked' || sale.status === 'pending') && (() => {
+                                const postPriv = checkActionPrivilege('post', sale, isCredit ? 'creditSales' : 'cashSales');
+                                return (
                                   <button
                                     type="button"
                                     onClick={() => openApproveModal(sale, 'post')}
-                                    className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 hover:bg-emerald-200 text-emerald-800"
+                                    title={postPriv.allowed ? 'Post voucher to ledger' : postPriv.message}
+                                    className={`px-2 py-0.5 rounded text-[10px] font-bold inline-flex items-center gap-1 transition ${
+                                      postPriv.allowed
+                                        ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800'
+                                        : 'bg-slate-100 text-slate-500 border border-dashed border-slate-300 opacity-75'
+                                    }`}
                                   >
+                                    {!postPriv.allowed && <Lock size={9} />}
                                     Post
                                   </button>
-                                )}
+                                );
+                              })()}
                             </div>
                           )}
                         </div>
@@ -2457,6 +2546,15 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
           error={approveError}
         />
       )}
+
+      <PrivilegeWarningModal
+        open={Boolean(privWarning)}
+        onClose={() => setPrivWarning(null)}
+        title={privWarning?.title}
+        message={privWarning?.message}
+        privilegeKey={privWarning?.privilegeKey}
+        actionLabel={privWarning?.actionLabel}
+      />
     </div>
   );
 }

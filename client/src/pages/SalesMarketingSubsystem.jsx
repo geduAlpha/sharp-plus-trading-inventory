@@ -10,6 +10,7 @@ import Modal from '../components/ui/Modal';
 import WorkflowBadge from '../components/ui/WorkflowBadge';
 import ThermalBillModal from '../components/sales/ThermalBillModal';
 import ApproveModal from '../components/ui/ApproveModal';
+import PrivilegeWarningModal from '../components/ui/PrivilegeWarningModal';
 import AttachmentUploader, { AttachmentViewer } from '../components/ui/AttachmentUploader';
 import DateRangeDropdown from '../components/common/DateRangeDropdown';
 import {
@@ -66,7 +67,7 @@ const formatETB = (n) =>
   })}`;
 
 export default function SalesMarketingSubsystem() {
-  const { user, isDeveloper, isAdmin, canApprove } = useAuth();
+  const { user, isDeveloper, isAdmin, canApprove, checkActionPrivilege } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -118,6 +119,7 @@ export default function SalesMarketingSubsystem() {
   const [approveTxn, setApproveTxn] = useState(null);
   const [approveAction, setApproveAction] = useState('approve');
   const [approveLoading, setApproveLoading] = useState(false);
+  const [privWarning, setPrivWarning] = useState(null);
   const [approveError, setApproveError] = useState(null);
 
   // Credit Collection Modal State
@@ -421,6 +423,12 @@ export default function SalesMarketingSubsystem() {
   };
 
   const openApprove = (sale, action) => {
+    const priv = checkActionPrivilege(action, sale, sale?.voucherType === 'credit_sale' ? 'creditSales' : 'cashSales');
+    if (!priv.allowed) {
+      setPrivWarning(priv);
+      return;
+    }
+    setPrivWarning(null);
     setApproveTxn(sale);
     setApproveAction(action);
     setApproveError(null);
@@ -1063,15 +1071,24 @@ export default function SalesMarketingSubsystem() {
                             >
                               <Printer size={13} />
                             </button>
-                            {row.status === 'pending' && canApprove(row, 'cashSales') && (
-                              <button
-                                type="button"
-                                onClick={() => openApprove(row, 'approve')}
-                                className="px-1.5 py-0.5 rounded bg-emerald-600 text-white font-bold text-[10px]"
-                              >
-                                Approve
-                              </button>
-                            )}
+                            {row.status === 'pending' && (() => {
+                              const priv = checkActionPrivilege('approve', row, row?.voucherType === 'credit_sale' ? 'creditSales' : 'cashSales');
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => openApprove(row, 'approve')}
+                                  title={priv.allowed ? 'Approve voucher' : priv.message}
+                                  className={`px-1.5 py-0.5 rounded font-bold text-[10px] inline-flex items-center gap-0.5 ${
+                                    priv.allowed
+                                      ? 'bg-emerald-600 text-white'
+                                      : 'bg-slate-100 text-slate-500 border border-dashed border-slate-300 opacity-75'
+                                  }`}
+                                >
+                                  {!priv.allowed && <Lock size={9} />}
+                                  Approve
+                                </button>
+                              );
+                            })()}
                           </div>
                         </td>
                       </tr>
@@ -2018,6 +2035,14 @@ export default function SalesMarketingSubsystem() {
           currentStatus={approveTxn.status}
         />
       )}
+      <PrivilegeWarningModal
+        open={Boolean(privWarning)}
+        onClose={() => setPrivWarning(null)}
+        title={privWarning?.title}
+        message={privWarning?.message}
+        privilegeKey={privWarning?.privilegeKey}
+        actionLabel={privWarning?.actionLabel}
+      />
     </div>
   );
 }
