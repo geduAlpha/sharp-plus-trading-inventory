@@ -232,9 +232,9 @@ export const ICON_SIZES = [
 ];
 
 export const DEFAULT_THEME_CONFIG = {
-  theme: 'white',
+  theme: 'nordic',
   displayMode: 'system',
-  accentColor: 'indigo',
+  accentColor: 'cyan',
   iconStyle: 'rounded',
   iconBadgeShape: 'squircle',
   sidebarCompact: false,
@@ -681,8 +681,8 @@ export const ThemeSidebarProvider = ({ children }) => {
   // Apply theme attributes and CSS variables to document root
   useEffect(() => {
     const root = document.documentElement;
-    const theme = activeTheme.theme || 'white';
-    const accent = activeTheme.accentColor || 'indigo';
+    const theme = activeTheme.theme || 'nordic';
+    const accent = activeTheme.accentColor || 'cyan';
 
     root.setAttribute('data-theme', theme);
     root.setAttribute('data-accent', accent);
@@ -692,7 +692,7 @@ export const ThemeSidebarProvider = ({ children }) => {
     root.classList.add(`theme-${theme}`);
 
     // If dark theme active, flag for high contrast
-    const darkThemes = ['navy', 'blue', 'black', 'gray', 'emerald', 'purple', 'warm', 'teal', 'burgundy', 'glass'];
+    const darkThemes = ['navy', 'blue', 'black', 'gray', 'emerald', 'purple', 'warm', 'teal', 'burgundy', 'glass', 'nordic', 'amber', 'cyberpunk', 'titanium'];
     if (darkThemes.includes(theme)) {
       root.classList.add('dark-theme-active');
     } else {

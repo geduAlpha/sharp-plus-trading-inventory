@@ -248,9 +248,9 @@ const DEFAULT_MODULES_ENABLED = {
 };
 
 const DEFAULT_THEME_CONFIG = {
-  theme: 'white', // 'navy' | 'white' | 'black' | 'gray' | 'emerald' | 'purple' | 'ocean' | 'warm' | 'teal' | 'burgundy' | 'glass' | 'adaptive' | 'nordic' | 'amber' | 'cyberpunk' | 'titanium'
+  theme: 'nordic', // 'navy' | 'white' | 'black' | 'gray' | 'emerald' | 'purple' | 'ocean' | 'warm' | 'teal' | 'burgundy' | 'glass' | 'adaptive' | 'nordic' | 'amber' | 'cyberpunk' | 'titanium'
   displayMode: 'system', // 'light' | 'dark' | 'system'
-  accentColor: 'indigo', // 'indigo' | 'blue' | 'emerald' | 'amber' | 'purple' | 'cyan' | 'rose'
+  accentColor: 'cyan', // 'indigo' | 'blue' | 'emerald' | 'amber' | 'purple' | 'cyan' | 'rose'
   iconStyle: 'rounded', // 'rounded' | 'filled' | 'outlined' | 'sharp'
   iconBadgeShape: 'squircle', // 'squircle' | 'circle' | 'rounded' | 'plain'
   sidebarCompact: false,

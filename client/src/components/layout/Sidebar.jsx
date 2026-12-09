@@ -171,7 +171,7 @@ export default function Sidebar({ open, onClose, collapsed = true, onToggleColla
     if (!collapsed) setFlyoutMenu(null);
   }, [collapsed]);
 
-  const themeMode = activeTheme?.theme || 'white';
+  const themeMode = activeTheme?.theme || 'nordic';
   const darkThemes = ['navy', 'blue', 'black', 'gray', 'emerald', 'purple', 'warm', 'teal', 'burgundy', 'glass', 'nordic', 'amber', 'cyberpunk', 'titanium'];
   const isDark = darkThemes.includes(themeMode);
 

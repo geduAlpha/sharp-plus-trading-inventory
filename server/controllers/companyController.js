@@ -286,6 +286,12 @@ const createCompany = asyncHandler(async (req, res) => {
   company.ownerUser = owner._id;
   await company.save();
 
+  // Initialize isolated company settings with default Nordic Frost theme
+  try {
+    const { getOrCreateCompanySetting } = require('../utils/companySettings');
+    await getOrCreateCompanySetting(company._id);
+  } catch {}
+
   res.status(201).json(company);
 });
 
