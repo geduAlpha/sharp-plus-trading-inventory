@@ -488,6 +488,10 @@ const permanentDelete = asyncHandler(async (req, res) => {
   const doc = await Model.findById(id);
   if (!doc) { res.status(404); throw new Error('Item not found'); }
 
+  if (type === 'transaction') {
+    await SalesRecord.deleteMany({ stockTransaction: doc._id }).catch(() => {});
+  }
+
   await doc.deleteOne();
   invalidateDashboardCache();
 
@@ -511,6 +515,9 @@ const permanentDelete = asyncHandler(async (req, res) => {
 const emptyRecycleBin = asyncHandler(async (req, res) => {
   await checkOwnerOrAdminPrivilege(req.user, 'empty the entire Recycle Bin');
 
+  // Also remove any orphaned SalesRecord whose parent StockTransaction was permanently deleted
+  const activeTxnIds = await StockTransaction.find({ deletedAt: null, status: { $ne: 'voided' } }).distinct('_id');
+
   await Promise.all([
     RawMaterial.deleteMany({ $or: [{ isActive: false }, { deletedAt: { $ne: null } }] }),
     Supplier.deleteMany({ $or: [{ isActive: false }, { deletedAt: { $ne: null } }] }),
@@ -523,7 +530,12 @@ const emptyRecycleBin = asyncHandler(async (req, res) => {
     Customer.deleteMany({ $or: [{ isActive: false }, { deletedAt: { $ne: null } }] }),
     Category.deleteMany({ deletedAt: { $ne: null } }),
     InventoryCount.deleteMany({ deletedAt: { $ne: null } }),
-    SalesRecord.deleteMany({ deletedAt: { $ne: null } }),
+    SalesRecord.deleteMany({
+      $or: [
+        { deletedAt: { $ne: null } },
+        { stockTransaction: { $ne: null, $nin: activeTxnIds } },
+      ],
+    }),
     User.deleteMany({ deletedAt: { $ne: null } }),
   ]);
 
