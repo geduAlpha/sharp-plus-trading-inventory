@@ -37,6 +37,8 @@ import {
   Layers,
   Activity,
   CreditCard,
+  Receipt,
+  CalendarPlus,
 } from 'lucide-react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
@@ -117,6 +119,16 @@ export default function DeveloperConsole() {
   const [auditLogs, setAuditLogs] = useState([]);
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditSearch, setAuditSearch] = useState('');
+  const [showLicenseModal, setShowLicenseModal] = useState(false);
+  const [licenseTargetCompany, setLicenseTargetCompany] = useState(null);
+  const [licenseForm, setLicenseForm] = useState({
+    licenseType: 'free_trial',
+    extensionDays: 30,
+    amount: 0,
+    paymentMethod: 'Telebirr',
+    paymentReference: '',
+    verificationCode: '',
+  });
 
   const handleDownloadBackup = async () => {
     setBackupExporting(true);
@@ -260,6 +272,60 @@ export default function DeveloperConsole() {
       showToast(toastMsg || `Updated license for "${company.name}".`, 'success');
     } catch (err) {
       showToast(err.response?.data?.message || 'Failed to update company license', 'error');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  // Open License Billing & Extension Modal
+  const handleOpenLicenseModal = (comp) => {
+    setLicenseTargetCompany(comp);
+    setLicenseForm({
+      licenseType: comp.licenseType || 'free_trial',
+      extensionDays: comp.licenseStatus?.isFreeTrial ? 15 : 30,
+      amount: 0,
+      paymentMethod: 'Telebirr',
+      paymentReference: '',
+      verificationCode: comp.licenseVerificationCode || '',
+    });
+    setShowLicenseModal(true);
+  };
+
+  const handleGenerateLicenseBill = async () => {
+    if (!licenseTargetCompany) return;
+    setActionLoading(true);
+    try {
+      const res = await api.post(`/companies/${licenseTargetCompany._id}/license-bill`, licenseForm);
+      const updated = res.data?.company;
+      if (updated) {
+        setCompanies((prev) => prev.map((c) => (c._id === updated._id ? { ...c, ...updated } : c)));
+        setLicenseTargetCompany((prev) => ({ ...prev, ...updated }));
+      }
+      if (res.data?.verificationCode) {
+        setLicenseForm((f) => ({ ...f, verificationCode: res.data.verificationCode }));
+      }
+      showToast(res.data?.message || 'License bill & verification code generated.', 'success');
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Failed to generate license bill', 'error');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleVerifyExtendLicense = async (overridePayload = null) => {
+    if (!licenseTargetCompany) return;
+    setActionLoading(true);
+    try {
+      const payload = overridePayload || licenseForm;
+      const res = await api.post(`/companies/${licenseTargetCompany._id}/verify-license`, payload);
+      const updated = res.data?.company;
+      if (updated) {
+        setCompanies((prev) => prev.map((c) => (c._id === updated._id ? { ...c, ...updated } : c)));
+        setLicenseTargetCompany((prev) => ({ ...prev, ...updated }));
+      }
+      showToast(res.data?.message || 'License verified and extended.', 'success');
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Failed to verify and extend license', 'error');
     } finally {
       setActionLoading(false);
     }
@@ -857,24 +923,46 @@ export default function DeveloperConsole() {
                             >
                               <span>Test Expire</span>
                             </button>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenLicenseModal(comp)}
+                              disabled={actionLoading}
+                              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold disabled:opacity-50"
+                              title="Check expiry date, create bill, or lengthen license"
+                            >
+                              <CalendarPlus size={12} />
+                              <span>Bill / Extend</span>
+                            </button>
                           </>
                         ) : (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleUpdateCompanyLicense(
-                                comp,
-                                { licenseType: 'free_trial', trialDays: 5, simulateDaysElapsed: 0 },
-                                `Started 5-day Free Trial test period for "${comp.name}".`
-                              )
-                            }
-                            disabled={actionLoading}
-                            className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold disabled:opacity-50"
-                            title="Switch to 5-Day Free Trial (Test Time)"
-                          >
-                            <Clock size={13} />
-                            <span>5-Day Trial</span>
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenLicenseModal(comp)}
+                              disabled={actionLoading}
+                              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold disabled:opacity-50"
+                              title="Check license expiry, create bill, or extend validity"
+                            >
+                              <CalendarPlus size={12} />
+                              <span>Bill / Extend</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleUpdateCompanyLicense(
+                                  comp,
+                                  { licenseType: 'free_trial', trialDays: 5, simulateDaysElapsed: 0 },
+                                  `Started 5-day Free Trial test period for "${comp.name}".`
+                                )
+                              }
+                              disabled={actionLoading}
+                              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold disabled:opacity-50"
+                              title="Switch to 5-Day Free Trial (Test Time)"
+                            >
+                              <Clock size={13} />
+                              <span>5-Day Trial</span>
+                            </button>
+                          </>
                         )}
 
                         {/* GIVE ACCESS / DENY ACCESS TOGGLE */}
@@ -1736,6 +1824,189 @@ export default function DeveloperConsole() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ══════════════ LICENSE BILLING & EXTENSION MODAL ══════════════ */}
+      {showLicenseModal && licenseTargetCompany && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-xl max-h-[90vh] overflow-y-auto p-5 space-y-4 text-xs">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <Receipt size={16} className="text-emerald-600" />
+                  License Billing &amp; Extension — {licenseTargetCompany.name}
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Check expiry date, create renewal bill &amp; verification key, or lengthen license immediately.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowLicenseModal(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <div>
+                <span className="text-[10px] font-bold text-slate-500 uppercase block">Plan</span>
+                <span className="font-bold text-slate-900">
+                  {licenseTargetCompany.licenseStatus?.isFreeTrial ? 'Free Trial' : 'Paid License'}
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold text-slate-500 uppercase block">Current Expiry Date</span>
+                <span className={`font-bold ${licenseTargetCompany.licenseStatus?.isExpired ? 'text-rose-600' : 'text-slate-900'}`}>
+                  {licenseTargetCompany.trialExpiresAt
+                    ? new Date(licenseTargetCompany.trialExpiresAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                    : 'No Expiry'}
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold text-slate-500 uppercase block">Status</span>
+                <span className={`font-bold ${licenseTargetCompany.licenseStatus?.isExpired ? 'text-rose-600' : 'text-emerald-700'}`}>
+                  {licenseTargetCompany.licenseStatus?.isExpired
+                    ? 'Expired'
+                    : licenseTargetCompany.licenseStatus?.isFreeTrial
+                      ? `${licenseTargetCompany.licenseStatus.daysLeft}d left`
+                      : 'Active Paid'}
+                </span>
+              </div>
+            </div>
+
+            <div>
+              <span className="text-[11px] font-bold text-slate-700 block mb-1.5">Quick Lengthen / Extend License</span>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { label: '+5 Days Trial', licenseType: 'free_trial', extensionDays: 5 },
+                  { label: '+15 Days Trial', licenseType: 'free_trial', extensionDays: 15 },
+                  { label: '+30 Days Paid', licenseType: 'paid', extensionDays: 30 },
+                  { label: '+90 Days Paid', licenseType: 'paid', extensionDays: 90 },
+                  { label: '+1 Year Paid', licenseType: 'paid', extensionDays: 365 },
+                  { label: 'Paid Full (Unlimited)', licenseType: 'paid', extensionDays: 0 },
+                ].map((opt) => (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    disabled={actionLoading}
+                    onClick={() => handleVerifyExtendLicense({ ...licenseForm, licenseType: opt.licenseType, extensionDays: opt.extensionDays })}
+                    className="px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-600 hover:text-white text-emerald-800 font-bold text-[11px] transition"
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+              <div>
+                <label className="text-[11px] font-bold text-slate-700 block mb-1">Target Plan</label>
+                <select
+                  value={licenseForm.licenseType}
+                  onChange={(e) => setLicenseForm((f) => ({ ...f, licenseType: e.target.value }))}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white text-xs"
+                >
+                  <option value="free_trial">Free Trial Extension</option>
+                  <option value="paid">Paid License</option>
+                  <option value="unlimited">Unlimited</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-slate-700 block mb-1">Extension Days (0 = Permanent)</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={licenseForm.extensionDays}
+                  onChange={(e) => setLicenseForm((f) => ({ ...f, extensionDays: e.target.value }))}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-slate-700 block mb-1">Bill Amount (ETB)</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={licenseForm.amount}
+                  onChange={(e) => setLicenseForm((f) => ({ ...f, amount: e.target.value }))}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-slate-700 block mb-1">Payment Ref / Method</label>
+                <input
+                  type="text"
+                  value={licenseForm.paymentReference}
+                  onChange={(e) => setLicenseForm((f) => ({ ...f, paymentReference: e.target.value }))}
+                  placeholder="e.g. Telebirr #TX1234"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs"
+                />
+              </div>
+            </div>
+
+            {licenseForm.verificationCode && (
+              <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 flex items-center justify-between">
+                <span className="font-semibold text-indigo-800">Issued Verification Code:</span>
+                <code className="font-mono font-black text-indigo-900 bg-white px-2.5 py-0.5 rounded border border-indigo-200">
+                  {licenseForm.verificationCode}
+                </code>
+              </div>
+            )}
+
+            <div className="flex flex-wrap justify-between gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={handleGenerateLicenseBill}
+                disabled={actionLoading}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs disabled:opacity-50"
+              >
+                <Receipt size={13} />
+                <span>Create Bill &amp; Verification Key</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleVerifyExtendLicense()}
+                disabled={actionLoading}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs disabled:opacity-50"
+              >
+                <CheckCircle2 size={13} />
+                <span>Verify &amp; Lengthen Now</span>
+              </button>
+            </div>
+
+            {Array.isArray(licenseTargetCompany.licensePaymentHistory) && licenseTargetCompany.licensePaymentHistory.length > 0 && (
+              <div className="pt-2 border-t border-slate-100 space-y-1.5">
+                <span className="text-[11px] font-bold text-slate-700 block">Recent License Bills &amp; Verifications</span>
+                <div className="max-h-40 overflow-y-auto space-y-1.5">
+                  {licenseTargetCompany.licensePaymentHistory.slice(0, 6).map((b, i) => (
+                    <div key={b.billNo || i} className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px]">
+                      <div>
+                        <span className="font-mono font-bold text-slate-800">{b.billNo}</span>{' '}
+                        <span className="text-slate-600">· {b.planLabel}</span>
+                        {b.paymentReference && <span className="text-slate-400"> · Ref: {b.paymentReference}</span>}
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${b.status === 'verified' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}`}>
+                          {b.status}
+                        </span>
+                        {b.status === 'pending' && (
+                          <button
+                            type="button"
+                            onClick={() => handleVerifyExtendLicense({ billNo: b.billNo, extensionDays: b.extensionDays, licenseType: b.licenseType, amount: b.amount })}
+                            className="px-2 py-0.5 rounded bg-emerald-600 text-white font-bold text-[10px]"
+                          >
+                            Verify
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -896,7 +896,7 @@ const lookupCompanyByTin = asyncHandler(async (req, res) => {
   res.json({ company, owner, apiKeys });
 });
 
-// @desc    Update company license plan (Free 5-day trial, Paid, or test-time simulation)
+// @desc    Update company license plan (Free 5-day trial, Paid, or test-time simulation / extension)
 // @route   PUT /api/companies/:id/license
 // @access  Private (Developer only)
 const updateCompanyLicense = asyncHandler(async (req, res) => {
@@ -906,20 +906,23 @@ const updateCompanyLicense = asyncHandler(async (req, res) => {
     throw new Error('Company not found');
   }
 
-  const { licenseType, trialDays, simulateDaysElapsed, accessNotes, startDate, trialStartedAt } = req.body;
+  const { licenseType, trialDays, simulateDaysElapsed, accessNotes, startDate, trialStartedAt, extendDays } = req.body;
   const licenseStatus = applyCompanyLicenseFields(company, {
     licenseType: licenseType || company.licenseType || 'paid',
     trialDays: trialDays || company.trialDays || 5,
     simulateDaysElapsed,
     startDate: startDate || trialStartedAt || null,
+    extendDays,
   });
 
-  if (company.licenseType === 'paid' || company.licenseType === 'unlimited') {
+  if (company.licenseType === 'paid' || company.licenseType === 'unlimited' || (extendDays && Number(extendDays) > 0)) {
     company.accessGranted = true;
     company.status = 'active';
   }
   if (accessNotes !== undefined) {
     company.accessNotes = String(accessNotes);
+  } else if (extendDays && Number(extendDays) > 0) {
+    company.accessNotes = `License extended by +${Number(extendDays)} day(s) by Developer (${req.user.name})`;
   } else if (company.licenseType === 'paid') {
     company.accessNotes = `Paid license activated by Developer (${req.user.name})`;
   } else {
@@ -934,6 +937,202 @@ const updateCompanyLicense = asyncHandler(async (req, res) => {
 
   res.json({
     ...company.toObject(),
+    licenseStatus,
+  });
+});
+
+// @desc    Create a License Renewal / Extension Bill (and Verification Code for Developer)
+// @route   POST /api/companies/:id/license-bill
+// @access  Private (Developer or Company Admin)
+const createLicenseBill = asyncHandler(async (req, res) => {
+  const company = await Company.findById(req.params.id);
+  if (!company) {
+    res.status(404);
+    throw new Error('Company not found');
+  }
+
+  if (req.user.role !== 'developer' && !canManageCompany(req.user, company)) {
+    res.status(403);
+    throw new Error('Not authorized to create a license bill for another company');
+  }
+
+  const {
+    extensionDays = 30,
+    licenseType = 'free_trial',
+    planLabel = '',
+    amount = 0,
+    paymentMethod = 'Bank Transfer / Telebirr',
+    paymentReference = '',
+  } = req.body;
+
+  const daysNum = Math.max(0, Number(extensionDays) || 0);
+  const cleanPlanType = ['free_trial', 'paid', 'unlimited'].includes(licenseType) ? licenseType : 'free_trial';
+  const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const randCode = crypto.randomBytes(2).toString('hex').toUpperCase();
+  const billNo = `LIC-${datePart}-${randCode}`;
+  const verificationCode = `KEY-${crypto.randomBytes(2).toString('hex').toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+
+  const now = new Date();
+  const prevExpiry = company.trialExpiresAt ? new Date(company.trialExpiresAt) : null;
+  const baseAnchor = prevExpiry && !Number.isNaN(prevExpiry.getTime()) && prevExpiry > now ? prevExpiry : now;
+  const projectedExpiry = daysNum > 0 ? new Date(baseAnchor.getTime() + daysNum * 24 * 60 * 60 * 1000) : null;
+
+  const label =
+    planLabel ||
+    (cleanPlanType === 'paid' || cleanPlanType === 'unlimited'
+      ? (daysNum > 0 ? `Paid License (+${daysNum} Days)` : 'Paid Full License')
+      : `Trial Extension (+${daysNum || 5} Days)`);
+
+  const entry = {
+    billNo,
+    planLabel: label,
+    licenseType: cleanPlanType,
+    extensionDays: daysNum,
+    amount: Number(amount) || 0,
+    paymentMethod: String(paymentMethod || '').trim(),
+    paymentReference: String(paymentReference || '').trim(),
+    verificationCode: req.user.role === 'developer' ? verificationCode : '',
+    status: 'pending',
+    requestedBy: `${req.user.name} (${req.user.role})`,
+    previousExpiresAt: prevExpiry,
+    newExpiresAt: projectedExpiry,
+    createdAt: now,
+  };
+
+  if (!Array.isArray(company.licensePaymentHistory)) company.licensePaymentHistory = [];
+  company.licensePaymentHistory.unshift(entry);
+  company.licenseBillNo = billNo;
+  if (req.user.role === 'developer') {
+    company.licenseVerificationCode = verificationCode;
+    company.licensePendingExtensionDays = daysNum;
+    company.licensePendingPlan = cleanPlanType;
+  }
+  await company.save();
+
+  res.status(201).json({
+    message: req.user.role === 'developer'
+      ? `License bill ${billNo} and verification code ${verificationCode} generated.`
+      : `License bill ${billNo} submitted for System Developer verification.`,
+    bill: entry,
+    verificationCode: req.user.role === 'developer' ? verificationCode : undefined,
+    company: {
+      ...company.toObject(),
+      licenseStatus: computeLicenseState(company),
+    },
+  });
+});
+
+// @desc    Verify payment / license verification code & lengthen customer license
+// @route   POST /api/companies/:id/verify-license
+// @access  Private (Developer or Admin with Developer-issued verificationCode)
+const verifyAndExtendLicense = asyncHandler(async (req, res) => {
+  const company = await Company.findById(req.params.id);
+  if (!company) {
+    res.status(404);
+    throw new Error('Company not found');
+  }
+
+  const isDev = req.user.role === 'developer';
+  if (!isDev && !canManageCompany(req.user, company)) {
+    res.status(403);
+    throw new Error('Not authorized to verify license for another company');
+  }
+
+  const {
+    billNo = '',
+    verificationCode = '',
+    extensionDays,
+    licenseType,
+    amount,
+    paymentMethod = '',
+    paymentReference = '',
+  } = req.body;
+
+  if (!isDev) {
+    const cleanInput = String(verificationCode || '').trim().toUpperCase();
+    const expected = String(company.licenseVerificationCode || '').trim().toUpperCase();
+    if (!expected || !cleanInput || cleanInput !== expected) {
+      res.status(400);
+      throw new Error('Invalid or missing License Verification Code. Contact System Developer (0912627366) for your activation code.');
+    }
+  }
+
+  const targetDays = extensionDays !== undefined && extensionDays !== ''
+    ? Math.max(0, Number(extensionDays) || 0)
+    : (company.licensePendingExtensionDays || 5);
+  const targetType = ['free_trial', 'paid', 'unlimited'].includes(licenseType)
+    ? licenseType
+    : (company.licensePendingPlan && ['free_trial', 'paid', 'unlimited'].includes(company.licensePendingPlan)
+        ? company.licensePendingPlan
+        : (targetDays > 0 && company.licenseType === 'free_trial' ? 'free_trial' : 'paid'));
+
+  const prevExpiry = company.trialExpiresAt ? new Date(company.trialExpiresAt) : null;
+  const licenseStatus = applyCompanyLicenseFields(company, {
+    licenseType: targetType,
+    trialDays: targetDays || company.trialDays || 5,
+    extendDays: targetDays > 0 ? targetDays : null,
+  });
+
+  company.accessGranted = true;
+  company.status = 'active';
+  company.accessNotes = targetDays > 0
+    ? `License verified & extended (+${targetDays} days) by ${req.user.name}`
+    : `Paid license verified & activated by ${req.user.name}`;
+
+  if (!Array.isArray(company.licensePaymentHistory)) company.licensePaymentHistory = [];
+  let matchedBill = billNo
+    ? company.licensePaymentHistory.find((b) => b.billNo === billNo)
+    : company.licensePaymentHistory.find((b) => b.status === 'pending');
+
+  if (matchedBill) {
+    matchedBill.status = 'verified';
+    matchedBill.verifiedBy = `${req.user.name} (${req.user.role})`;
+    matchedBill.verifiedAt = new Date();
+    matchedBill.newExpiresAt = company.trialExpiresAt || null;
+    if (paymentReference) matchedBill.paymentReference = paymentReference;
+    if (paymentMethod) matchedBill.paymentMethod = paymentMethod;
+    if (amount !== undefined && amount !== '') matchedBill.amount = Number(amount) || 0;
+  } else {
+    const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const newBillNo = `LIC-${datePart}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+    company.licensePaymentHistory.unshift({
+      billNo: newBillNo,
+      planLabel: targetType === 'free_trial' ? `Extended (+${targetDays} Days)` : (targetDays > 0 ? `Paid (+${targetDays} Days)` : 'Paid Full License'),
+      licenseType: targetType,
+      extensionDays: targetDays,
+      amount: Number(amount) || 0,
+      paymentMethod: paymentMethod || (isDev ? 'Developer Verification' : 'Verification Code'),
+      paymentReference: paymentReference || verificationCode || '',
+      verificationCode: verificationCode || company.licenseVerificationCode || '',
+      status: 'verified',
+      requestedBy: `${req.user.name} (${req.user.role})`,
+      verifiedBy: `${req.user.name} (${req.user.role})`,
+      previousExpiresAt: prevExpiry,
+      newExpiresAt: company.trialExpiresAt || null,
+      createdAt: new Date(),
+      verifiedAt: new Date(),
+    });
+    company.licenseBillNo = newBillNo;
+  }
+
+  // Clear one-time code once verified
+  company.licenseVerificationCode = '';
+  company.licensePendingExtensionDays = 0;
+  company.licensePendingPlan = '';
+  await company.save();
+
+  const { clearSettingsCache } = require('../middleware/authMiddleware');
+  clearSettingsCache(company._id);
+  emitCompanySettingsChanged(company._id, 'license_updated');
+
+  res.json({
+    message: targetDays > 0
+      ? `License verified and extended by +${targetDays} day(s) for "${company.name}".`
+      : `Paid license verified and activated for "${company.name}".`,
+    company: {
+      ...company.toObject(),
+      licenseStatus,
+    },
     licenseStatus,
   });
 });
@@ -1009,6 +1208,8 @@ module.exports = {
   updateCompany,
   toggleCompanyAccess,
   updateCompanyLicense,
+  createLicenseBill,
+  verifyAndExtendLicense,
   getCompanyStaff,
   createCompanyStaff,
   updateCompanyStaff,

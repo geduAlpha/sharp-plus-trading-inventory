@@ -89,14 +89,38 @@ function parseStartDateInput(rawStart) {
 
 function applyCompanyLicenseFields(
   company,
-  { licenseType = 'paid', trialDays = DEFAULT_TRIAL_DAYS, simulateDaysElapsed = null, startDate = null } = {}
+  {
+    licenseType = 'paid',
+    trialDays = DEFAULT_TRIAL_DAYS,
+    simulateDaysElapsed = null,
+    startDate = null,
+    extendDays = null,
+  } = {}
 ) {
   const cleanType = ['free_trial', 'paid', 'unlimited'].includes(licenseType) ? licenseType : 'paid';
   const days = Math.max(1, Number(trialDays) || DEFAULT_TRIAL_DAYS);
   const now = new Date();
   const explicitStart = parseStartDateInput(startDate);
+  const addDays = extendDays !== null && extendDays !== undefined && !Number.isNaN(Number(extendDays))
+    ? Math.max(0, Number(extendDays))
+    : 0;
 
   company.licenseType = cleanType;
+
+  if (addDays > 0 && cleanType === 'free_trial') {
+    const existingExpiry = company.trialExpiresAt ? new Date(company.trialExpiresAt) : null;
+    const baseAnchor = existingExpiry && !Number.isNaN(existingExpiry.getTime()) && existingExpiry > now
+      ? existingExpiry
+      : now;
+    const newExpiry = new Date(baseAnchor.getTime() + addDays * DAY_MS);
+    const started = explicitStart || (company.trialStartedAt ? new Date(company.trialStartedAt) : now);
+    company.trialStartedAt = started;
+    company.trialExpiresAt = newExpiry;
+    company.trialDays = Math.max(1, Math.ceil((newExpiry.getTime() - started.getTime()) / DAY_MS));
+    company.paidAt = null;
+    return computeLicenseState(company, now);
+  }
+
   company.trialDays = days;
 
   if (cleanType === 'free_trial') {
@@ -112,6 +136,13 @@ function applyCompanyLicenseFields(
   } else {
     company.trialStartedAt = explicitStart || company.trialStartedAt || now;
     company.paidAt = company.paidAt || explicitStart || now;
+    if (addDays > 0) {
+      const existingExpiry = company.trialExpiresAt ? new Date(company.trialExpiresAt) : null;
+      const baseAnchor = existingExpiry && !Number.isNaN(existingExpiry.getTime()) && existingExpiry > now
+        ? existingExpiry
+        : now;
+      company.trialExpiresAt = new Date(baseAnchor.getTime() + addDays * DAY_MS);
+    }
   }
 
   return computeLicenseState(company, now);

@@ -10,6 +10,8 @@ const {
   updateCompany,
   toggleCompanyAccess,
   updateCompanyLicense,
+  createLicenseBill,
+  verifyAndExtendLicense,
   getCompanyStaff,
   createCompanyStaff,
   updateCompanyStaff,
@@ -34,6 +36,8 @@ router.post('/:id/issue-api-key', protect, authorize('developer', 'admin'), issu
 // System Developer Access Toggle (Give Access / Deny Access)
 router.put('/:id/access', protect, authorize('developer'), toggleCompanyAccess);
 router.put('/:id/license', protect, authorize('developer'), updateCompanyLicense);
+router.post('/:id/license-bill', protect, authorize('developer', 'admin'), createLicenseBill);
+router.post('/:id/verify-license', protect, authorize('developer', 'admin'), verifyAndExtendLicense);
 
 // Staff management under this company
 router.route('/:id/staff')
