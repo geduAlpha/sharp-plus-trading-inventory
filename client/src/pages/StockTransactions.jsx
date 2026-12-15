@@ -8,7 +8,7 @@ import {
   AlertTriangle, Building, FileText, Calendar, Filter, Sparkles, Zap, Package,
   Upload, FileSpreadsheet, Lock, Clock, Info, ShieldCheck, ArrowLeft, ArrowRight,
   Save, FileCheck, Layers, MapPin, Tag, Hash, DollarSign, UserCheck, Scale,
-  CheckSquare, ArrowUpRight, ArrowDownRight, Compass, Ban
+  CheckSquare, ArrowUpRight, ArrowDownRight, Compass, Ban, Download
 } from 'lucide-react';
 import api from '../api/axios';
 import Button from '../components/ui/Button';
@@ -25,6 +25,11 @@ import { useAuth } from '../context/AuthContext';
 import { useThemeSidebar } from '../context/ThemeSidebarContext';
 import useLiveSync from '../hooks/useLiveSync';
 import { getLocalDateString, formatDateTime } from '../utils/dateUtils';
+import GrvAttachmentDocument, {
+  isGrvVoucher,
+  exportGrvElementToPdf,
+  printGrvElement,
+} from '../components/transactions/GrvAttachmentDocument';
 
 // ── Voucher configurations ────────────────────────────────────────────
 const VOUCHERS = [
@@ -3365,91 +3370,79 @@ export default function StockTransactions({ defaultVoucher } = {}) {
           open={detailOpen}
           onClose={() => setDetailOpen(false)}
           title={`Voucher Document: ${detailTxn.voucherNo || 'TXN'}`}
-          width="max-w-3xl"
+          width={isGrvVoucher(detailTxn) ? 'max-w-4xl' : 'max-w-3xl'}
         >
-          <div ref={printAreaRef} className="space-y-4 text-xs">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">{companyInfo?.companyName || 'Sharp Plus Trading'}</h2>
-                <p className="text-slate-500">{detailTxn.voucherLabel || currentVoucherConfig.fullLabel}</p>
-              </div>
-              <div className="text-right">
-                <WorkflowBadge status={detailTxn.status} />
-                <p className="font-mono text-slate-500 mt-1">{detailTxn.date ? new Date(detailTxn.date).toLocaleString([], { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : ''}</p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4 bg-slate-50 p-3 rounded-lg border border-slate-200">
-              <div>
-                <p className="text-slate-500">{detailTxn.employee ? 'Responsible Employee:' : 'Supplier / Party:'}</p>
-                <p className="font-bold text-slate-800">
-                  {detailTxn.employee?.name || detailTxn.employeeName || detailTxn.supplier?.name || detailTxn.customerName || '—'}
-                </p>
-                {(detailTxn.employeeCode || detailTxn.tin) && (
-                  <p className="font-mono text-slate-600">
-                    {detailTxn.employeeCode ? `Code: ${detailTxn.employeeCode}` : `TIN: ${detailTxn.tin}`}
-                    {detailTxn.employeePhone ? ` | Phone: ${detailTxn.employeePhone}` : ''}
-                  </p>
-                )}
-              </div>
-              <div>
-                <p className="text-slate-500">Destination Store:</p>
-                <p className="font-bold text-slate-800">{detailTxn.consigneeUnit || detailTxn.storeLocation || 'Main store'}</p>
-                <p className="text-slate-600">Prepared By: {detailTxn.performedBy?.name || '—'}</p>
-              </div>
-            </div>
-
-            <table className="w-full text-left border border-slate-200 rounded overflow-hidden">
-              <thead className="bg-slate-100 font-bold text-slate-700">
-                <tr>
-                  <th className="py-2 px-3">Item / Article</th>
-                  <th className="py-2 px-3 text-right">Quantity</th>
-                  <th className="py-2 px-3 text-right">Unit Price</th>
-                  <th className="py-2 px-3 text-right">Discount</th>
-                  <th className="py-2 px-3 text-right">Add. Charge</th>
-                  <th className="py-2 px-3 text-right">Total (ETB)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {detailTxn.items?.map((it, i) => (
-                  <tr key={i}>
-                    <td className="py-2 px-3 font-medium">
-                      {it.material?.name || 'Item'}
-                      {it.uom && <span className="text-slate-400 ml-1">({it.uom})</span>}
-                    </td>
-                    <td className="py-2 px-3 text-right font-bold">{it.quantity}</td>
-                    <td className="py-2 px-3 text-right font-mono">{Number(it.unitCost || 0).toFixed(2)}</td>
-                    <td className="py-2 px-3 text-right font-mono">{Number(it.discount || 0).toFixed(2)}</td>
-                    <td className="py-2 px-3 text-right font-mono">{Number(it.additionalCharge || 0).toFixed(2)}</td>
-                    <td className="py-2 px-3 text-right font-mono font-bold">{Number(it.subTotal || it.totalCost || 0).toFixed(2)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-            <div className="flex justify-end pt-2">
-              <div className="text-right space-y-1">
-                <p className="text-slate-500">Sub Total: <strong className="font-mono text-slate-800">{Number(detailTxn.subTotal || 0).toFixed(2)} ETB</strong></p>
-                <p className="text-slate-500">VAT Amount: <strong className="font-mono text-slate-800">{Number(detailTxn.vatAmount || 0).toFixed(2)} ETB</strong></p>
-                <p className="text-sm font-bold text-blue-900 bg-blue-50 px-3 py-1.5 rounded border border-blue-200">
-                  Grand Total: {Number(detailTxn.totalAmount || 0).toFixed(2)} ETB
-                </p>
-              </div>
-            </div>
-
-            {/* Audit Trail Timeline */}
-            {detailTxn.trail?.length > 0 && (
-              <div className="pt-3 border-t border-slate-100">
-                <h4 className="font-bold text-slate-700 mb-2">Audit & Workflow History</h4>
-                <TrailTimeline trail={detailTxn.trail} />
+          <div className="space-y-4 text-xs">
+            {isGrvVoucher(detailTxn) ? (
+              <GrvAttachmentDocument
+                ref={printAreaRef}
+                txn={detailTxn}
+                companyInfo={companyInfo}
+                suppliers={suppliers}
+              />
+            ) : (
+              <div ref={printAreaRef} className="space-y-4">
+                <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900">{companyInfo?.companyName || 'Sharp Plus Trading'}</h2>
+                    <p className="text-slate-500">{detailTxn.voucherLabel || currentVoucherConfig.fullLabel}</p>
+                  </div>
+                  <div className="text-right">
+                    <WorkflowBadge status={detailTxn.status} />
+                    <p className="font-mono text-slate-500 mt-1">{detailTxn.date ? new Date(detailTxn.date).toLocaleString([], { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : ''}</p>
+                  </div>
+                </div>
+                <table className="w-full text-left border border-slate-200 rounded overflow-hidden">
+                  <thead className="bg-slate-100 font-bold text-slate-700">
+                    <tr>
+                      <th className="py-2 px-3">Item / Article</th>
+                      <th className="py-2 px-3 text-right">Quantity</th>
+                      <th className="py-2 px-3 text-right">Unit Price</th>
+                      <th className="py-2 px-3 text-right">Total (ETB)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {detailTxn.items?.map((it, i) => (
+                      <tr key={i}>
+                        <td className="py-2 px-3 font-medium">
+                          {it.material?.name || 'Item'}
+                          {it.uom && <span className="text-slate-400 ml-1">({it.uom})</span>}
+                        </td>
+                        <td className="py-2 px-3 text-right font-bold">{it.quantity}</td>
+                        <td className="py-2 px-3 text-right font-mono">{Number(it.unitCost || 0).toFixed(2)}</td>
+                        <td className="py-2 px-3 text-right font-mono font-bold">{Number(it.subTotal || it.totalCost || 0).toFixed(2)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
 
-            <div className="flex justify-between items-center pt-3 border-t border-slate-200">
-              <Button variant="secondary" onClick={() => window.print()}>
-                <Printer size={14} className="mr-1.5" />
-                Print Voucher
-              </Button>
+              {/* Audit Trail Timeline */}
+              {detailTxn.trail?.length > 0 && (
+                <div className="pt-3 border-t border-slate-100">
+                  <h4 className="font-bold text-slate-700 mb-2">Audit & Workflow History</h4>
+                  <TrailTimeline trail={detailTxn.trail} />
+                </div>
+              )}
+
+              <div className="flex flex-wrap justify-between items-center gap-2 pt-3 border-t border-slate-200">
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="secondary"
+                    onClick={() => printGrvElement(printAreaRef.current, detailTxn.voucherNo || 'GRV_Voucher')}
+                  >
+                    <Printer size={14} className="mr-1.5" />
+                    Print Voucher
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    onClick={() => exportGrvElementToPdf(printAreaRef.current, `${detailTxn.voucherNo || 'GRV_Voucher'}.pdf`)}
+                  >
+                    <Download size={14} className="mr-1.5" />
+                    Export PDF
+                  </Button>
+                </div>
               <div className="flex flex-wrap items-center gap-2">
                 {detailTxn.status === 'pending' && (() => {
                   const p = checkActionPrivilege('check', detailTxn, 'stockMovements');

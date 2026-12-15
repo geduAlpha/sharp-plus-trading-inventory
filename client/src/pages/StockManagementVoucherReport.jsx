@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import SearchableSelect from '../components/common/SearchableSelect';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
@@ -7,6 +7,11 @@ import Badge from '../components/ui/Badge';
 import Modal from '../components/ui/Modal';
 import WorkflowBadge from '../components/ui/WorkflowBadge';
 import DateRangeDropdown from '../components/common/DateRangeDropdown';
+import GrvAttachmentDocument, {
+  isGrvVoucher,
+  exportGrvElementToPdf,
+  printGrvElement,
+} from '../components/transactions/GrvAttachmentDocument';
 import {
   getLocalDateString,
   getStartOfMonthString,
@@ -84,6 +89,7 @@ export default function StockManagementVoucherReport() {
   // Modal State
   const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [selectedVoucher, setSelectedVoucher] = useState(null);
+  const grvPrintRef = useRef(null);
 
   // Bulk Selection State for voiding / batch operations
   const [selectedBulk, setSelectedBulk] = useState(new Set());
@@ -1575,6 +1581,42 @@ export default function StockManagementVoucherReport() {
           title={`Stock Voucher Audit Breakdown — ${selectedVoucher.voucherNo || ''}`}
           width="max-w-4xl"
         >
+          {isGrvVoucher(selectedVoucher) ? (
+            <div className="space-y-4 text-xs">
+              <GrvAttachmentDocument
+                ref={grvPrintRef}
+                txn={selectedVoucher}
+                companyInfo={companyInfo}
+              />
+              <div className="flex justify-between items-center gap-2 pt-2 border-t border-slate-100">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => printGrvElement(grvPrintRef.current, selectedVoucher.voucherNo || 'GRV_Voucher')}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+                  >
+                    <Printer size={14} />
+                    <span>Print Voucher</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportGrvElementToPdf(grvPrintRef.current, `${selectedVoucher.voucherNo || 'GRV_Voucher'}.pdf`)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+                  >
+                    <Download size={14} />
+                    <span>Export PDF</span>
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDetailModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          ) : (
           <div className="space-y-4 text-xs">
             {/* Header Metadata */}
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
@@ -1782,6 +1824,7 @@ export default function StockManagementVoucherReport() {
               </button>
             </div>
           </div>
+          )}
         </Modal>
       )}
     </div>
