@@ -310,9 +310,9 @@ export default function Dashboard() {
             </div>
             {/* Direct View Transactions Icon Button */}
             <button
-              onClick={() => navigate('/transactions?voucherType=cash_sale')}
+              onClick={() => navigate('/sub-system/sales-marketing/cash-sales')}
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs hover:bg-emerald-700 transition hover:scale-105 active:scale-95"
-              title="View Cash Sales Transactions"
+              title="View Cash Sales Vouchers"
             >
               <Eye size={18} />
             </button>
@@ -322,7 +322,7 @@ export default function Dashboard() {
               {data.cashSalesCount || 0} {t('completed_transactions', 'completed transactions')}
             </span>
             <button
-              onClick={() => navigate('/transactions?voucherType=cash_sale')}
+              onClick={() => navigate('/sub-system/sales-marketing/cash-sales')}
               className="inline-flex items-center gap-1 font-bold text-emerald-700 hover:text-emerald-900 transition"
             >
               {t('view_transactions', 'View Transactions')} <ArrowRight size={12} />
@@ -343,9 +343,9 @@ export default function Dashboard() {
             </div>
             {/* Direct View Transactions Icon Button */}
             <button
-              onClick={() => navigate('/transactions?voucherType=credit_sale')}
+              onClick={() => navigate('/sub-system/sales-marketing/credit-sales')}
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs hover:bg-indigo-700 transition hover:scale-105 active:scale-95"
-              title="View Credit Sales Transactions"
+              title="View Credit Sales Vouchers"
             >
               <Eye size={18} />
             </button>
@@ -355,7 +355,7 @@ export default function Dashboard() {
               {data.creditSalesCount || 0} {t('credit_records', 'credit records')}
             </span>
             <button
-              onClick={() => navigate('/transactions?voucherType=credit_sale')}
+              onClick={() => navigate('/sub-system/sales-marketing/credit-sales')}
               className="inline-flex items-center gap-1 font-bold text-indigo-700 hover:text-indigo-900 transition"
             >
               {t('view_transactions', 'View Transactions')} <ArrowRight size={12} />
@@ -376,9 +376,9 @@ export default function Dashboard() {
             </div>
             {/* Direct View All Sales Transactions Icon Button */}
             <button
-              onClick={() => navigate('/transactions?voucherType=sales')}
+              onClick={() => navigate('/sub-system/sales-marketing/cash-sales')}
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-xs hover:bg-blue-700 transition hover:scale-105 active:scale-95"
-              title="View All Sales Transactions"
+              title="View All Sales Vouchers"
             >
               <Eye size={18} />
             </button>
@@ -388,7 +388,7 @@ export default function Dashboard() {
               {data.totalSalesCount || 0} {t('total_sales_vouchers', 'total sales vouchers')}
             </span>
             <button
-              onClick={() => navigate('/transactions?voucherType=sales')}
+              onClick={() => navigate('/sub-system/sales-marketing/cash-sales')}
               className="inline-flex items-center gap-1 font-bold text-blue-700 hover:text-blue-900 transition"
             >
               {t('view_all_sales', 'View All Sales')} <ArrowRight size={12} />
@@ -904,9 +904,22 @@ export default function Dashboard() {
                       </p>
                     </div>
                     <button
-                      onClick={() => navigate(t.voucherType?.includes('sale') ? `/transactions?voucherType=${t.voucherType}` : '/transactions')}
+                      onClick={() => {
+                        const vt = (t.voucherType || '').toLowerCase();
+                        if (vt === 'credit_sale' || vt === 'credit_sales') {
+                          navigate('/sub-system/sales-marketing/credit-sales');
+                        } else if (vt === 'cash_sale' || vt === 'cash_sales' || vt === 'sales_import') {
+                          navigate('/sub-system/sales-marketing/cash-sales');
+                        } else if (vt === 'zeroing') {
+                          navigate('/sub-system/sales-marketing/zeroing-voucher');
+                        } else if (vt) {
+                          navigate(`/transactions?voucherType=${vt}`);
+                        } else {
+                          navigate('/transactions');
+                        }
+                      }}
                       className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition"
-                      title="View in Transactions"
+                      title="View Referral Voucher"
                     >
                       <Eye size={14} />
                     </button>

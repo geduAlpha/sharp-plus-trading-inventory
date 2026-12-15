@@ -159,6 +159,7 @@ const getSummary = asyncHandler(async (req, res) => {
     if (ref && seenVoucherNos.has(ref)) continue;
 
     const amt = Number(sr.totalRevenue || sr.totalAmount || 0);
+    if (amt <= 0) continue;
     const saleDate = sr.saleDate || sr.importDate || sr.createdAt;
     const isToday = saleDate && new Date(saleDate) >= startOfToday;
 
