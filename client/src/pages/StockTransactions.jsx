@@ -26,7 +26,7 @@ import { useThemeSidebar } from '../context/ThemeSidebarContext';
 import useLiveSync from '../hooks/useLiveSync';
 import { getLocalDateString, formatDateTime } from '../utils/dateUtils';
 import GrvAttachmentDocument, {
-  isGrvVoucher,
+  isGrvVoucher as isGrvVoucherDoc,
   exportGrvElementToPdf,
   printGrvElement,
 } from '../components/transactions/GrvAttachmentDocument';
@@ -1002,6 +1002,10 @@ export default function StockTransactions({ defaultVoucher } = {}) {
       loadMasterData();
       setEditingTxn(savedDoc);
       setForm(f => ({ ...f, voucherNo: savedDoc.voucherNo }));
+      if (isGrvVoucher && savedDoc) {
+        setDetailTxn(savedDoc);
+        setDetailOpen(true);
+      }
     } catch (err) {
       setFormError(err.response?.data?.message || 'Could not save Voucher.');
     } finally {
@@ -1482,9 +1486,21 @@ export default function StockTransactions({ defaultVoucher } = {}) {
             </div>
           )}
           {formSuccess && (
-            <div className="flex items-center gap-2 rounded-lg bg-emerald-50 border border-emerald-200 p-2.5 text-xs font-semibold text-emerald-800">
-              <CheckCircle2 size={15} className="shrink-0" />
-              <span>{formSuccess}</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-emerald-50 border border-emerald-200 p-2.5 text-xs font-semibold text-emerald-800">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 size={15} className="shrink-0" />
+                <span>{formSuccess}</span>
+              </div>
+              {isGrvVoucher && editingTxn && (
+                <button
+                  type="button"
+                  onClick={() => handleShowDetails(editingTxn)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1 text-[11px] font-bold text-white hover:bg-emerald-800 transition shadow-xs"
+                >
+                  <Eye size={13} />
+                  <span>View Attachment</span>
+                </button>
+              )}
             </div>
           )}
 
@@ -3370,10 +3386,10 @@ export default function StockTransactions({ defaultVoucher } = {}) {
           open={detailOpen}
           onClose={() => setDetailOpen(false)}
           title={`Voucher Document: ${detailTxn.voucherNo || 'TXN'}`}
-          width={isGrvVoucher(detailTxn) ? 'max-w-4xl' : 'max-w-3xl'}
+          width={isGrvVoucherDoc(detailTxn) ? 'max-w-4xl' : 'max-w-3xl'}
         >
           <div className="space-y-4 text-xs">
-            {isGrvVoucher(detailTxn) ? (
+            {isGrvVoucherDoc(detailTxn) ? (
               <GrvAttachmentDocument
                 ref={printAreaRef}
                 txn={detailTxn}

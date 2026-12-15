@@ -129,7 +129,7 @@ const GrvAttachmentDocument = React.forwardRef(function GrvAttachmentDocument(
 
   const supplierObj =
     (txn.supplier && typeof txn.supplier === 'object' ? txn.supplier : null) ||
-    suppliers.find((s) => s._id === txn.supplier) ||
+    (Array.isArray(suppliers) ? suppliers : []).find((s) => s._id === txn.supplier) ||
     null;
 
   const supplierName = supplierObj?.name || txn.supplierName || txn.customerName || '—';
@@ -653,42 +653,72 @@ const GrvAttachmentDocument = React.forwardRef(function GrvAttachmentDocument(
         </div>
       </div>
 
-      {/* Bottom Footer: Voucher Operators + ERP Footer */}
+      {/* Bottom Footer: Voucher Operators + ERP Footer (matches Sales Attachment style) */}
       <div style={{ position: 'relative', zIndex: 1, marginTop: '36px' }}>
-        <div style={{ fontWeight: 700, fontSize: '11px', marginBottom: '4px' }}>
+        <div
+          style={{
+            fontWeight: 700,
+            fontSize: '10px',
+            marginBottom: '4px',
+            textTransform: 'uppercase',
+            letterSpacing: '0.05em',
+            color: '#0f172a',
+          }}
+        >
           Voucher Operators
         </div>
         <div
           style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: '24px',
-            fontSize: '10.5px',
-            marginBottom: '6px',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+            gap: '8px',
+            padding: '6px 10px',
+            backgroundColor: '#f8fafc',
+            border: '1px solid #cbd5e1',
+            borderRadius: '4px',
+            fontSize: '9.5px',
+            marginBottom: '8px',
           }}
         >
-          <div>
-            Prepared by &nbsp;{preparedBy}
-            {preparedDate ? (
-              <>
-                &nbsp;&nbsp;on&nbsp;&nbsp;{preparedDate}
-              </>
-            ) : null}
+          <div style={{ minWidth: 0, paddingRight: '6px', borderRight: '1px solid #cbd5e1' }}>
+            <span style={{ color: '#64748b', fontWeight: 700, textTransform: 'uppercase', fontSize: '8.5px', display: 'block' }}>
+              Prepared by
+            </span>
+            <span style={{ fontWeight: 700, color: '#020617', display: 'block', fontSize: '10px' }}>
+              {preparedBy}
+            </span>
+            <span style={{ color: '#64748b', fontFamily: 'monospace', fontSize: '8.5px', display: 'block' }}>
+              {preparedDate ? `on ${preparedDate}` : '—'}
+            </span>
           </div>
-          {approvedBy ? (
-            <div>
-              Approved by &nbsp;{approvedBy}
-              {approvedDate ? (
-                <>
-                  &nbsp;&nbsp;on&nbsp;&nbsp;{approvedDate}
-                </>
-              ) : null}
-            </div>
-          ) : null}
+
+          <div style={{ minWidth: 0, padding: '0 6px', borderRight: '1px solid #cbd5e1' }}>
+            <span style={{ color: '#64748b', fontWeight: 700, textTransform: 'uppercase', fontSize: '8.5px', display: 'block' }}>
+              Approved by
+            </span>
+            <span style={{ fontWeight: 700, color: '#020617', display: 'block', fontSize: '10px' }}>
+              {approvedBy || 'System / Manager'}
+            </span>
+            <span style={{ color: '#64748b', fontFamily: 'monospace', fontSize: '8.5px', display: 'block' }}>
+              {approvedDate ? `on ${approvedDate}` : (txn.status === 'approved' || txn.status === 'posted' ? 'Approved' : 'Pending')}
+            </span>
+          </div>
+
+          <div style={{ minWidth: 0, paddingLeft: '6px' }}>
+            <span style={{ color: '#64748b', fontWeight: 700, textTransform: 'uppercase', fontSize: '8.5px', display: 'block' }}>
+              Supplier / Received From
+            </span>
+            <span style={{ fontWeight: 700, color: '#020617', display: 'block', fontSize: '10px' }}>
+              {supplierName}
+            </span>
+            <span style={{ color: '#64748b', fontSize: '8.5px', display: 'block' }}>
+              ({storeName})
+            </span>
+          </div>
         </div>
         <div
           style={{
-            borderTop: '1px solid #64748b',
+            borderTop: '1px solid #0f172a',
             paddingTop: '4px',
             display: 'flex',
             justifyContent: 'space-between',
