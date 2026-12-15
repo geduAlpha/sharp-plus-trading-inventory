@@ -1096,11 +1096,28 @@ const importMaterialsExcel = asyncHandler(async (req, res) => {
   let created = 0;
   let updated = 0;
   let skipped = 0;
-  const processedIds = new Set();
   const fileCodesMap = new Map();
   const skippedItems = [];
   const overriddenItems = [];
   const rowErrors = [];
+
+  // Preload active items once so 100+ row imports don't hit 200+ sequential DB roundtrips
+  const existingMaterials = await RawMaterial.find({ deletedAt: null }).lean();
+  const byCode = new Map();
+  const byName = new Map();
+  for (const mat of existingMaterials) {
+    const c = String(mat.code || '').trim().toLowerCase();
+    if (c) {
+      if (!byCode.has(c)) byCode.set(c, mat);
+      const cNoDash = c.replace(/-$/, '');
+      if (cNoDash && !byCode.has(cNoDash)) byCode.set(cNoDash, mat);
+    }
+    const n = String(mat.name || '').trim().toLowerCase();
+    if (n && !byName.has(n)) byName.set(n, mat);
+  }
+
+  const toInsertDocs = [];
+  const bulkUpdateMap = new Map();
 
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
@@ -1113,20 +1130,13 @@ const importMaterialsExcel = asyncHandler(async (req, res) => {
       // Primary identification: match strictly by perspective code
       let existing = null;
       if (code) {
-        const escapedCode = escapeRegex(code);
-        existing = await RawMaterial.findOne({
-          code: { $regex: `^${escapedCode}-?$`, $options: 'i' },
-          deletedAt: null,
-        });
+        const lowerCode = code.toLowerCase();
+        existing = byCode.get(lowerCode) || byCode.get(lowerCode.replace(/-$/, '')) || null;
       }
 
       // Only if no code was given in Excel row, fall back to exact name
       if (!existing && !code && name) {
-        const escapedName = escapeRegex(name);
-        existing = await RawMaterial.findOne({
-          name: { $regex: `^${escapedName}$`, $options: 'i' },
-          deletedAt: null,
-        });
+        existing = byName.get(name.toLowerCase()) || null;
       }
 
       // If matching existing item by code and name is omitted in row, retain existing name
@@ -1240,55 +1250,85 @@ const importMaterialsExcel = asyncHandler(async (req, res) => {
 
         const storeName = normalizeStore(data.storeLocation || 'Main Store');
         data.storeBalances = [{ store: storeName, balance: data.currentStock }];
-        const created_ = await RawMaterial.create(data);
-        processedIds.add(created_._id.toString());
+        toInsertDocs.push(data);
+        const pendingRef = { ...data, _pendingIdx: toInsertDocs.length - 1 };
+        if (code) {
+          const lc = code.toLowerCase();
+          byCode.set(lc, pendingRef);
+          byCode.set(lc.replace(/-$/, ''), pendingRef);
+        }
+        if (data.name) byName.set(data.name.toLowerCase(), pendingRef);
         created++;
         continue;
       }
 
       // Default, override_duplicates, or update_all mode
       if (existing) {
+        const targetDoc = existing._pendingIdx !== undefined ? toInsertDocs[existing._pendingIdx] : existing;
         // Parallel override of columns present in Excel row
-        if (hasCol(row, IMPORT_COLUMN_KEYS.name) && name) existing.name = name;
-        if (hasCol(row, IMPORT_COLUMN_KEYS.category) && category) existing.category = category;
-        if (hasCol(row, IMPORT_COLUMN_KEYS.itemType) && itemType) existing.itemType = itemType;
-        if (hasCol(row, IMPORT_COLUMN_KEYS.unit) && unit) existing.unit = unit;
-        if (hasCol(row, IMPORT_COLUMN_KEYS.unitCost)) existing.unitCost = Number(unitCost) || 0;
-        if (hasCol(row, IMPORT_COLUMN_KEYS.reorderLevel)) existing.reorderLevel = Number(reorderLevel) || 10;
-        if (hasCol(row, IMPORT_COLUMN_KEYS.minStock)) existing.minStock = Number(minStock) || 0;
-        if (hasCol(row, IMPORT_COLUMN_KEYS.maxStock)) existing.maxStock = Number(maxStock) || 0;
-        if (hasCol(row, IMPORT_COLUMN_KEYS.barcode)) existing.barcode = barcode;
-        if (hasCol(row, IMPORT_COLUMN_KEYS.description)) existing.description = description;
-        if (hasCol(row, IMPORT_COLUMN_KEYS.storeLocation)) existing.storeLocation = storeLocation;
+        if (hasCol(row, IMPORT_COLUMN_KEYS.name) && name) targetDoc.name = name;
+        if (hasCol(row, IMPORT_COLUMN_KEYS.category) && category) targetDoc.category = category;
+        if (hasCol(row, IMPORT_COLUMN_KEYS.itemType) && itemType) targetDoc.itemType = itemType;
+        if (hasCol(row, IMPORT_COLUMN_KEYS.unit) && unit) targetDoc.unit = unit;
+        if (hasCol(row, IMPORT_COLUMN_KEYS.unitCost)) targetDoc.unitCost = Number(unitCost) || 0;
+        if (hasCol(row, IMPORT_COLUMN_KEYS.reorderLevel)) targetDoc.reorderLevel = Number(reorderLevel) || 10;
+        if (hasCol(row, IMPORT_COLUMN_KEYS.minStock)) targetDoc.minStock = Number(minStock) || 0;
+        if (hasCol(row, IMPORT_COLUMN_KEYS.maxStock)) targetDoc.maxStock = Number(maxStock) || 0;
+        if (hasCol(row, IMPORT_COLUMN_KEYS.barcode)) targetDoc.barcode = barcode;
+        if (hasCol(row, IMPORT_COLUMN_KEYS.description)) targetDoc.description = description;
+        if (hasCol(row, IMPORT_COLUMN_KEYS.storeLocation)) targetDoc.storeLocation = storeLocation;
 
         // Update currentStock & storeBalances if stock column is present
         if (hasCol(row, IMPORT_COLUMN_KEYS.currentStock)) {
-          existing.currentStock = Number(currentStock) || 0;
-          const storeName = normalizeStore(storeLocation || existing.storeLocation || 'Main Store');
-          if (!Array.isArray(existing.storeBalances) || existing.storeBalances.length === 0) {
-            existing.storeBalances = [{ store: storeName, balance: existing.currentStock }];
+          targetDoc.currentStock = Number(currentStock) || 0;
+          const storeName = normalizeStore(storeLocation || targetDoc.storeLocation || 'Main Store');
+          if (!Array.isArray(targetDoc.storeBalances) || targetDoc.storeBalances.length === 0) {
+            targetDoc.storeBalances = [{ store: storeName, balance: targetDoc.currentStock }];
           } else {
-            const idx = existing.storeBalances.findIndex((sb) => normalizeStore(sb.store) === storeName);
+            const idx = targetDoc.storeBalances.findIndex((sb) => normalizeStore(sb.store) === storeName);
             if (idx >= 0) {
-              existing.storeBalances[idx].balance = existing.currentStock;
+              targetDoc.storeBalances[idx].balance = targetDoc.currentStock;
             } else {
-              existing.storeBalances.push({ store: storeName, balance: existing.currentStock });
+              targetDoc.storeBalances.push({ store: storeName, balance: targetDoc.currentStock });
             }
           }
           // Also sync opening balance with new stock if not explicitly set
-          existing.openingBalance = Number(currentStock) || 0;
+          targetDoc.openingBalance = Number(currentStock) || 0;
         }
 
         if (hasCol(row, IMPORT_COLUMN_KEYS.openingBalance)) {
-          existing.openingBalance = parseNumberClean(getColVal(row, IMPORT_COLUMN_KEYS.openingBalance), existing.currentStock);
+          targetDoc.openingBalance = parseNumberClean(getColVal(row, IMPORT_COLUMN_KEYS.openingBalance), targetDoc.currentStock);
         }
 
-        await existing.save();
-        processedIds.add(existing._id.toString());
+        if (existing._pendingIdx === undefined && existing._id) {
+          bulkUpdateMap.set(existing._id.toString(), {
+            updateOne: {
+              filter: { _id: existing._id },
+              update: {
+                $set: {
+                  name: targetDoc.name,
+                  category: targetDoc.category,
+                  itemType: targetDoc.itemType,
+                  unit: targetDoc.unit,
+                  unitCost: targetDoc.unitCost,
+                  reorderLevel: targetDoc.reorderLevel,
+                  minStock: targetDoc.minStock,
+                  maxStock: targetDoc.maxStock,
+                  barcode: targetDoc.barcode,
+                  description: targetDoc.description,
+                  storeLocation: targetDoc.storeLocation,
+                  currentStock: targetDoc.currentStock,
+                  storeBalances: targetDoc.storeBalances,
+                  openingBalance: targetDoc.openingBalance,
+                },
+              },
+            },
+          });
+        }
         updated++;
         overriddenItems.push({
-          code: existing.code,
-          name: existing.name,
+          code: targetDoc.code,
+          name: targetDoc.name,
         });
       } else {
         // Non-duplicate code: create brand new item, never replace existing records!
@@ -1317,8 +1357,14 @@ const importMaterialsExcel = asyncHandler(async (req, res) => {
 
         const storeName = normalizeStore(data.storeLocation || 'Main Store');
         data.storeBalances = [{ store: storeName, balance: data.currentStock }];
-        const created_ = await RawMaterial.create(data);
-        processedIds.add(created_._id.toString());
+        toInsertDocs.push(data);
+        const pendingRef = { ...data, _pendingIdx: toInsertDocs.length - 1 };
+        if (code) {
+          const lc = code.toLowerCase();
+          byCode.set(lc, pendingRef);
+          byCode.set(lc.replace(/-$/, ''), pendingRef);
+        }
+        if (data.name) byName.set(data.name.toLowerCase(), pendingRef);
         created++;
       }
     } catch (rowErr) {
@@ -1330,13 +1376,20 @@ const importMaterialsExcel = asyncHandler(async (req, res) => {
     }
   }
 
+  if (toInsertDocs.length > 0) {
+    await RawMaterial.insertMany(toInsertDocs, { ordered: false });
+  }
+  if (bulkUpdateMap.size > 0) {
+    await RawMaterial.bulkWrite(Array.from(bulkUpdateMap.values()), { ordered: false });
+  }
+
   invalidateDashboardCache();
 
   let message = '';
   if (mode === 'skip_duplicates') {
-    message = `Import completed: ${created} new items added to system. ${skipped} existing item codes skipped.`;
+    message = `Successfully Imported: ${created} new items added to system.${skipped > 0 ? ` ${skipped} existing item codes skipped.` : ''}`;
   } else {
-    message = `Import completed successfully: ${created} new items added, ${updated} existing items overridden with changes.`;
+    message = `Successfully Imported: ${created} new items added, ${updated} existing items updated.`;
   }
 
   res.json({

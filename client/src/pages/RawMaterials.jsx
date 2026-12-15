@@ -463,6 +463,7 @@ const Items = () => {
     setPendingImportFile(file);
     setImportLoading(true);
     setImportModalError(null);
+    setImportResult(null);
 
     const formData = new FormData();
     formData.append('file', file);
@@ -471,6 +472,7 @@ const Items = () => {
       // Step 1: Authenticate and validate items from Excel before committing
       const valRes = await api.post('/materials/import/validate', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 120000,
       });
 
       // ALWAYS open Preview modal so user can inspect, verify, or resubmit before committing
@@ -502,6 +504,7 @@ const Items = () => {
     if (!file) return;
     setImportLoading(true);
     setImportModalError(null);
+    setImportResult(null);
 
     const formData = new FormData();
     formData.append('file', file);
@@ -510,8 +513,13 @@ const Items = () => {
     try {
       const res = await api.post('/materials/import/excel', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 120000,
       });
-      setImportResult(res.data);
+      setImportResult({
+        ...res.data,
+        message: res.data?.message || 'Successfully Imported',
+        isError: false,
+      });
       setImportValidationOpen(false);
       setPendingImportFile(null);
       setImportValidationData(null);
