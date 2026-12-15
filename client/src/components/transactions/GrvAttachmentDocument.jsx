@@ -41,8 +41,12 @@ export function isGrvVoucher(txn) {
   return (
     vt === 'cash_grv' ||
     vt === 'credit_grv' ||
+    vt === 'positive_adj' ||
+    vt === 'negative_adj' ||
     vn.startsWith('CGRV') ||
-    vn.startsWith('CRGRV')
+    vn.startsWith('CRGRV') ||
+    vn.startsWith('PSAV') ||
+    vn.startsWith('NSAV')
   );
 }
 
@@ -51,6 +55,12 @@ export function buildGrvTitle(txn) {
   const vn = String(txn?.voucherNo || '').toUpperCase();
   if (vt === 'credit_grv' || vn.startsWith('CRGRV')) {
     return 'Credit Goods Receiving Voucher';
+  }
+  if (vt === 'positive_adj' || vn.startsWith('PSAV')) {
+    return 'Positive Stock Adjustment Voucher';
+  }
+  if (vt === 'negative_adj' || vn.startsWith('NSAV')) {
+    return 'Negative Stock Adjustment Voucher';
   }
   return 'Cash Goods Receiving Voucher';
 }
@@ -132,8 +142,18 @@ const GrvAttachmentDocument = React.forwardRef(function GrvAttachmentDocument(
     (Array.isArray(suppliers) ? suppliers : []).find((s) => s._id === txn.supplier) ||
     null;
 
-  const supplierName = supplierObj?.name || txn.supplierName || txn.customerName || '—';
-  const supplierTin = supplierObj?.tin || txn.tin || '';
+  const isAdjustment =
+    String(txn.voucherType || '').toLowerCase().includes('adj') ||
+    String(txn.voucherNo || '').toUpperCase().startsWith('PSAV') ||
+    String(txn.voucherNo || '').toUpperCase().startsWith('NSAV');
+
+  const partyLabel = isAdjustment ? 'Employee' : 'Supplier';
+  const supplierName = isAdjustment
+    ? (txn.employee?.name || txn.employeeName || supplierObj?.name || '—')
+    : (supplierObj?.name || txn.supplierName || txn.customerName || '—');
+  const supplierTin = isAdjustment
+    ? (txn.employeeCode || txn.employeePhone || '')
+    : (supplierObj?.tin || txn.tin || '');
   const supplierAddress = supplierObj?.address || txn.supplierAddress || '';
   const remark = txn.remark || txn.reason || txn.notes || '';
 
@@ -189,7 +209,7 @@ const GrvAttachmentDocument = React.forwardRef(function GrvAttachmentDocument(
   const grandTotal = Number(txn.totalAmount || subTotal + vatAmount);
 
   const isVoided = Boolean(txn.isVoided || txn.deletedAt || txn.status === 'voided');
-  const watermarkText = isVoided ? 'VOIDED' : 'Original';
+  const watermarkText = isVoided ? 'VOIDED' : 'Attachment';
 
   const preparedBy =
     txn.performedBy?.name ||
@@ -357,11 +377,11 @@ const GrvAttachmentDocument = React.forwardRef(function GrvAttachmentDocument(
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '10.5px' }}>
               <tbody>
                 <tr>
-                  <td style={{ width: '68px', padding: '1.5px 0', color: '#334155' }}>Supplier</td>
+                  <td style={{ width: '68px', padding: '1.5px 0', color: '#334155' }}>{partyLabel}</td>
                   <td style={{ padding: '1.5px 0', fontWeight: 500 }}>{supplierName}</td>
                 </tr>
                 <tr>
-                  <td style={{ padding: '1.5px 0', color: '#334155' }}>Tin No.</td>
+                  <td style={{ padding: '1.5px 0', color: '#334155' }}>{isAdjustment ? 'Code / Tel' : 'Tin No.'}</td>
                   <td style={{ padding: '1.5px 0' }}>{supplierTin}</td>
                 </tr>
                 <tr>

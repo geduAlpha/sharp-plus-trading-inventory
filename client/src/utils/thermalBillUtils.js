@@ -379,6 +379,12 @@ export const exportBillToPDF = (sale, config = {}) => {
   const cleanMrc = String(sale?.mrc || config.machineNo || 'SPM00000189').replace(/^MRC\s*No\.?:?\s*/i, '').trim() || 'SPM00000189';
   const fsNo = `FS No: ${cleanFsDigits}`;
 
+  // Diagonal Attachment Watermark
+  doc.setTextColor(226, 232, 240);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(68);
+  doc.text('Attachment', 105, 165, { align: 'center', angle: 35 });
+
   // Header Banner
   doc.setFillColor(15, 23, 42); // slate-900
   doc.rect(0, 0, 210, 30, 'F');
