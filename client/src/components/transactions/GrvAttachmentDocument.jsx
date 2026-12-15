@@ -254,10 +254,10 @@ const GrvAttachmentDocument = React.forwardRef(function GrvAttachmentDocument(
         <div
           style={{
             transform: 'rotate(-32deg)',
-            fontSize: '122px',
+            fontSize: '124px',
             fontWeight: 900,
             letterSpacing: '0.04em',
-            color: isVoided ? 'rgba(220, 38, 38, 0.22)' : 'rgba(148, 163, 184, 0.30)',
+            color: isVoided ? 'rgba(220, 38, 38, 0.16)' : 'rgba(148, 163, 184, 0.24)',
             userSelect: 'none',
             whiteSpace: 'nowrap',
           }}

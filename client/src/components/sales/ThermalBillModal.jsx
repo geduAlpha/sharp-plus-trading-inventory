@@ -779,9 +779,9 @@ export default function ThermalBillModal({ open, onClose, sale }) {
                 <span
                   style={{
                     transform: 'rotate(-32deg)',
-                    fontSize: 'clamp(76px, 14vw, 126px)',
+                    fontSize: '132px',
                     fontWeight: '900',
-                    color: 'rgba(148, 163, 184, 0.30)',
+                    color: 'rgba(148, 163, 184, 0.24)',
                     letterSpacing: '0.04em',
                     whiteSpace: 'nowrap',
                     fontFamily: 'Arial, sans-serif',
