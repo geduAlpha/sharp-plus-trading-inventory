@@ -270,7 +270,10 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
       });
       const rawSales = Array.isArray(res.data) ? res.data : [];
       const cleanSales = rawSales.filter(
-        (t) => !t.deletedAt && !t.isVoided && (t.status || '').toLowerCase() !== 'voided'
+        (t) =>
+          !t.deletedAt &&
+          !t.isVoided &&
+          !['approved', 'posted', 'voided'].includes((t.status || '').toLowerCase())
       );
       setRecentSales(cleanSales.slice(0, 12));
     } catch { } finally {
@@ -1041,13 +1044,20 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
         note,
       });
       setApproveOpen(false);
-      setWorkflowSuccessMsg(
-        `Voucher ${res.data?.transaction?.voucherNo || approveTxn.voucherNo} moved to "${res.data?.transaction?.status || approveAction}".`
-      );
-      setTimeout(() => setWorkflowSuccessMsg(''), 5000);
+      const nextStatus = (res.data?.transaction?.status || approveAction || '').toLowerCase();
+      const vNo = res.data?.transaction?.voucherNo || approveTxn.voucherNo;
+      if (['approved', 'posted'].includes(nextStatus)) {
+        setWorkflowSuccessMsg(
+          `Voucher ${vNo} (${nextStatus}) completed and moved to Sub System → ${isCredit ? 'Credit Sales Voucher' : 'Cash Sales Voucher'}.`
+        );
+      } else {
+        setWorkflowSuccessMsg(
+          `Voucher ${vNo} moved to "${nextStatus}".`
+        );
+      }
+      setTimeout(() => setWorkflowSuccessMsg(''), 6000);
       loadRecentSales();
       loadMaterials();
-      if (!editingSale) fetchNextVoucherNo(salesMode);
     } catch (err) {
       const msg = err.response?.data?.message || 'Workflow action failed.';
       setApproveError(msg);
@@ -1079,7 +1089,6 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
       setTimeout(() => setWorkflowSuccessMsg(''), 5000);
       loadRecentSales();
       loadMaterials();
-      if (!editingSale) fetchNextVoucherNo(salesMode);
     } catch (err) {
       const msg = err.response?.data?.message || 'Bulk void failed';
       setPrivWarning({
@@ -1936,10 +1945,19 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
             <h3 className="text-sm font-bold text-slate-900 tracking-tight">
               Recent {isCredit ? 'Credit (CrSV)' : 'Cash (CSV)'} Sales Ledger
             </h3>
-            <span className="text-xs text-slate-400">({recentSales.length} records)</span>
+            <span className="text-xs text-slate-400">({recentSales.length} awaiting approval/posting)</span>
           </div>
 
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => navigate(isCredit ? '/sub-system/sales-marketing/credit-sales' : '/sub-system/sales-marketing/cash-sales')}
+              className="text-xs text-emerald-700 hover:text-emerald-900 font-bold flex items-center gap-1"
+              title="Open completed/performed vouchers in Sub System"
+            >
+              <Eye size={12} />
+              Performed Vouchers
+            </button>
             <button
               type="button"
               onClick={loadRecentSales}
@@ -2044,7 +2062,9 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
                 {recentSales.length === 0 ? (
                   <tr>
                     <td colSpan={10} className="py-8 text-center text-slate-400">
-                      {loadingRecent ? 'Syncing sales records...' : 'No sales records found in journal.'}
+                      {loadingRecent
+                        ? 'Syncing sales records...'
+                        : 'No pending vouchers awaiting approval/posting. Completed vouchers move to Sub System → Sales and Marketing MS.'}
                     </td>
                   </tr>
                 ) : (

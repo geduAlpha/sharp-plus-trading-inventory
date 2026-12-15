@@ -306,6 +306,16 @@ export default function SalesMarketingSubsystem() {
       list = list.filter((t) => t.voucherType === 'zeroing' || t.isZeroed);
     }
 
+    // In Cash/Credit Sales Voucher attachment tabs, show performed/completed (approved/posted) vouchers by default
+    if (['cash-sales', 'credit-sales'].includes(activeTab) && filterObjectState === 'all') {
+      list = list.filter(
+        (t) =>
+          !t.deletedAt &&
+          !t.isVoided &&
+          ['approved', 'posted'].includes((t.status || '').toLowerCase())
+      );
+    }
+
     // Filter by Voucher Code
     if (filterVoucherCode.trim()) {
       const q = filterVoucherCode.toLowerCase().trim();
