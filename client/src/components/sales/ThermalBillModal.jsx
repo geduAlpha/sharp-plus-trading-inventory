@@ -774,14 +774,14 @@ export default function ThermalBillModal({ open, onClose, sale }) {
             >
               {/* Semi-transparent Diagonal Watermark: "Attachment" */}
               <div
-                className="absolute inset-0 flex items-center justify-center pointer-events-none select-none z-0 overflow-hidden"
+                className="absolute inset-0 flex items-center justify-center pointer-events-none select-none z-20 overflow-hidden"
               >
                 <span
                   style={{
-                    transform: 'rotate(-38deg)',
-                    fontSize: '105px',
+                    transform: 'rotate(-32deg)',
+                    fontSize: 'clamp(76px, 14vw, 126px)',
                     fontWeight: '900',
-                    color: 'rgba(148, 163, 184, 0.22)',
+                    color: 'rgba(148, 163, 184, 0.30)',
                     letterSpacing: '0.04em',
                     whiteSpace: 'nowrap',
                     fontFamily: 'Arial, sans-serif',
