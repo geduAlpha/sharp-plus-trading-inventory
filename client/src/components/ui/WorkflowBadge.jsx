@@ -12,7 +12,7 @@ const CONFIGS = {
   cancelled:  { label: 'Cancelled',  icon: XCircle,      cls: 'bg-red-100 text-red-700' },
   pending:    { label: 'Pending',    icon: Clock,        cls: 'bg-amber-100 text-amber-700' },
   posted:     { label: 'Posted',     icon: PackageCheck, cls: 'bg-emerald-100 text-emerald-700' },
-  voided:     { label: 'Voided',     icon: FileX,        cls: 'bg-red-100 text-red-700' },
+  voided:     { label: 'Canceled',   icon: FileX,        cls: 'bg-red-100 text-red-700' },
 };
 
 export default function WorkflowBadge({ status, size = 'md' }) {

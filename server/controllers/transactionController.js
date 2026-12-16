@@ -1249,16 +1249,19 @@ const deleteTransaction = asyncHandler(async (req, res) => {
     transaction.stockApplied = false;
   }
 
-  // Soft delete / void with reason
+  // If already voided, soft-delete to Recycle Bin; otherwise mark voided (Canceled) and keep visible in origin list
   const now = new Date();
+  const alreadyVoided = transaction.status === 'voided';
   transaction.status = 'voided';
   transaction.voidReason = voidReason;
   if (!transaction.reason) transaction.reason = voidReason;
   transaction.voidedBy = req.user?._id;
   transaction.voidedAt = now;
-  transaction.deletedAt = now;
-  transaction.deletedBy = req.user?.name || 'System';
-  transaction.deletedFrom = 'transactions';
+  if (alreadyVoided) {
+    transaction.deletedAt = now;
+    transaction.deletedBy = req.user?.name || 'System';
+    transaction.deletedFrom = 'transactions';
+  }
   transaction.trail = transaction.trail || [];
   transaction.trail.push({
     action: 'voided',

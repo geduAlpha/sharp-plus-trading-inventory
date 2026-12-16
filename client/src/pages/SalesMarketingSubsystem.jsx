@@ -1004,18 +1004,23 @@ export default function SalesMarketingSubsystem() {
                     const subtotal = Number(row.subTotal || row.taxableAmount || (row.totalAmount - (row.vatAmount || 0)) || 0);
                     const grand = Number(row.totalRevenue || row.totalAmount || 0);
                     const vat = Number(row.vatAmount || 0);
+                    const isVoidRow = row.status === 'voided' || row.isVoided || Boolean(row.deletedAt);
 
                     return (
                       <tr
                         key={row._id}
-                        className="hover:bg-blue-50/40 transition cursor-pointer"
+                        className={`transition cursor-pointer ${
+                          isVoidRow
+                            ? 'bg-rose-50/40 text-rose-600 line-through decoration-rose-500 hover:bg-rose-50/70'
+                            : 'hover:bg-blue-50/40'
+                        }`}
                         onClick={() => {
                           setSelectedVoucher(row);
                           setDetailModalOpen(true);
                         }}
                       >
                         {/* Action Menu Column (Orange button like in screenshot) */}
-                        <td className="py-2 px-2 text-center" onClick={(e) => e.stopPropagation()}>
+                        <td className="py-2 px-2 text-center no-underline" style={{ textDecoration: 'none' }} onClick={(e) => e.stopPropagation()}>
                           <button
                             type="button"
                             onClick={() => {
@@ -1029,17 +1034,17 @@ export default function SalesMarketingSubsystem() {
                         </td>
 
                         {/* Code */}
-                        <td className="py-2 px-3 whitespace-nowrap font-bold text-slate-900">
+                        <td className={`py-2 px-3 whitespace-nowrap font-bold ${isVoidRow ? 'text-rose-600' : 'text-slate-900'}`}>
                           {row.voucherNo || '—'}
                         </td>
 
                         {/* Issued Date */}
-                        <td className="py-2 px-3 whitespace-nowrap text-slate-600 text-[10.5px]">
+                        <td className={`py-2 px-3 whitespace-nowrap text-[10.5px] ${isVoidRow ? 'text-rose-600' : 'text-slate-600'}`}>
                           {row.date ? new Date(row.date).toISOString().slice(0, 19).replace('T', ' ') : '—'}
                         </td>
 
                         {/* Grand Total */}
-                        <td className="py-2 px-3 text-right font-bold text-slate-900 whitespace-nowrap">
+                        <td className={`py-2 px-3 text-right font-bold whitespace-nowrap ${isVoidRow ? 'text-rose-600' : 'text-slate-900'}`}>
                           {grand.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </td>
 
@@ -1062,7 +1067,7 @@ export default function SalesMarketingSubsystem() {
                               row.status === 'voided' ? 'bg-rose-100 text-rose-800' :
                               'bg-amber-100 text-amber-800'
                             }`}>
-                              {row.status === 'voided' || row.isVoided || row.deletedAt ? 'Voided' : (row.status === 'pending' ? 'Prepared' : (row.status || 'Prepared'))}
+                              {isVoidRow ? 'Canceled' : (row.status === 'pending' ? 'Prepared' : (row.status || 'Prepared'))}
                             </span>
                             {(row.status === 'voided' || row.isVoided) && (row.voidReason || row.reason) && (
                               <span
@@ -1190,9 +1195,10 @@ export default function SalesMarketingSubsystem() {
                 )}
               </tbody>
               {!loading && (() => {
-                const totalGrand = filteredList.reduce((sum, r) => sum + Number(r.totalAmount || r.totalRevenue || 0), 0);
-                const totalSub = filteredList.reduce((sum, r) => sum + Number(r.subTotal || r.taxableAmount || ((r.totalAmount || 0) - (r.vatAmount || 0)) || 0), 0);
-                const totalVat = filteredList.reduce((sum, r) => sum + Number(r.vatAmount || 0), 0);
+                const activeRows = filteredList.filter((r) => r.status !== 'voided' && !r.isVoided && !r.deletedAt);
+                const totalGrand = activeRows.reduce((sum, r) => sum + Number(r.totalAmount || r.totalRevenue || 0), 0);
+                const totalSub = activeRows.reduce((sum, r) => sum + Number(r.subTotal || r.taxableAmount || ((r.totalAmount || 0) - (r.vatAmount || 0)) || 0), 0);
+                const totalVat = activeRows.reduce((sum, r) => sum + Number(r.vatAmount || 0), 0);
                 const fmt = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                 return (
                   <tfoot className="bg-slate-50/95 border-t-2 border-slate-200 font-mono text-[11px] font-bold text-slate-900">

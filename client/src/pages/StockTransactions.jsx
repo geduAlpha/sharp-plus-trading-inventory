@@ -2799,6 +2799,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                     paginatedTransactions.map(t => {
                       const isSelected = selectedRowId === t._id;
                       const isChecked = selectedBulk.has(t._id);
+                      const isVoidRow = t.status === 'voided' || t.isVoided || Boolean(t.deletedAt);
                       const partyName = t.employee?.name || (t.employeeName ? `${t.employeeName} (${t.employeePhone || ''})` : null) || t.supplier?.name || t.customerName || '—';
                       const partyCode = t.employeeCode || t.tin || t.supplier?.tin || '—';
 
@@ -2808,9 +2809,11 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                           onClick={() => setSelectedRowId(t._id)}
                           onDoubleClick={() => (['posted', 'voided'].includes(t.status) ? handleShowDetails(t) : handleOpenEdit(t))}
                           className={`cursor-pointer transition select-none ${
-                            isSelected
-                              ? 'bg-blue-50/90 font-medium text-blue-950'
-                              : 'hover:bg-slate-50 text-slate-700'
+                            isVoidRow
+                              ? 'bg-rose-50/40 text-rose-600 line-through decoration-rose-500 hover:bg-rose-50/70'
+                              : isSelected
+                                ? 'bg-blue-50/90 font-medium text-blue-950'
+                                : 'hover:bg-slate-50 text-slate-700'
                           }`}
                         >
                           <td className="py-2 px-3 text-center" onClick={e => e.stopPropagation()}>
@@ -2908,9 +2911,10 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                   )}
                 </tbody>
                 {!loading && (() => {
-                  const totalGrand = transactions.reduce((sum, t) => sum + Number(t.totalAmount || 0), 0);
-                  const totalSub = transactions.reduce((sum, t) => sum + Number(t.subTotal || t.taxableAmount || ((t.totalAmount || 0) - (t.vatAmount || 0)) || 0), 0);
-                  const totalVat = transactions.reduce((sum, t) => sum + Number(t.vatAmount || 0), 0);
+                  const activeTxns = transactions.filter((t) => t.status !== 'voided' && !t.isVoided && !t.deletedAt);
+                  const totalGrand = activeTxns.reduce((sum, t) => sum + Number(t.totalAmount || 0), 0);
+                  const totalSub = activeTxns.reduce((sum, t) => sum + Number(t.subTotal || t.taxableAmount || ((t.totalAmount || 0) - (t.vatAmount || 0)) || 0), 0);
+                  const totalVat = activeTxns.reduce((sum, t) => sum + Number(t.vatAmount || 0), 0);
                   const fmt = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                   return (
                     <tfoot className="bg-slate-50/95 border-t-2 border-slate-200 font-mono text-[11px] font-bold text-slate-900">
