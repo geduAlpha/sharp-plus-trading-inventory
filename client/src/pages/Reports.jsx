@@ -2534,12 +2534,11 @@ export default function Reports({ defaultTab } = {}) {
                         type="button"
                         onClick={() => setGslFilter('')}
                         title="Clear GSL filter"
-                        className="absolute right-6 top-2 text-slate-400 hover:text-slate-600"
+                        className="absolute right-7 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition"
                       >
                         <X size={12} />
                       </button>
                     )}
-                    <ChevronDown size={14} className="pointer-events-none absolute right-2 top-2 text-slate-400" />
                   </div>
                 </div>
 
@@ -2566,12 +2565,11 @@ export default function Reports({ defaultTab } = {}) {
                         type="button"
                         onClick={() => { setSelectedCategory(''); setArticleFilter(''); }}
                         title="Clear Category filter"
-                        className="absolute right-6 top-2 text-slate-400 hover:text-slate-600"
+                        className="absolute right-7 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition"
                       >
                         <X size={12} />
                       </button>
                     )}
-                    <ChevronDown size={14} className="pointer-events-none absolute right-2 top-2 text-slate-400" />
                   </div>
                 </div>
 
@@ -2610,12 +2608,11 @@ export default function Reports({ defaultTab } = {}) {
                         type="button"
                         onClick={() => setArticleFilter('')}
                         title="Clear Article filter"
-                        className="absolute right-6 top-2 text-slate-400 hover:text-slate-600"
+                        className="absolute right-7 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition"
                       >
                         <X size={12} />
                       </button>
                     )}
-                    <ChevronDown size={14} className="pointer-events-none absolute right-2 top-2 text-slate-400" />
                   </div>
                 </div>
               </div>
@@ -2650,12 +2647,11 @@ export default function Reports({ defaultTab } = {}) {
                         type="button"
                         onClick={() => setStoreFilter('')}
                         title="Clear Store filter"
-                        className="absolute right-6 top-2 text-slate-400 hover:text-slate-600"
+                        className="absolute right-7 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition"
                       >
                         <X size={12} />
                       </button>
                     )}
-                    <ChevronDown size={14} className="pointer-events-none absolute right-2 top-2 text-slate-400" />
                   </div>
                 </div>
 
@@ -2701,12 +2697,11 @@ export default function Reports({ defaultTab } = {}) {
                         type="button"
                         onClick={() => setActiveArticles('')}
                         title="Clear Active Articles status"
-                        className="absolute right-6 top-2 text-slate-400 hover:text-slate-600"
+                        className="absolute right-7 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition"
                       >
                         <X size={12} />
                       </button>
                     )}
-                    <ChevronDown size={14} className="pointer-events-none absolute right-2 top-2 text-slate-400" />
                   </div>
                 </div>
               </div>
@@ -2726,7 +2721,6 @@ export default function Reports({ defaultTab } = {}) {
                       <option value="month">This Month</option>
                       <option value="all">All Time</option>
                     </SearchableSelect>
-                    <ChevronDown size={14} className="pointer-events-none absolute right-2 top-2 text-slate-400" />
                   </div>
                 </div>
 
