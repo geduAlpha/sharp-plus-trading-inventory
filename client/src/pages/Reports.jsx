@@ -20,6 +20,7 @@ import Button from '../components/ui/Button';
 import ExportDropdown from '../components/ui/ExportDropdown';
 import WorkflowBadge from '../components/ui/WorkflowBadge';
 import DateRangeDropdown from '../components/common/DateRangeDropdown';
+import VoidReasonModal from '../components/ui/VoidReasonModal';
 import ComingSoonNotice from '../components/common/ComingSoonNotice';
 import { exportToExcel, exportToCSV, exportToPDF } from '../utils/exportUtils';
 import {
@@ -1091,37 +1092,43 @@ export default function Reports({ defaultTab } = {}) {
     }
   };
 
-  // Void single transaction from any report sub-menu
-  const handleVoidTxn = async (txn) => {
+  const [voidPrompt, setVoidPrompt] = useState(null);
+  const [voidLoading, setVoidLoading] = useState(false);
+
+  // Void single transaction from any report sub-menu (requires reason)
+  const handleVoidTxn = (txn) => {
     const vNo = txn.voucherNo || txn._id?.slice(-6) || 'voucher';
-    if (!confirm(`Are you sure you want to void unwanted voucher "${vNo}"? Stock will be reversed automatically and moved to recycle bin.`)) return;
-    try {
-      await api.delete(`/transactions/${txn._id}`);
-      load();
-      if (balanceViewMode === 'transactions') {
-        loadBalanceTransactions();
-      }
-      if (selectedLedgerMaterial) {
-        openItemLedger(selectedLedgerMaterial);
-      }
-      Object.keys(expandedBinCardIds).forEach(id => {
-        if (expandedBinCardIds[id]) fetchBinCardLedger(id);
-      });
-      if (stockSubTab === 'serial_bincard') {
-        loadSerialBinCard();
-      }
-    } catch (err) {
-      alert(err.response?.data?.message || 'Void transaction failed.');
-    }
+    setVoidPrompt({
+      mode: 'single',
+      id: txn._id,
+      title: `Void Voucher ${vNo}`,
+      description: `Please enter the reason why you are voiding "${vNo}". Stock will be reversed automatically.`,
+    });
   };
 
-  // Bulk void selected transactions from any report sub-menu
-  const handleBulkVoidTxns = async (ids, onSuccess) => {
+  // Bulk void selected transactions from any report sub-menu (requires reason)
+  const handleBulkVoidTxns = (ids, onSuccess) => {
     if (!ids?.length) return;
-    if (!confirm(`Are you sure you want to void ${ids.length} selected unwanted transaction(s)? Stock will be reversed automatically and moved to recycle bin.`)) return;
+    setVoidPrompt({
+      mode: 'bulk',
+      ids,
+      onSuccess,
+      title: `Void ${ids.length} Selected Voucher(s)`,
+      description: `Please enter the reason why you are voiding ${ids.length} selected voucher(s). Stock will be reversed automatically.`,
+    });
+  };
+
+  const confirmVoidReportTxn = async (reason) => {
+    if (!voidPrompt) return;
+    setVoidLoading(true);
     try {
-      await api.delete('/transactions/bulk', { data: { ids } });
-      if (onSuccess) onSuccess();
+      if (voidPrompt.mode === 'single') {
+        await api.delete(`/transactions/${voidPrompt.id}`, { data: { reason } });
+      } else {
+        await api.delete('/transactions/bulk', { data: { ids: voidPrompt.ids, reason } });
+        if (voidPrompt.onSuccess) voidPrompt.onSuccess();
+      }
+      setVoidPrompt(null);
       load();
       if (balanceViewMode === 'transactions') {
         loadBalanceTransactions();
@@ -1136,7 +1143,10 @@ export default function Reports({ defaultTab } = {}) {
         loadSerialBinCard();
       }
     } catch (err) {
-      alert(err.response?.data?.message || 'Bulk void failed.');
+      setVoidPrompt(null);
+      alert(err.response?.data?.message || 'Void transaction failed.');
+    } finally {
+      setVoidLoading(false);
     }
   };
 
@@ -5482,6 +5492,15 @@ export default function Reports({ defaultTab } = {}) {
       {tab === 'inventory_count' && (
         <InventoryCountPanel />
       )}
+
+      <VoidReasonModal
+        open={Boolean(voidPrompt)}
+        onClose={() => !voidLoading && setVoidPrompt(null)}
+        onConfirm={confirmVoidReportTxn}
+        title={voidPrompt?.title}
+        description={voidPrompt?.description}
+        loading={voidLoading}
+      />
 
     </div>
   );

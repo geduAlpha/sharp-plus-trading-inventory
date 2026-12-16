@@ -7,6 +7,7 @@ import Badge from '../components/ui/Badge';
 import Modal from '../components/ui/Modal';
 import WorkflowBadge from '../components/ui/WorkflowBadge';
 import ThermalBillModal from '../components/sales/ThermalBillModal';
+import VoidReasonModal from '../components/ui/VoidReasonModal';
 import DateRangeDropdown from '../components/common/DateRangeDropdown';
 import {
   getLocalDateString,
@@ -137,28 +138,48 @@ export default function SalesMarketingVoucherReport() {
     fetchSalesTransactions();
   }, [fetchSalesTransactions]);
 
-  // Void single sales voucher & reverse inventory
-  const handleVoidSalesTransaction = async (sale) => {
+  const [voidPrompt, setVoidPrompt] = useState(null);
+  const [voidLoading, setVoidLoading] = useState(false);
+
+  // Void single sales voucher & reverse inventory (requires reason)
+  const handleVoidSalesTransaction = (sale) => {
     const vCode = sale.voucherNo || sale._id?.slice(-6) || 'voucher';
-    if (!confirm(`Are you sure you want to void unwanted sales voucher "${vCode}"? Stock will be reversed automatically and moved to recycle bin.`)) return;
-    try {
-      await api.delete(`/transactions/${sale._id}`);
-      fetchSalesTransactions();
-    } catch (err) {
-      alert(err.response?.data?.message || 'Void voucher failed.');
-    }
+    setVoidPrompt({
+      mode: 'single',
+      id: sale._id,
+      title: `Void Sales Voucher ${vCode}`,
+      description: `Please enter the reason why you are voiding "${vCode}". Stock will be reversed automatically.`,
+    });
   };
 
-  // Bulk void selected sales vouchers & reverse inventory
-  const handleBulkVoidSales = async () => {
+  // Bulk void selected sales vouchers & reverse inventory (requires reason)
+  const handleBulkVoidSales = () => {
     if (!selectedBulk.size) return;
-    if (!confirm(`Are you sure you want to void ${selectedBulk.size} selected unwanted sales voucher(s)? Stock will be reversed automatically and moved to recycle bin.`)) return;
+    setVoidPrompt({
+      mode: 'bulk',
+      ids: Array.from(selectedBulk),
+      title: `Void ${selectedBulk.size} Selected Sales Voucher(s)`,
+      description: `Please enter the reason why you are voiding ${selectedBulk.size} selected sales voucher(s). Stock will be reversed automatically.`,
+    });
+  };
+
+  const confirmVoidSales = async (reason) => {
+    if (!voidPrompt) return;
+    setVoidLoading(true);
     try {
-      await api.delete('/transactions/bulk', { data: { ids: Array.from(selectedBulk) } });
-      setSelectedBulk(new Set());
+      if (voidPrompt.mode === 'single') {
+        await api.delete(`/transactions/${voidPrompt.id}`, { data: { reason } });
+      } else {
+        await api.delete('/transactions/bulk', { data: { ids: voidPrompt.ids, reason } });
+        setSelectedBulk(new Set());
+      }
+      setVoidPrompt(null);
       fetchSalesTransactions();
     } catch (err) {
-      alert(err.response?.data?.message || 'Bulk void failed.');
+      setVoidPrompt(null);
+      alert(err.response?.data?.message || 'Void voucher failed.');
+    } finally {
+      setVoidLoading(false);
     }
   };
 
@@ -1892,6 +1913,15 @@ export default function SalesMarketingVoucherReport() {
           sale={selectedForPrint}
         />
       )}
+
+      <VoidReasonModal
+        open={Boolean(voidPrompt)}
+        onClose={() => !voidLoading && setVoidPrompt(null)}
+        onConfirm={confirmVoidSales}
+        title={voidPrompt?.title}
+        description={voidPrompt?.description}
+        loading={voidLoading}
+      />
     </div>
   );
 }

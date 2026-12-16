@@ -16,6 +16,7 @@ import Modal from '../components/ui/Modal';
 import WorkflowBadge from '../components/ui/WorkflowBadge';
 import ApproveModal, { TrailTimeline } from '../components/ui/ApproveModal';
 import PrivilegeWarningModal from '../components/ui/PrivilegeWarningModal';
+import VoidReasonModal from '../components/ui/VoidReasonModal';
 import ExportDropdown from '../components/ui/ExportDropdown';
 import AttachmentUploader, { AttachmentViewer } from '../components/ui/AttachmentUploader';
 import Pagination from '../components/ui/Pagination';
@@ -287,6 +288,8 @@ export default function StockTransactions({ defaultVoucher } = {}) {
   const [approveTxn,     setApproveTxn]     = useState(null);
   const [approveLoading, setApproveLoading] = useState(false);
   const [approveError,   setApproveError]   = useState(null);
+  const [voidPrompt,     setVoidPrompt]     = useState(null);
+  const [voidLoading,    setVoidLoading]    = useState(false);
 
   // Options Modal (Refresh, Column visibility, density)
   const [optionsOpen, setOptionsOpen] = useState(false);
@@ -1337,51 +1340,61 @@ export default function StockTransactions({ defaultVoucher } = {}) {
     }
   };
 
-  // Delete Transaction
-  const handleDeleteTxn = async (id, txnObj = null) => {
+  // Delete Transaction (requires void reason)
+  const handleDeleteTxn = (id, txnObj = null) => {
     const priv = checkActionPrivilege('delete', txnObj, 'stockMovements');
     if (!priv.allowed) {
       setPrivWarning(priv);
       return;
     }
-    if (!confirm('Are you sure you want to move this voucher to the recycle bin? Stock will be reversed automatically.')) return;
-    try {
-      await api.delete(`/transactions/${id}`);
-      loadTransactions();
-      loadMasterData();
-    } catch (err) {
-      const msg = err.response?.data?.message || 'Delete failed';
-      setPrivWarning({
-        title: err.response?.status === 403 ? 'No Privilege — Delete Denied' : 'Delete Failed',
-        actionLabel: 'Void / Delete Voucher',
-        privilegeKey: 'voidTransactions',
-        message: msg,
-      });
-    }
+    setVoidPrompt({
+      mode: 'single',
+      id,
+      title: `Void Voucher ${txnObj?.voucherNo || ''}`.trim(),
+      description: 'Please enter the reason why you are voiding this voucher. Stock will be reversed automatically.',
+    });
   };
 
-  // Bulk Delete
-  const handleBulkDelete = async () => {
+  // Bulk Delete (requires void reason)
+  const handleBulkDelete = () => {
     if (!selectedBulk.size) return;
     const priv = checkActionPrivilege('delete', null, 'stockMovements');
     if (!priv.allowed) {
       setPrivWarning(priv);
       return;
     }
-    if (!confirm(`Move ${selectedBulk.size} selected voucher(s) to recycle bin?`)) return;
+    setVoidPrompt({
+      mode: 'bulk',
+      ids: Array.from(selectedBulk),
+      title: `Void ${selectedBulk.size} Selected Voucher(s)`,
+      description: `Please enter the reason why you are voiding ${selectedBulk.size} selected voucher(s). Stock will be reversed automatically.`,
+    });
+  };
+
+  const confirmVoidPrompt = async (reason) => {
+    if (!voidPrompt) return;
+    setVoidLoading(true);
     try {
-      await api.delete('/transactions/bulk', { data: { ids: Array.from(selectedBulk) } });
-      setSelectedBulk(new Set());
+      if (voidPrompt.mode === 'single') {
+        await api.delete(`/transactions/${voidPrompt.id}`, { data: { reason } });
+      } else {
+        await api.delete('/transactions/bulk', { data: { ids: voidPrompt.ids, reason } });
+        setSelectedBulk(new Set());
+      }
+      setVoidPrompt(null);
       loadTransactions();
       loadMasterData();
     } catch (err) {
-      const msg = err.response?.data?.message || 'Bulk delete failed';
+      const msg = err.response?.data?.message || 'Void / Delete failed';
+      setVoidPrompt(null);
       setPrivWarning({
-        title: err.response?.status === 403 ? 'No Privilege — Delete Denied' : 'Bulk Delete Failed',
-        actionLabel: 'Bulk Delete Vouchers',
+        title: err.response?.status === 403 ? 'No Privilege — Void Denied' : 'Void Failed',
+        actionLabel: 'Void / Delete Voucher',
         privilegeKey: 'voidTransactions',
         message: msg,
       });
+    } finally {
+      setVoidLoading(false);
     }
   };
 
@@ -3665,6 +3678,15 @@ export default function StockTransactions({ defaultVoucher } = {}) {
         message={privWarning?.message}
         privilegeKey={privWarning?.privilegeKey}
         actionLabel={privWarning?.actionLabel}
+      />
+
+      <VoidReasonModal
+        open={Boolean(voidPrompt)}
+        onClose={() => !voidLoading && setVoidPrompt(null)}
+        onConfirm={confirmVoidPrompt}
+        title={voidPrompt?.title}
+        description={voidPrompt?.description}
+        loading={voidLoading}
       />
 
     </div>

@@ -1224,6 +1224,12 @@ const deleteTransaction = asyncHandler(async (req, res) => {
     throw new Error(`Access denied — No privilege: Your role (${req.user?.role || 'user'}) does not have permission to void or delete transactions.`);
   }
 
+  const voidReason = String(req.body?.reason || req.query?.reason || '').trim();
+  if (!voidReason) {
+    res.status(400);
+    throw new Error('Please provide a reason for voiding this voucher.');
+  }
+
   const direction = transaction.type || VOUCHER_DIRECTION[transaction.voucherType];
 
   // Only reverse stock if it was actually applied to inventory
@@ -1243,12 +1249,24 @@ const deleteTransaction = asyncHandler(async (req, res) => {
     transaction.stockApplied = false;
   }
 
-  // Soft delete — move to recycle bin
+  // Soft delete / void with reason
   const now = new Date();
   transaction.status = 'voided';
+  transaction.voidReason = voidReason;
+  if (!transaction.reason) transaction.reason = voidReason;
+  transaction.voidedBy = req.user?._id;
+  transaction.voidedAt = now;
   transaction.deletedAt = now;
   transaction.deletedBy = req.user?.name || 'System';
   transaction.deletedFrom = 'transactions';
+  transaction.trail = transaction.trail || [];
+  transaction.trail.push({
+    action: 'voided',
+    by: req.user?._id,
+    byName: req.user?.name || 'System',
+    byRole: req.user?.role || '',
+    note: voidReason,
+  });
   await transaction.save();
 
   // Also soft-delete any companion SalesRecord so Dashboard never counts voided sales
@@ -1261,7 +1279,15 @@ const deleteTransaction = asyncHandler(async (req, res) => {
   } catch { }
 
   tg.notifyTransactionDeleted(transaction, req.user);
-  notify.push({ type: 'transaction', title: 'Transaction Deleted', message: `${req.user.name} deleted voucher ${transaction.voucherNo || transaction._id?.toString().slice(-6)}`, icon: '🗑️', link: '/transactions', severity: 'warning', userId: req.user._id });
+  notify.push({
+    type: 'transaction',
+    title: `Voucher VOIDED — ${transaction.voucherNo || transaction._id?.toString().slice(-6)}`,
+    message: `${req.user.name} voided voucher ${transaction.voucherNo || transaction._id?.toString().slice(-6)}. Reason: ${voidReason}`,
+    icon: '🔴',
+    link: '/transactions',
+    severity: 'error',
+    userId: req.user._id,
+  });
   invalidateDashboardCache();
   dispatchWebhookEvent('transaction.voided', {
     id: transaction._id,
@@ -1296,8 +1322,13 @@ const bulkDeleteTransactions = asyncHandler(async (req, res) => {
     throw new Error(`Access denied — No privilege: Your role (${req.user?.role || 'user'}) does not have permission to void or delete transactions.`);
   }
 
-  const { ids } = req.body;
+  const { ids, reason } = req.body;
   if (!ids?.length) { res.status(400); throw new Error('No ids provided'); }
+  const voidReason = String(reason || req.query?.reason || '').trim();
+  if (!voidReason) {
+    res.status(400);
+    throw new Error('Please provide a reason for voiding these vouchers.');
+  }
 
   const transactions = await StockTransaction.find({ _id: { $in: ids } });
   for (const transaction of transactions) {
@@ -1318,9 +1349,21 @@ const bulkDeleteTransactions = asyncHandler(async (req, res) => {
     }
     const now = new Date();
     transaction.status = 'voided';
+    transaction.voidReason = voidReason;
+    if (!transaction.reason) transaction.reason = voidReason;
+    transaction.voidedBy = req.user?._id;
+    transaction.voidedAt = now;
     transaction.deletedAt = now;
     transaction.deletedBy = req.user?.name || 'System';
     transaction.deletedFrom = 'transactions';
+    transaction.trail = transaction.trail || [];
+    transaction.trail.push({
+      action: 'voided',
+      by: req.user?._id,
+      byName: req.user?.name || 'System',
+      byRole: req.user?.role || '',
+      note: voidReason,
+    });
     await transaction.save();
   }
 
