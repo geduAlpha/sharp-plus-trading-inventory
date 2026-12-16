@@ -772,37 +772,38 @@ export default function ThermalBillModal({ open, onClose, sale }) {
               className="relative w-full max-w-3xl min-h-[820px] flex flex-col bg-white text-slate-900 rounded-xl shadow-2xl p-5 sm:p-7 border border-slate-300 select-text my-2 overflow-hidden"
               style={{ fontFamily: '"Segoe UI", Arial, sans-serif' }}
             >
-              {/* Semi-transparent Diagonal Watermark: "Voided" or "Attachment" */}
+              {/* Full-Page Diagonal Watermark: "Voided" or "Attachment" (SVG guarantees full A4 scale from bottom-left to top-right) */}
               {(() => {
                 const isVoidedSale = Boolean(sale?.status === 'voided' || sale?.isVoided || sale?.deletedAt);
                 return (
-                  <div
+                  <svg
+                    viewBox="0 0 800 1000"
+                    preserveAspectRatio="xMidYMid meet"
                     style={{
                       position: 'absolute',
                       inset: 0,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
+                      width: '100%',
+                      height: '100%',
                       pointerEvents: 'none',
                       userSelect: 'none',
-                      zIndex: 20,
-                      overflow: 'hidden',
+                      zIndex: 30,
                     }}
                   >
-                    <span
-                      style={{
-                        transform: 'rotate(38deg)',
-                        fontSize: '144px',
-                        fontWeight: '800',
-                        color: isVoidedSale ? 'rgba(220, 38, 38, 0.24)' : 'rgba(148, 163, 184, 0.28)',
-                        letterSpacing: '0.04em',
-                        whiteSpace: 'nowrap',
-                        fontFamily: 'Arial, sans-serif',
-                      }}
+                    <text
+                      x="400"
+                      y="520"
+                      textAnchor="middle"
+                      dominantBaseline="middle"
+                      transform="rotate(-42 400 520)"
+                      fill={isVoidedSale ? 'rgba(220, 38, 38, 0.22)' : 'rgba(148, 163, 184, 0.26)'}
+                      fontSize="148"
+                      fontWeight="800"
+                      fontFamily="Arial, Helvetica, sans-serif"
+                      letterSpacing="4"
                     >
                       {isVoidedSale ? 'Voided' : 'Attachment'}
-                    </span>
-                  </div>
+                    </text>
+                  </svg>
                 );
               })()}
 
