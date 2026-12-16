@@ -375,16 +375,27 @@ export default function ApproveModal({
             </div>
           )}
 
-          {/* Note */}
+          {/* Note / Void Reason */}
           <div>
             <label className="mb-1 block text-xs font-semibold text-ink-600">
-              Note <span className="font-normal text-ink-400">(optional)</span>
+              {action === 'void' ? (
+                <>Reason for Voiding <span className="text-red-500">*</span></>
+              ) : action === 'cancel' ? (
+                <>Reason for Cancellation <span className="text-red-500">*</span></>
+              ) : (
+                <>Note <span className="font-normal text-ink-400">(optional)</span></>
+              )}
             </label>
             <textarea
               rows={2}
+              required={action === 'void' || action === 'cancel'}
               value={note}
               onChange={e => setNote(e.target.value)}
-              placeholder="Add a remark for the audit trail…"
+              placeholder={
+                action === 'void'
+                  ? 'Enter the reason why this transaction is being voided…'
+                  : 'Add a remark for the audit trail…'
+              }
               className="w-full resize-none rounded-lg border border-ink-200 px-3 py-2 text-sm outline-none focus:border-blue-500"
             />
           </div>
@@ -415,7 +426,7 @@ export default function ApproveModal({
             </Button>
             <button
               type="submit"
-              disabled={loading || !password}
+              disabled={loading || !password || ((action === 'void' || action === 'cancel') && !note.trim())}
               className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-white
                 disabled:opacity-50 disabled:cursor-not-allowed transition-colors ${cfg.btnCls}`}
             >

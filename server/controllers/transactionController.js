@@ -147,7 +147,7 @@ const getTransactions = asyncHandler(async (req, res) => {
     user: filterUser, code, voucherCode,
   } = req.query;
 
-  const filter = { deletedAt: null, isVoided: { $ne: true } };
+  const filter = { deletedAt: null };
   const isSalesQuery = voucherType === 'sales' || ['cash_sale', 'credit_sale', 'cash_sales', 'credit_sales', 'sales_import'].includes(voucherType);
   if (req.user?.role !== 'developer') {
     const { getCachedModules } = require('../middleware/moduleGateMiddleware');
@@ -189,14 +189,12 @@ const getTransactions = asyncHandler(async (req, res) => {
     if (requestedStatus === 'prepared') {
       filter.status = 'pending';
     } else if (requestedStatus === 'voided') {
-      // Voided vouchers belong in the Recycle Bin only!
-      filter.status = '__none__';
+      filter.status = 'voided';
     } else {
       filter.status = requestedStatus;
     }
   } else {
-    // By default, voided vouchers are excluded from active origin views (visible in Recycle Bin)
-    filter.status = { $nin: ['voided', 'deleted'] };
+    filter.status = { $ne: 'deleted' };
   }
 
   // ConsigneeUnit / Store Location
@@ -1473,6 +1471,10 @@ const advanceTransaction = asyncHandler(async (req, res) => {
 
   // STRICT SECURITY: Voiding can only be performed by Developer and authorized Admin
   if (action === 'void') {
+    if (!note || !String(note).trim()) {
+      res.status(400);
+      throw new Error('Please provide a reason for voiding this transaction.');
+    }
     if (actor.role === 'developer') {
       // Unrestricted developer access
     } else if (actor.role === 'admin') {
@@ -1546,6 +1548,12 @@ const advanceTransaction = asyncHandler(async (req, res) => {
   }
 
   if (action === 'void') {
+    const voidReasonText = String(note || '').trim();
+    txn.voidReason = voidReasonText;
+    if (!txn.reason) txn.reason = voidReasonText;
+    txn.voidedBy = actor._id;
+    txn.voidedAt = new Date();
+
     // Only reverse stock if it was actually applied to inventory
     if (txn.stockApplied) {
       try {
@@ -1558,16 +1566,13 @@ const advanceTransaction = asyncHandler(async (req, res) => {
       }
       txn.stockApplied = false;
     }
-    // Automatically move voided transaction to recycle bin
-    const voidNow = new Date();
-    txn.deletedAt = voidNow;
-    txn.deletedBy = actor.name || 'System';
-    txn.deletedFrom = 'transactions';
+    // Keep voided transaction visible at its destination with status 'voided' (do not hide via deletedAt).
+    // Soft-delete any companion SalesRecord so Dashboard totals still exclude voided sales.
     try {
       const SalesRecord = require('../models/SalesRecord');
       await SalesRecord.updateMany(
         { stockTransaction: txn._id },
-        { $set: { deletedAt: voidNow, deletedBy: actor.name || 'System', deletedFrom: 'transactions' } }
+        { $set: { deletedAt: new Date(), deletedBy: actor.name || 'System', deletedFrom: 'transactions' } }
       );
     } catch { }
   }
@@ -1579,32 +1584,50 @@ const advanceTransaction = asyncHandler(async (req, res) => {
     .populate('material', 'name code unit unitCost category currentStock storeLocation')
     .populate('items.material', 'name code unit unitCost category currentStock storeLocation')
     .populate('supplier', 'name tin contactPerson phone address')
-    .populate('performedBy checkedBy approvedBy postedBy', 'name role email');
+    .populate('performedBy checkedBy approvedBy postedBy voidedBy', 'name role email');
 
   tg.notifyTransactionAdvanced(populated, action, actor);
-  const isSaleVoucher = ['cash_sale', 'credit_sale'].includes(populated.voucherType);
-  const voucherTargetLink = isSaleVoucher
-    ? (populated.voucherType === 'credit_sale' ? '/sales/credit' : '/sales/cash')
-    : '/transactions';
+  const isSaleVoucher = ['cash_sale', 'credit_sale', 'cash_sales', 'credit_sales'].includes(populated.voucherType);
+  const resolveVoucherDestination = (doc) => {
+    const vt = String(doc?.voucherType || '').toLowerCase();
+    if (vt === 'cash_grv') return '/transactions/cash-grv';
+    if (vt === 'credit_grv') return '/transactions/credit-grv';
+    if (vt === 'pos_adjustment' || vt === 'psav') return '/transactions/pos-adjustment';
+    if (vt === 'neg_adjustment' || vt === 'nsav') return '/transactions/neg-adjustment';
+    if (vt === 'disposal') return '/transactions/disposal';
+    if (vt === 'credit_sale' || vt === 'credit_sales') {
+      return action === 'void' ? '/sub-system/sales-marketing/credit-sales' : '/sales/credit';
+    }
+    if (vt === 'cash_sale' || vt === 'cash_sales') {
+      return action === 'void' ? '/sub-system/sales-marketing/cash-sales' : '/sales/cash';
+    }
+    return '/transactions';
+  };
+  const voucherTargetLink = resolveVoucherDestination(populated);
+  const voidReasonSuffix = action === 'void' && populated.voidReason ? ` Reason: ${populated.voidReason}` : '';
 
   if (['void', 'approve', 'post', 'check'].includes(action)) {
     notify.push({
       type: 'transaction',
-      title: `Voucher ${action.toUpperCase()}${action.endsWith('e') ? 'D' : (action.endsWith('k') ? 'ED' : 'ED')}`,
-      message: `${actor.name} ${action}ed ${populated.voucherNo || 'voucher'}`,
+      title: action === 'void'
+        ? `Voucher VOIDED — ${populated.voucherNo || 'Voucher'}`
+        : `Voucher ${action.toUpperCase()}${action.endsWith('e') ? 'D' : (action.endsWith('k') ? 'ED' : 'ED')}`,
+      message: `${actor.name} ${action}ed ${populated.voucherNo || 'voucher'}.${voidReasonSuffix}`,
       icon: action === 'void' ? '🔴' : (action === 'post' ? '✅' : (action === 'approve' ? '🟣' : '👁️')),
       link: voucherTargetLink,
       severity: action === 'void' ? 'error' : 'success',
       userId: actor._id
     });
 
-    // Notify the voucher creator about the approval progress
+    // Notify the voucher creator about the approval/void progress
     const creatorId = populated.performedBy?._id?.toString() || populated.performedBy?.toString();
     if (creatorId && creatorId !== actor._id.toString()) {
       notify.push({
         type: 'transaction',
-        title: `Voucher ${action.toUpperCase()}`,
-        message: `${actor.name} (${actor.role}) has ${action}ed your ${isSaleVoucher ? (populated.voucherType === 'credit_sale' ? 'Credit Sale' : 'Cash Sale') : 'voucher'} ${populated.voucherNo || ''}.`,
+        title: action === 'void'
+          ? `Voucher VOIDED — ${populated.voucherNo || 'Voucher'}`
+          : `Voucher ${action.toUpperCase()}`,
+        message: `${actor.name} (${actor.role}) has ${action}ed your ${isSaleVoucher ? (populated.voucherType === 'credit_sale' ? 'Credit Sale' : 'Cash Sale') : 'voucher'} ${populated.voucherNo || ''}.${voidReasonSuffix}`,
         icon: action === 'void' ? '🔴' : (action === 'post' ? '✅' : (action === 'approve' ? '🟣' : '👁️')),
         link: voucherTargetLink,
         severity: action === 'void' ? 'error' : 'success',

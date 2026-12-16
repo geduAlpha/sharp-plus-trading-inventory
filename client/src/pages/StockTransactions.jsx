@@ -2835,7 +2835,17 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                           <td className="py-2 px-3 text-slate-600">{t.performedBy?.name || '—'}</td>
                           <td className="py-2 px-3 text-slate-500 font-mono">{t.deviceName || 'Web Client'}</td>
                           <td className="py-2 px-3 text-center">
-                            <WorkflowBadge status={t.status} />
+                            <div className="flex flex-col items-center gap-0.5">
+                              <WorkflowBadge status={t.status} />
+                              {t.status === 'voided' && (t.voidReason || t.reason) && (
+                                <span
+                                  className="text-[9.5px] text-rose-600 max-w-[140px] truncate"
+                                  title={`Void Reason: ${t.voidReason || t.reason}`}
+                                >
+                                  {t.voidReason || t.reason}
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td className="py-2 px-3 text-slate-600 font-medium">{t.consigneeUnit || t.storeLocation || 'Main Store'}</td>
                           <td className="py-2 px-3 text-right font-mono text-slate-600">

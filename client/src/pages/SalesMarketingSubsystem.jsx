@@ -306,13 +306,12 @@ export default function SalesMarketingSubsystem() {
       list = list.filter((t) => t.voucherType === 'zeroing' || t.isZeroed);
     }
 
-    // In Cash/Credit Sales Voucher attachment tabs, show performed/completed (approved/posted) vouchers by default
+    // In Cash/Credit Sales Voucher attachment tabs, show performed/completed (approved/posted) and voided vouchers by default
     if (['cash-sales', 'credit-sales'].includes(activeTab) && filterObjectState === 'all') {
       list = list.filter(
         (t) =>
           !t.deletedAt &&
-          !t.isVoided &&
-          ['approved', 'posted'].includes((t.status || '').toLowerCase())
+          ['approved', 'posted', 'voided'].includes((t.status || '').toLowerCase())
       );
     }
 
@@ -1056,14 +1055,24 @@ export default function SalesMarketingSubsystem() {
 
                         {/* Last State */}
                         <td className="py-2 px-3 text-center whitespace-nowrap font-sans">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                            row.status === 'approved' ? 'bg-emerald-100 text-emerald-800' :
-                            row.status === 'posted' ? 'bg-blue-100 text-blue-800' :
-                            row.status === 'voided' ? 'bg-rose-100 text-rose-800' :
-                            'bg-amber-100 text-amber-800'
-                          }`}>
-                            {row.isVoided || row.deletedAt ? 'Voided' : (row.status === 'pending' ? 'Prepared' : (row.status || 'Prepared'))}
-                          </span>
+                          <div className="flex flex-col items-center gap-0.5">
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                              row.status === 'approved' ? 'bg-emerald-100 text-emerald-800' :
+                              row.status === 'posted' ? 'bg-blue-100 text-blue-800' :
+                              row.status === 'voided' ? 'bg-rose-100 text-rose-800' :
+                              'bg-amber-100 text-amber-800'
+                            }`}>
+                              {row.status === 'voided' || row.isVoided || row.deletedAt ? 'Voided' : (row.status === 'pending' ? 'Prepared' : (row.status || 'Prepared'))}
+                            </span>
+                            {(row.status === 'voided' || row.isVoided) && (row.voidReason || row.reason) && (
+                              <span
+                                className="text-[9.5px] text-rose-600 max-w-[140px] truncate"
+                                title={`Void Reason: ${row.voidReason || row.reason}`}
+                              >
+                                {row.voidReason || row.reason}
+                              </span>
+                            )}
+                          </div>
                         </td>
 
                         {/* Sub Total */}

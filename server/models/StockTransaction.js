@@ -152,6 +152,9 @@ const stockTransactionSchema = new mongoose.Schema(
     employeeCode:  { type: String, trim: true, default: '' },
     employeePhone: { type: String, trim: true, default: '' },
     reason:    { type: String, trim: true, default: '' },
+    voidReason: { type: String, trim: true, default: '' },
+    voidedBy:   { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    voidedAt:   { type: Date },
     reference: { type: String, trim: true, default: '' },
 
     performedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
