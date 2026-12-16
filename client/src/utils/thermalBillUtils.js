@@ -1306,8 +1306,8 @@ export const openA4PrintWindow = (sale, config = {}) => {
             z-index: 20;
           }
           .watermark {
-            transform: rotate(-28deg);
-            font-size: 112px;
+            transform: rotate(-30deg);
+            font-size: 132px;
             font-weight: 800;
             color: rgba(148, 163, 184, 0.28);
             pointer-events: none;

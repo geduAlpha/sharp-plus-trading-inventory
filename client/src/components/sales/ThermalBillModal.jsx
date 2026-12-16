@@ -774,12 +774,22 @@ export default function ThermalBillModal({ open, onClose, sale }) {
             >
               {/* Semi-transparent Diagonal Watermark: "Attachment" */}
               <div
-                className="absolute inset-0 flex items-center justify-center pointer-events-none select-none z-20 overflow-hidden"
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  pointerEvents: 'none',
+                  userSelect: 'none',
+                  zIndex: 20,
+                  overflow: 'hidden',
+                }}
               >
                 <span
                   style={{
-                    transform: 'rotate(-28deg)',
-                    fontSize: '112px',
+                    transform: 'rotate(-30deg)',
+                    fontSize: '132px',
                     fontWeight: '800',
                     color: 'rgba(148, 163, 184, 0.28)',
                     letterSpacing: '0.04em',
@@ -846,7 +856,7 @@ export default function ThermalBillModal({ open, onClose, sale }) {
                   {/* Two Metadata Boxes */}
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 my-3">
                     {/* Left Box: Customer Info */}
-                    <div className="sm:col-span-7 border border-slate-800 rounded p-2.5 text-xs space-y-1 bg-white">
+                    <div className="sm:col-span-7 border border-slate-800 rounded p-2.5 text-xs space-y-1 bg-white/75">
                       <div>
                         <span className="text-slate-600 font-semibold inline-block w-20">Customer:</span>
                         <span className="font-bold text-slate-950">{customerName}</span>
@@ -874,7 +884,7 @@ export default function ThermalBillModal({ open, onClose, sale }) {
                     </div>
 
                     {/* Right Box: Voucher Details */}
-                    <div className="sm:col-span-5 border border-slate-800 rounded p-2.5 text-xs space-y-1 bg-white">
+                    <div className="sm:col-span-5 border border-slate-800 rounded p-2.5 text-xs space-y-1 bg-white/75">
                       <div className="flex justify-between">
                         <span className="text-slate-600 font-semibold">Voucher No:</span>
                         <span className="font-mono font-bold text-slate-950">{invoiceNo}</span>
