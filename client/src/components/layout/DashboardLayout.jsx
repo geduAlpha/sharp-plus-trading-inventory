@@ -87,7 +87,7 @@ const DashboardLayout = () => {
             <div className="flex flex-wrap items-center gap-4 text-xs font-medium">
               <span className="text-slate-400">Powered by M*GH 1 Batch</span>
               <a
-                href="https://t.me/+251918592028"
+                href="https://t.me/+251912627366"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-indigo-600 hover:text-indigo-700 hover:underline"
@@ -96,7 +96,7 @@ const DashboardLayout = () => {
               </a>
               <span className="text-slate-300">|</span>
               <a
-                href="https://wa.me/251918592028"
+                href="https://wa.me/251912627366"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-emerald-600 hover:text-emerald-700 hover:underline"

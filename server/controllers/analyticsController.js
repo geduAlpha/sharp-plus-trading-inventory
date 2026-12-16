@@ -17,35 +17,13 @@ const buildDateMatch = (from, to, req) => {
   return match;
 };
 
-// Exclude any companion SalesRecord belonging to a voided/deleted StockTransaction
-const excludeVoidedSalesRecords = async (records = []) => {
-  if (!records.length) return records;
-  const voidedTxns = await StockTransaction.find({
-    $or: [{ deletedAt: { $ne: null } }, { status: 'voided' }, { isVoided: true }],
-  }).select('_id voucherNo').lean();
-  if (!voidedTxns.length) return records;
-
-  const voidedIds = new Set(voidedTxns.map((t) => String(t._id)));
-  const voidedNos = new Set(voidedTxns.map((t) => String(t.voucherNo || '').trim().toUpperCase()).filter(Boolean));
-  return records.filter((r) => {
-    const linkedId = r.stockTransaction?._id ? String(r.stockTransaction._id) : (r.stockTransaction ? String(r.stockTransaction) : '');
-    const vNo = String(r.voucherNo || '').trim().toUpperCase();
-    const ref = String(r.reference || '').trim().toUpperCase();
-    if (linkedId && voidedIds.has(linkedId)) return false;
-    if (vNo && voidedNos.has(vNo)) return false;
-    if (ref && voidedNos.has(ref)) return false;
-    return true;
-  });
-};
-
 // ── GET /api/analytics/pl ─────────────────────────────────────────────
 // Profit & Loss summary for a date range (International F&B Standard)
 const getProfitLoss = asyncHandler(async (req, res) => {
   const { from, to } = req.query;
   const match = buildDateMatch(from, to, req);
 
-  const rawRecords = await SalesRecord.find(match).sort({ saleDate: -1 });
-  const records = await excludeVoidedSalesRecords(rawRecords);
+  const records = await SalesRecord.find(match).sort({ saleDate: -1 });
 
   const totalRevenue = records.reduce((s, r) => s + (r.totalRevenue || 0), 0);
   const totalCOGS = records.reduce((s, r) => s + (r.totalCOGS || 0), 0);
@@ -156,8 +134,7 @@ const getConsumption = asyncHandler(async (req, res) => {
   const { from, to, productName } = req.query;
   const match = buildDateMatch(from, to, req);
 
-  const rawRecords = await SalesRecord.find(match);
-  const records = await excludeVoidedSalesRecords(rawRecords);
+  const records = await SalesRecord.find(match);
 
   // 1. Overall ingredient consumption
   const ingredientMap = {};
@@ -276,8 +253,7 @@ const getPrediction = asyncHandler(async (req, res) => {
   const thirtyDaysAgo = new Date();
   thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
-  const rawRecords = await SalesRecord.find({ saleDate: { $gte: thirtyDaysAgo }, deletedAt: null }).sort({ saleDate: 1 });
-  const records = await excludeVoidedSalesRecords(rawRecords);
+  const records = await SalesRecord.find({ saleDate: { $gte: thirtyDaysAgo } }).sort({ saleDate: 1 });
 
   // Build daily revenue map
   const dailyMap = {};
@@ -406,12 +382,11 @@ const getPrediction = asyncHandler(async (req, res) => {
 const getSalesRecords = asyncHandler(async (req, res) => {
   const { from, to, limit = 50 } = req.query;
   const match = buildDateMatch(from, to, req);
-  const rawRecords = await SalesRecord.find(match)
+  const records = await SalesRecord.find(match)
     .sort({ saleDate: -1 })
     .limit(Number(limit))
     .populate('importedBy', 'name email')
     .populate('stockTransaction', 'voucherNo status');
-  const records = await excludeVoidedSalesRecords(rawRecords);
   res.json(records);
 });
 

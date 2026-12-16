@@ -64,3 +64,4 @@ export default function useLiveSync(collections = '*', onRefresh, options = {}) 
     };
   }, [collectionsKey, debounceMs, enabled]);
 }
+
