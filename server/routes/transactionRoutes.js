@@ -22,9 +22,9 @@ const { checkModuleEnabled } = require('../middleware/moduleGateMiddleware');
 
 router.use(protect);
 
-const canViewVouchers = authorizeAnyPermission([['stockMovements', 'view'], ['purchases', 'view'], ['recordGoods']]);
-const canCreateVouchers = authorizeAnyPermission([['stockMovements', 'create'], ['purchases', 'create'], ['recordGoods']]);
-const canEditVouchers = authorizeAnyPermission([['stockMovements', 'edit'], ['purchases', 'edit'], ['recordGoods']]);
+const canViewVouchers = authorizeAnyPermission([['stockMovements', 'view'], ['stockMovements', 'create'], ['purchases', 'view'], ['recordGoods'], ['cashSales', 'view'], ['creditSales', 'view']]);
+const canCreateVouchers = authorizeAnyPermission([['stockMovements', 'create'], ['purchases', 'create'], ['recordGoods'], ['cashSales', 'create'], ['creditSales', 'create']]);
+const canEditVouchers = authorizeAnyPermission([['stockMovements', 'edit'], ['purchases', 'edit'], ['recordGoods'], ['cashSales', 'edit'], ['creditSales', 'edit']]);
 
 router.get('/next-voucher-no', canViewVouchers, getNextVoucherNo);
 router.get('/reconciliation', canViewVouchers, getReconciliationSummary);

@@ -216,26 +216,6 @@ export default function StockTransactions({ defaultVoucher } = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [defaultVoucher]);
 
-  // Auto-open voucher when redirected from a notification link (?voucher=...)
-  const voucherQueryParam = searchParams.get('voucher');
-  useEffect(() => {
-    if (!voucherQueryParam || !transactions.length) return;
-    const match = transactions.find(
-      (t) => String(t.voucherNo || '').toLowerCase() === voucherQueryParam.toLowerCase()
-    );
-    if (match) {
-      setViewMode('list');
-      setSelectedRowId(match._id);
-      setDetailTxn(match);
-      setDetailOpen(true);
-      setSearchParams((prev) => {
-        const next = new URLSearchParams(prev);
-        next.delete('voucher');
-        return next;
-      }, { replace: true });
-    }
-  }, [voucherQueryParam, transactions, setSearchParams]);
-
   // View mode: 'list' (Voucher table) or 'preparation' (Screenshot layout)
   const [viewMode, setViewMode] = useState('list');
 
@@ -301,6 +281,26 @@ export default function StockTransactions({ defaultVoucher } = {}) {
   // Voucher Details ("Show") Modal
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailTxn, setDetailTxn] = useState(null);
+
+  // Auto-open voucher when redirected from a notification link (?voucher=...)
+  const voucherQueryParam = searchParams.get('voucher');
+  useEffect(() => {
+    if (!voucherQueryParam || !transactions.length) return;
+    const match = transactions.find(
+      (t) => String(t.voucherNo || '').toLowerCase() === voucherQueryParam.toLowerCase()
+    );
+    if (match) {
+      setViewMode('list');
+      setSelectedRowId(match._id);
+      setDetailTxn(match);
+      setDetailOpen(true);
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('voucher');
+        return next;
+      }, { replace: true });
+    }
+  }, [voucherQueryParam, transactions, setSearchParams]);
 
   // Workflow Advance / Approve Modal
   const [approveOpen, setApproveOpen] = useState(false);
