@@ -1499,6 +1499,28 @@ export default function Reports({ defaultTab } = {}) {
   const handleShowStockReport = (overrideSubTab = null, overrideViewMode = null) => {
     const nextSubTab = typeof overrideSubTab === 'string' ? overrideSubTab : stockSubTab;
     const nextViewMode = typeof overrideViewMode === 'string' ? overrideViewMode : balanceViewMode;
+
+    if (!storeFilter) {
+      setStockReportShown(false);
+      setReportError('Please select Store(s) (*) before viewing the Stock Balance report.');
+      return;
+    }
+    if (dateCriteria === 'at_the_day_of' && !enquiryDate) {
+      setStockReportShown(false);
+      setReportError('Please select an Enquiry Date before viewing the Stock Balance report.');
+      return;
+    }
+    if (dateCriteria === 'range' && (!from || !to)) {
+      setStockReportShown(false);
+      setReportError('Please select both From and To dates before viewing the Stock Balance report.');
+      return;
+    }
+    if (dateCriteria === 'month' && !selectedMonth) {
+      setStockReportShown(false);
+      setReportError('Please select a Month before viewing the Stock Balance report.');
+      return;
+    }
+
     setReportError('');
     setAppliedStockFilters({
       gslFilter,
@@ -1533,6 +1555,22 @@ export default function Reports({ defaultTab } = {}) {
     if (nextViewMode === 'monthly_summary') {
       loadMonthlyClosing(summaryYear);
     }
+  };
+
+  const handleShowOtherReport = () => {
+    if (tab === 'daily' && !date) {
+      setOtherReportShown(false);
+      setReportError('Please select a Date before viewing the Daily report.');
+      return;
+    }
+    if (!['stock', 'daily'].includes(tab) && (!from || !to)) {
+      setOtherReportShown(false);
+      setReportError('Please select a Date Range (From and To) before viewing this report.');
+      return;
+    }
+    setReportError('');
+    setOtherReportShown(true);
+    load();
   };
 
   // Open Item Ledger Modal
@@ -2591,9 +2629,14 @@ export default function Reports({ defaultTab } = {}) {
                   <div className="relative">
                     <SearchableSelect
                       value={storeFilter}
-                      onChange={e => setStoreFilter(e.target.value)}
+                      onChange={e => {
+                        setStoreFilter(e.target.value);
+                        if (reportError) setReportError('');
+                      }}
                       placeholder="-- Select Store --"
-                      className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-blue-500 pr-8 font-medium appearance-none"
+                      className={`w-full rounded-lg border bg-white px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-blue-500 pr-8 font-medium appearance-none ${
+                        reportError && !storeFilter ? 'border-rose-400 ring-1 ring-rose-300' : 'border-slate-200'
+                      }`}
                     >
                       <option value="">-- Select Store --</option>
                       <option value="Main store">Main store</option>
@@ -3007,10 +3050,7 @@ export default function Reports({ defaultTab } = {}) {
           <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs border-t-4 border-t-orange-500">
             <button
               type="button"
-              onClick={() => {
-                setOtherReportShown(true);
-                load();
-              }}
+              onClick={handleShowOtherReport}
               disabled={loading}
               className={`relative inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white px-4 py-2 text-xs font-bold shadow-sm transition cursor-pointer disabled:opacity-70 ${
                 !otherReportShown ? 'ring-2 ring-amber-400 ring-offset-2' : ''
@@ -3084,10 +3124,7 @@ export default function Reports({ defaultTab } = {}) {
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setOtherReportShown(true);
-                  load();
-                }}
+                onClick={handleShowOtherReport}
                 className="inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 text-xs font-bold shadow-sm transition cursor-pointer"
               >
                 <BinocularsIcon className="h-4 w-4 text-white" />
