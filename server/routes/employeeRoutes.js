@@ -7,8 +7,8 @@ const { protect, authorize, authorizePermission } = require('../middleware/authM
 
 router.use(protect);
 
-router.get('/departments', authorizePermission('employees', 'view'), getDepartments);
-router.get('/',            authorizePermission('employees', 'view'), getEmployees);
+router.get('/departments', getDepartments);
+router.get('/',            getEmployees);
 router.post('/',           authorizePermission('employees', 'create'), createEmployee);
 router.put('/:id',         authorizePermission('employees', 'edit'), updateEmployee);
 router.post('/:id/restore', authorize('developer'), restoreEmployee);
