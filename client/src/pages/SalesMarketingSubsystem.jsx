@@ -951,8 +951,8 @@ export default function SalesMarketingSubsystem() {
 
       {/* TAB 1, 2, 3: Voucher Data Grid (Cash Sales, Credit Sales, Zeroing) */}
       {['cash-sales', 'credit-sales', 'zeroing-voucher'].includes(activeTab) && (
-        <div className="bg-white rounded-xl border border-slate-200/90 shadow-xs overflow-hidden">
-          <div className="overflow-x-auto">
+        <div className="bg-white rounded-xl border border-slate-200/90 shadow-xs overflow-hidden flex flex-col justify-between min-h-[380px]">
+          <div className="overflow-x-auto flex-1">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-bold text-[10.5px] uppercase tracking-wider select-none">
@@ -1180,6 +1180,35 @@ export default function SalesMarketingSubsystem() {
                   })
                 )}
               </tbody>
+              {!loading && (() => {
+                const totalGrand = filteredList.reduce((sum, r) => sum + Number(r.totalAmount || r.totalRevenue || 0), 0);
+                const totalSub = filteredList.reduce((sum, r) => sum + Number(r.subTotal || r.taxableAmount || ((r.totalAmount || 0) - (r.vatAmount || 0)) || 0), 0);
+                const totalVat = filteredList.reduce((sum, r) => sum + Number(r.vatAmount || 0), 0);
+                const fmt = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                return (
+                  <tfoot className="bg-slate-50/95 border-t-2 border-slate-200 font-mono text-[11px] font-bold text-slate-900">
+                    <tr>
+                      <td className="py-2.5 px-3 border-r border-slate-100" />
+                      <td className="py-2.5 px-3 whitespace-nowrap border-r border-slate-100 font-sans">
+                        Count: {filteredList.length}
+                      </td>
+                      <td className="py-2.5 px-3 border-r border-slate-100" />
+                      <td className="py-2.5 px-3 text-right whitespace-nowrap border-r border-slate-100">
+                        {fmt(totalGrand)}
+                      </td>
+                      <td colSpan={3} className="py-2.5 px-3 border-r border-slate-100" />
+                      <td className="py-2.5 px-3 text-right whitespace-nowrap border-r border-slate-100">
+                        {fmt(totalSub)}
+                      </td>
+                      <td className="py-2.5 px-3 border-r border-slate-100" />
+                      <td className="py-2.5 px-3 text-right whitespace-nowrap border-r border-slate-100">
+                        {fmt(totalVat)}
+                      </td>
+                      <td colSpan={activeTab === 'credit-sales' ? 7 : 6} className="py-2.5 px-3" />
+                    </tr>
+                  </tfoot>
+                );
+              })()}
             </table>
           </div>
         </div>

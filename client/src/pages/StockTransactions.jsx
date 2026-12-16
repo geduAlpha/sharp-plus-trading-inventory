@@ -2884,6 +2884,34 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                     })
                   )}
                 </tbody>
+                {!loading && (() => {
+                  const totalGrand = transactions.reduce((sum, t) => sum + Number(t.totalAmount || 0), 0);
+                  const totalSub = transactions.reduce((sum, t) => sum + Number(t.subTotal || t.taxableAmount || ((t.totalAmount || 0) - (t.vatAmount || 0)) || 0), 0);
+                  const totalVat = transactions.reduce((sum, t) => sum + Number(t.vatAmount || 0), 0);
+                  const fmt = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                  return (
+                    <tfoot className="bg-slate-50/95 border-t-2 border-slate-200 font-mono text-[11px] font-bold text-slate-900">
+                      <tr>
+                        <td className="py-2.5 px-3" />
+                        <td className="py-2.5 px-3 whitespace-nowrap font-sans">
+                          Count: {transactions.length}
+                        </td>
+                        <td colSpan={4} className="py-2.5 px-3" />
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                          {fmt(totalGrand)}
+                        </td>
+                        <td colSpan={4} className="py-2.5 px-3" />
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                          {fmt(totalSub)}
+                        </td>
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                          {fmt(totalVat)}
+                        </td>
+                        <td className="py-2.5 px-3" />
+                      </tr>
+                    </tfoot>
+                  );
+                })()}
               </table>
             </div>
 
