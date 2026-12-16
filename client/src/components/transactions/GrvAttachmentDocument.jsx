@@ -209,7 +209,7 @@ const GrvAttachmentDocument = React.forwardRef(function GrvAttachmentDocument(
   const grandTotal = Number(txn.totalAmount || subTotal + vatAmount);
 
   const isVoided = Boolean(txn.isVoided || txn.deletedAt || txn.status === 'voided');
-  const watermarkText = isVoided ? 'VOIDED' : 'Attachment';
+  const watermarkText = isVoided ? 'Voided' : 'Attachment';
 
   const preparedBy =
     txn.performedBy?.name ||

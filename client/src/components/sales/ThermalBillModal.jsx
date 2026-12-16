@@ -772,34 +772,39 @@ export default function ThermalBillModal({ open, onClose, sale }) {
               className="relative w-full max-w-3xl min-h-[820px] flex flex-col bg-white text-slate-900 rounded-xl shadow-2xl p-5 sm:p-7 border border-slate-300 select-text my-2 overflow-hidden"
               style={{ fontFamily: '"Segoe UI", Arial, sans-serif' }}
             >
-              {/* Semi-transparent Diagonal Watermark: "Attachment" */}
-              <div
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  pointerEvents: 'none',
-                  userSelect: 'none',
-                  zIndex: 20,
-                  overflow: 'hidden',
-                }}
-              >
-                <span
-                  style={{
-                    transform: 'rotate(-30deg)',
-                    fontSize: '132px',
-                    fontWeight: '800',
-                    color: 'rgba(148, 163, 184, 0.28)',
-                    letterSpacing: '0.04em',
-                    whiteSpace: 'nowrap',
-                    fontFamily: 'Arial, sans-serif',
-                  }}
-                >
-                  Attachment
-                </span>
-              </div>
+              {/* Semi-transparent Diagonal Watermark: "Voided" or "Attachment" */}
+              {(() => {
+                const isVoidedSale = Boolean(sale?.status === 'voided' || sale?.isVoided || sale?.deletedAt);
+                return (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      pointerEvents: 'none',
+                      userSelect: 'none',
+                      zIndex: 20,
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <span
+                      style={{
+                        transform: 'rotate(-30deg)',
+                        fontSize: '132px',
+                        fontWeight: '800',
+                        color: isVoidedSale ? 'rgba(220, 38, 38, 0.24)' : 'rgba(148, 163, 184, 0.28)',
+                        letterSpacing: '0.04em',
+                        whiteSpace: 'nowrap',
+                        fontFamily: 'Arial, sans-serif',
+                      }}
+                    >
+                      {isVoidedSale ? 'Voided' : 'Attachment'}
+                    </span>
+                  </div>
+                );
+              })()}
 
               {/* Document Content Layer */}
               <div className="relative z-10 flex-1 flex flex-col justify-between min-h-[760px]">

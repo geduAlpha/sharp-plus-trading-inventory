@@ -1118,14 +1118,14 @@ export default function Reports({ defaultTab } = {}) {
     });
   };
 
-  const confirmVoidReportTxn = async (reason) => {
+  const confirmVoidReportTxn = async (reason, password) => {
     if (!voidPrompt) return;
     setVoidLoading(true);
     try {
       if (voidPrompt.mode === 'single') {
-        await api.delete(`/transactions/${voidPrompt.id}`, { data: { reason } });
+        await api.delete(`/transactions/${voidPrompt.id}`, { data: { reason, password } });
       } else {
-        await api.delete('/transactions/bulk', { data: { ids: voidPrompt.ids, reason } });
+        await api.delete('/transactions/bulk', { data: { ids: voidPrompt.ids, reason, password } });
         if (voidPrompt.onSuccess) voidPrompt.onSuccess();
       }
       setVoidPrompt(null);

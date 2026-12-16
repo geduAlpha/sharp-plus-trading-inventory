@@ -379,11 +379,16 @@ export const exportBillToPDF = (sale, config = {}) => {
   const cleanMrc = String(sale?.mrc || config.machineNo || 'SPM00000189').replace(/^MRC\s*No\.?:?\s*/i, '').trim() || 'SPM00000189';
   const fsNo = `FS No: ${cleanFsDigits}`;
 
-  // Diagonal Attachment Watermark
-  doc.setTextColor(218, 224, 232);
+  // Diagonal Watermark ("Voided" for voided/canceled sales, otherwise "Attachment")
+  const isVoidedPdf = Boolean(sale?.status === 'voided' || sale?.isVoided || sale?.deletedAt);
+  if (isVoidedPdf) {
+    doc.setTextColor(254, 202, 202);
+  } else {
+    doc.setTextColor(218, 224, 232);
+  }
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(82);
-  doc.text('Attachment', 105, 165, { align: 'center', angle: 32 });
+  doc.text(isVoidedPdf ? 'Voided' : 'Attachment', 105, 165, { align: 'center', angle: 32 });
 
   // Header Banner
   doc.setFillColor(15, 23, 42); // slate-900
@@ -1309,7 +1314,7 @@ export const openA4PrintWindow = (sale, config = {}) => {
             transform: rotate(-30deg);
             font-size: 132px;
             font-weight: 800;
-            color: rgba(148, 163, 184, 0.28);
+            color: ${(sale?.status === 'voided' || sale?.isVoided || sale?.deletedAt) ? 'rgba(220, 38, 38, 0.24)' : 'rgba(148, 163, 184, 0.28)'};
             pointer-events: none;
             user-select: none;
             white-space: nowrap;
@@ -1547,7 +1552,7 @@ export const openA4PrintWindow = (sale, config = {}) => {
       </head>
       <body>
         <div class="watermark-container">
-          <div class="watermark">Attachment</div>
+          <div class="watermark">${(sale?.status === 'voided' || sale?.isVoided || sale?.deletedAt) ? 'Voided' : 'Attachment'}</div>
         </div>
         <div class="no-print print-bar">
           <button class="print-btn" onclick="window.print()">🖨️ Print A4 Invoice</button>

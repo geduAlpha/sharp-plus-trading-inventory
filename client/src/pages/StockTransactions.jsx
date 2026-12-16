@@ -220,48 +220,48 @@ export default function StockTransactions({ defaultVoucher } = {}) {
   const [viewMode, setViewMode] = useState('list');
 
   const [transactions, setTransactions] = useState([]);
-  const [materials,    setMaterials]    = useState([]);
-  const [suppliers,    setSuppliers]    = useState([]);
-  const [employees,    setEmployees]    = useState([]);
-  const [usersList,    setUsersList]    = useState([]);
-  const [loading,      setLoading]      = useState(false);
+  const [materials, setMaterials] = useState([]);
+  const [suppliers, setSuppliers] = useState([]);
+  const [employees, setEmployees] = useState([]);
+  const [usersList, setUsersList] = useState([]);
+  const [loading, setLoading] = useState(false);
 
   // Selected single row (for the "Show" button and row highlighting)
   const [selectedRowId, setSelectedRowId] = useState(null);
-  const [selectedBulk,  setSelectedBulk]  = useState(new Set());
+  const [selectedBulk, setSelectedBulk] = useState(new Set());
 
   // Filters matching screenshot
-  const [filterCode,    setFilterCode]    = useState('');
-  const [filterStore,   setFilterStore]   = useState('all');
-  const [filterState,   setFilterState]   = useState('all');
-  const [filterDevice,  setFilterDevice]  = useState('all');
-  const [filterUser,    setFilterUser]    = useState('all');
-  const [dateRange,     setDateRange]     = useState({ from: getLocalDateString(), to: getLocalDateString() });
-  const [timeRange,     setTimeRange]     = useState({ fromTime: '', toTime: '' });
-  const [timePreset,    setTimePreset]    = useState('all');
-  const [presetFilter,  setPresetFilter]  = useState('today');
+  const [filterCode, setFilterCode] = useState('');
+  const [filterStore, setFilterStore] = useState('all');
+  const [filterState, setFilterState] = useState('all');
+  const [filterDevice, setFilterDevice] = useState('all');
+  const [filterUser, setFilterUser] = useState('all');
+  const [dateRange, setDateRange] = useState({ from: getLocalDateString(), to: getLocalDateString() });
+  const [timeRange, setTimeRange] = useState({ fromTime: '', toTime: '' });
+  const [timePreset, setTimePreset] = useState('all');
+  const [presetFilter, setPresetFilter] = useState('today');
 
   // Preparation Form state
-  const [form,          setForm]          = useState(null);
-  const [directLine,    setDirectLine]    = useState(emptyDirectLine());
+  const [form, setForm] = useState(null);
+  const [directLine, setDirectLine] = useState(emptyDirectLine());
   const [editingLineIdx, setEditingLineIdx] = useState(null);
-  const [editingTxn,    setEditingTxn]    = useState(null);
-  const [formError,     setFormError]     = useState('');
-  const [formSuccess,   setFormSuccess]   = useState('');
-  const [submitting,    setSubmitting]    = useState(false);
+  const [editingTxn, setEditingTxn] = useState(null);
+  const [formError, setFormError] = useState('');
+  const [formSuccess, setFormSuccess] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   // Modals
   const [attachModalOpen, setAttachModalOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
-  const [importText,      setImportText]      = useState('');
-  const [importErrors,    setImportErrors]    = useState([]);
-  const [privWarning,     setPrivWarning]     = useState(null);
+  const [importText, setImportText] = useState('');
+  const [importErrors, setImportErrors] = useState([]);
+  const [privWarning, setPrivWarning] = useState(null);
 
   // Smart Reconciliation Modal
   const [reconcileModalOpen, setReconcileModalOpen] = useState(false);
-  const [reconcileList,      setReconcileList]      = useState([]);
-  const [reconcileLoading,   setReconcileLoading]   = useState(false);
-  const [reconcileFilter,    setReconcileFilter]    = useState('all');
+  const [reconcileList, setReconcileList] = useState([]);
+  const [reconcileLoading, setReconcileLoading] = useState(false);
+  const [reconcileFilter, setReconcileFilter] = useState('all');
 
   // Quick Add Product inline modal
   const [quickProductOpen, setQuickProductOpen] = useState(false);
@@ -279,17 +279,17 @@ export default function StockTransactions({ defaultVoucher } = {}) {
   const [quickEmployeeSubmitting, setQuickEmployeeSubmitting] = useState(false);
 
   // Voucher Details ("Show") Modal
-  const [detailOpen,    setDetailOpen]    = useState(false);
-  const [detailTxn,     setDetailTxn]     = useState(null);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [detailTxn, setDetailTxn] = useState(null);
 
   // Workflow Advance / Approve Modal
-  const [approveOpen,    setApproveOpen]    = useState(false);
-  const [approveAction,  setApproveAction]  = useState(null);
-  const [approveTxn,     setApproveTxn]     = useState(null);
+  const [approveOpen, setApproveOpen] = useState(false);
+  const [approveAction, setApproveAction] = useState(null);
+  const [approveTxn, setApproveTxn] = useState(null);
   const [approveLoading, setApproveLoading] = useState(false);
-  const [approveError,   setApproveError]   = useState(null);
-  const [voidPrompt,     setVoidPrompt]     = useState(null);
-  const [voidLoading,    setVoidLoading]    = useState(false);
+  const [approveError, setApproveError] = useState(null);
+  const [voidPrompt, setVoidPrompt] = useState(null);
+  const [voidLoading, setVoidLoading] = useState(false);
 
   // Options Modal (Refresh, Column visibility, density)
   const [optionsOpen, setOptionsOpen] = useState(false);
@@ -1371,14 +1371,14 @@ export default function StockTransactions({ defaultVoucher } = {}) {
     });
   };
 
-  const confirmVoidPrompt = async (reason) => {
+  const confirmVoidPrompt = async (reason, password) => {
     if (!voidPrompt) return;
     setVoidLoading(true);
     try {
       if (voidPrompt.mode === 'single') {
-        await api.delete(`/transactions/${voidPrompt.id}`, { data: { reason } });
+        await api.delete(`/transactions/${voidPrompt.id}`, { data: { reason, password } });
       } else {
-        await api.delete('/transactions/bulk', { data: { ids: voidPrompt.ids, reason } });
+        await api.delete('/transactions/bulk', { data: { ids: voidPrompt.ids, reason, password } });
         setSelectedBulk(new Set());
       }
       setVoidPrompt(null);
@@ -1576,11 +1576,10 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                   <button
                     type="button"
                     onClick={() => handleSwitchPrepGrvType('cash_grv')}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                      (form.voucherType || activeVoucherKey) === 'cash_grv'
-                        ? 'bg-emerald-600 text-white shadow-xs'
-                        : 'text-slate-600 hover:bg-white'
-                    }`}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${(form.voucherType || activeVoucherKey) === 'cash_grv'
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-white'
+                      }`}
                   >
                     <ShoppingBag size={13} />
                     <span>Cash GRV</span>
@@ -1590,11 +1589,10 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                   <button
                     type="button"
                     onClick={() => handleSwitchPrepGrvType('credit_grv')}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                      (form.voucherType || activeVoucherKey) === 'credit_grv'
-                        ? 'bg-blue-600 text-white shadow-xs'
-                        : 'text-slate-600 hover:bg-white'
-                    }`}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${(form.voucherType || activeVoucherKey) === 'credit_grv'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-white'
+                      }`}
                   >
                     <CreditCard size={13} />
                     <span>Credit GRV</span>
@@ -1615,11 +1613,10 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                       type="button"
                       onClick={() => openApproveModal(editingTxn, 'check')}
                       title={p.allowed ? 'Check voucher' : p.message}
-                      className={`flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-bold shadow-xs transition ${
-                        p.allowed
-                          ? 'bg-blue-600 hover:bg-blue-700 text-white'
-                          : 'bg-slate-100 text-slate-500 border border-dashed border-slate-300 opacity-75'
-                      }`}
+                      className={`flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-bold shadow-xs transition ${p.allowed
+                        ? 'bg-blue-600 hover:bg-blue-700 text-white'
+                        : 'bg-slate-100 text-slate-500 border border-dashed border-slate-300 opacity-75'
+                        }`}
                     >
                       {p.allowed ? <CheckCircle2 size={14} /> : <Lock size={13} />}
                       <span>Check</span>
@@ -1634,11 +1631,10 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                       type="button"
                       onClick={() => openApproveModal(editingTxn, 'approve')}
                       title={p.allowed ? 'Approve voucher' : p.message}
-                      className={`flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-bold shadow-xs transition ${
-                        p.allowed
-                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                          : 'bg-slate-100 text-slate-500 border border-dashed border-slate-300 opacity-75'
-                      }`}
+                      className={`flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-bold shadow-xs transition ${p.allowed
+                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                        : 'bg-slate-100 text-slate-500 border border-dashed border-slate-300 opacity-75'
+                        }`}
                     >
                       {p.allowed ? <ShieldCheck size={14} /> : <Lock size={13} />}
                       <span>Approve</span>
@@ -1653,11 +1649,10 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                       type="button"
                       onClick={() => openApproveModal(editingTxn, 'post')}
                       title={p.allowed ? 'Officially post voucher and apply inventory adjustment atomically' : p.message}
-                      className={`flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-bold shadow-xs transition ${
-                        p.allowed
-                          ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
-                          : 'bg-slate-100 text-slate-500 border border-dashed border-slate-300 opacity-75'
-                      }`}
+                      className={`flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-bold shadow-xs transition ${p.allowed
+                        ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                        : 'bg-slate-100 text-slate-500 border border-dashed border-slate-300 opacity-75'
+                        }`}
                     >
                       {p.allowed ? <Package size={14} /> : <Lock size={13} />}
                       <span>Post to Stock</span>
@@ -1672,11 +1667,10 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                       type="button"
                       onClick={() => openApproveModal(editingTxn, 'void')}
                       title={p.allowed ? 'Void this voucher and reverse stock automatically' : p.message}
-                      className={`flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-bold shadow-xs transition ${
-                        p.allowed
-                          ? 'bg-rose-600 hover:bg-rose-700 text-white'
-                          : 'bg-slate-100 text-slate-500 border border-dashed border-slate-300 opacity-75'
-                      }`}
+                      className={`flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-bold shadow-xs transition ${p.allowed
+                        ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                        : 'bg-slate-100 text-slate-500 border border-dashed border-slate-300 opacity-75'
+                        }`}
                     >
                       {p.allowed ? <Ban size={14} /> : <Lock size={13} />}
                       <span>Void</span>
@@ -1932,9 +1926,8 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                   <div className="mt-2 p-2.5 rounded-lg bg-blue-50/70 border border-blue-200 space-y-2">
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-slate-600 font-medium">Ledger / System Stock:</span>
-                      <span className={`font-mono font-bold px-2 py-0.5 rounded ${
-                        directLine.systemStock < 0 ? 'bg-red-100 text-red-700' : 'bg-blue-100 text-blue-900'
-                      }`}>
+                      <span className={`font-mono font-bold px-2 py-0.5 rounded ${directLine.systemStock < 0 ? 'bg-red-100 text-red-700' : 'bg-blue-100 text-blue-900'
+                        }`}>
                         {directLine.systemStock} {directLine.uom}
                       </span>
                     </div>
@@ -2100,15 +2093,14 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                 </span>
                 <div className="col-span-8 flex items-center gap-1">
                   <span
-                    className={`h-8 px-2.5 min-w-[42px] flex items-center justify-center rounded border text-xs font-mono font-bold transition-all shadow-xs ${
-                      !directLine.material
-                        ? 'border-slate-300 bg-slate-100 text-slate-500'
-                        : Number(currentAvailableBalance || 0) > 0
+                    className={`h-8 px-2.5 min-w-[42px] flex items-center justify-center rounded border text-xs font-mono font-bold transition-all shadow-xs ${!directLine.material
+                      ? 'border-slate-300 bg-slate-100 text-slate-500'
+                      : Number(currentAvailableBalance || 0) > 0
                         ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
                         : Number(currentAvailableBalance || 0) < 0
-                        ? 'border-rose-300 bg-rose-50 text-rose-700'
-                        : 'border-slate-300 bg-slate-100 text-slate-700'
-                    }`}
+                          ? 'border-rose-300 bg-rose-50 text-rose-700'
+                          : 'border-slate-300 bg-slate-100 text-slate-700'
+                      }`}
                     title={
                       directLine.material
                         ? `Current Available Balance in Stock: ${Number(currentAvailableBalance || 0).toLocaleString()} ${directLine.uom || ''}`
@@ -2560,11 +2552,10 @@ export default function StockTransactions({ defaultVoucher } = {}) {
               <button
                 type="button"
                 onClick={() => handleShowDetails(selectedTransaction)}
-                className={`flex-1 flex flex-col items-center justify-center gap-1.5 py-3 px-2 rounded-xl border transition-all duration-150 shadow-xs active:scale-95 ${
-                  selectedRowId
-                    ? 'bg-blue-600 text-white border-blue-700 ring-2 ring-blue-300'
-                    : 'bg-blue-500 text-white border-blue-600 hover:bg-blue-600'
-                }`}
+                className={`flex-1 flex flex-col items-center justify-center gap-1.5 py-3 px-2 rounded-xl border transition-all duration-150 shadow-xs active:scale-95 ${selectedRowId
+                  ? 'bg-blue-600 text-white border-blue-700 ring-2 ring-blue-300'
+                  : 'bg-blue-500 text-white border-blue-600 hover:bg-blue-600'
+                  }`}
                 title={selectedRowId ? `View details for voucher ${selectedTransaction?.voucherNo}` : 'Select a row to view voucher details'}
               >
                 <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/20 text-white transition shadow-xs">
@@ -2719,11 +2710,10 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                       setSearchParams({ voucherType: v.key });
                       setSelectedRowId(null);
                     }}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold text-xs transition duration-150 whitespace-nowrap shadow-xs cursor-pointer ${
-                      active
-                        ? 'bg-blue-600 text-white shadow-blue-500/20'
-                        : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
-                    }`}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold text-xs transition duration-150 whitespace-nowrap shadow-xs cursor-pointer ${active
+                      ? 'bg-blue-600 text-white shadow-blue-500/20'
+                      : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+                      }`}
                   >
                     <Icon size={14} />
                     <span>{v.label}</span>
@@ -2767,9 +2757,9 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                     </th>
                     <th className="py-2.5 px-3">Code</th>
                     <th className="py-2.5 px-3">Items (Count)</th>
-                    <th className="py-2.5 px-3">Party / Employee / Supplier</th>
+                    <th className="py-2.5 px-3">Employee / Supplier</th>
                     <th className="py-2.5 px-3">TIN / Code</th>
-                    <th className="py-2.5 px-3">Issued Date (h:m:s)</th>
+                    <th className="py-2.5 px-3">Issued Date</th>
                     <th className="py-2.5 px-3 text-right">Grand Total</th>
                     <th className="py-2.5 px-3">User Name</th>
                     <th className="py-2.5 px-3">Device Name</th>
@@ -2808,13 +2798,12 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                           key={t._id}
                           onClick={() => setSelectedRowId(t._id)}
                           onDoubleClick={() => (['posted', 'voided'].includes(t.status) ? handleShowDetails(t) : handleOpenEdit(t))}
-                          className={`cursor-pointer transition select-none ${
-                            isVoidRow
-                              ? 'bg-rose-50/40 text-rose-600 line-through decoration-rose-500 hover:bg-rose-50/70'
-                              : isSelected
-                                ? 'bg-blue-50/90 font-medium text-blue-950'
-                                : 'hover:bg-slate-50 text-slate-700'
-                          }`}
+                          className={`cursor-pointer transition select-none ${isVoidRow
+                            ? 'bg-rose-50/40 text-rose-600 line-through decoration-rose-500 hover:bg-rose-50/70'
+                            : isSelected
+                              ? 'bg-blue-50/90 font-medium text-blue-950'
+                              : 'hover:bg-slate-50 text-slate-700'
+                            }`}
                         >
                           <td className="py-2 px-3 text-center" onClick={e => e.stopPropagation()}>
                             <input
@@ -2894,9 +2883,8 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                                   <button
                                     type="button"
                                     onClick={() => handleDeleteTxn(t._id, t)}
-                                    className={`p-1 rounded hover:bg-slate-100 ${
-                                      delPriv.allowed ? 'text-slate-500 hover:text-red-600' : 'text-slate-300 hover:text-rose-500 opacity-75'
-                                    }`}
+                                    className={`p-1 rounded hover:bg-slate-100 ${delPriv.allowed ? 'text-slate-500 hover:text-red-600' : 'text-slate-300 hover:text-rose-500 opacity-75'
+                                      }`}
                                     title={delPriv.allowed ? 'Void / Delete voucher' : delPriv.message}
                                   >
                                     <Trash2 size={14} />
@@ -3489,31 +3477,31 @@ export default function StockTransactions({ defaultVoucher } = {}) {
               </div>
             )}
 
-              {/* Audit Trail Timeline */}
-              {detailTxn.trail?.length > 0 && (
-                <div className="pt-3 border-t border-slate-100">
-                  <h4 className="font-bold text-slate-700 mb-2">Audit & Workflow History</h4>
-                  <TrailTimeline trail={detailTxn.trail} />
-                </div>
-              )}
+            {/* Audit Trail Timeline */}
+            {detailTxn.trail?.length > 0 && (
+              <div className="pt-3 border-t border-slate-100">
+                <h4 className="font-bold text-slate-700 mb-2">Audit & Workflow History</h4>
+                <TrailTimeline trail={detailTxn.trail} />
+              </div>
+            )}
 
-              <div className="flex flex-wrap justify-between items-center gap-2 pt-3 border-t border-slate-200">
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="secondary"
-                    onClick={() => printGrvElement(printAreaRef.current, detailTxn.voucherNo || 'GRV_Voucher')}
-                  >
-                    <Printer size={14} className="mr-1.5" />
-                    Print Voucher
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    onClick={() => exportGrvElementToPdf(printAreaRef.current, `${detailTxn.voucherNo || 'GRV_Voucher'}.pdf`)}
-                  >
-                    <Download size={14} className="mr-1.5" />
-                    Export PDF
-                  </Button>
-                </div>
+            <div className="flex flex-wrap justify-between items-center gap-2 pt-3 border-t border-slate-200">
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="secondary"
+                  onClick={() => printGrvElement(printAreaRef.current, detailTxn.voucherNo || 'GRV_Voucher')}
+                >
+                  <Printer size={14} className="mr-1.5" />
+                  Print Voucher
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => exportGrvElementToPdf(printAreaRef.current, `${detailTxn.voucherNo || 'GRV_Voucher'}.pdf`)}
+                >
+                  <Download size={14} className="mr-1.5" />
+                  Export PDF
+                </Button>
+              </div>
               <div className="flex flex-wrap items-center gap-2">
                 {detailTxn.status === 'pending' && (() => {
                   const p = checkActionPrivilege('check', detailTxn, 'stockMovements');
@@ -3641,18 +3629,16 @@ export default function StockTransactions({ defaultVoucher } = {}) {
               <button
                 type="button"
                 onClick={() => { setViewMode('list'); setOptionsOpen(false); }}
-                className={`flex-1 py-2 rounded-lg font-bold border transition ${
-                  viewMode === 'list' ? 'bg-blue-600 text-white border-blue-700' : 'bg-slate-100 text-slate-700'
-                }`}
+                className={`flex-1 py-2 rounded-lg font-bold border transition ${viewMode === 'list' ? 'bg-blue-600 text-white border-blue-700' : 'bg-slate-100 text-slate-700'
+                  }`}
               >
                 Voucher List Table
               </button>
               <button
                 type="button"
                 onClick={() => { handleOpenNew(); setOptionsOpen(false); }}
-                className={`flex-1 py-2 rounded-lg font-bold border transition ${
-                  viewMode === 'preparation' ? 'bg-blue-600 text-white border-blue-700' : 'bg-slate-100 text-slate-700'
-                }`}
+                className={`flex-1 py-2 rounded-lg font-bold border transition ${viewMode === 'preparation' ? 'bg-blue-600 text-white border-blue-700' : 'bg-slate-100 text-slate-700'
+                  }`}
               >
                 Voucher Preparation
               </button>

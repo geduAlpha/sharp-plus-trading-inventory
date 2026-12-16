@@ -1224,7 +1224,18 @@ const deleteTransaction = asyncHandler(async (req, res) => {
     throw new Error(`Access denied — No privilege: Your role (${req.user?.role || 'user'}) does not have permission to void or delete transactions.`);
   }
 
-  const voidReason = String(req.body?.reason || req.query?.reason || '').trim();
+  const { reason, password } = req.body || {};
+  if (!password) {
+    res.status(400);
+    throw new Error('Passkey (password) is required to void or delete this voucher.');
+  }
+  const verifiedActor = await verifyUserPassword(req.user._id, password);
+  if (!verifiedActor) {
+    res.status(403);
+    throw new Error('Incorrect passkey / password. Please re-enter your password to authorize voiding.');
+  }
+
+  const voidReason = String(reason || req.query?.reason || '').trim();
   if (!voidReason) {
     res.status(400);
     throw new Error('Please provide a reason for voiding this voucher.');
@@ -1325,8 +1336,17 @@ const bulkDeleteTransactions = asyncHandler(async (req, res) => {
     throw new Error(`Access denied — No privilege: Your role (${req.user?.role || 'user'}) does not have permission to void or delete transactions.`);
   }
 
-  const { ids, reason } = req.body;
+  const { ids, reason, password } = req.body || {};
   if (!ids?.length) { res.status(400); throw new Error('No ids provided'); }
+  if (!password) {
+    res.status(400);
+    throw new Error('Passkey (password) is required to void or delete vouchers.');
+  }
+  const verifiedActor = await verifyUserPassword(req.user._id, password);
+  if (!verifiedActor) {
+    res.status(403);
+    throw new Error('Incorrect passkey / password. Please re-enter your password to authorize voiding.');
+  }
   const voidReason = String(reason || req.query?.reason || '').trim();
   if (!voidReason) {
     res.status(400);

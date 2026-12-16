@@ -163,14 +163,14 @@ export default function SalesMarketingVoucherReport() {
     });
   };
 
-  const confirmVoidSales = async (reason) => {
+  const confirmVoidSales = async (reason, password) => {
     if (!voidPrompt) return;
     setVoidLoading(true);
     try {
       if (voidPrompt.mode === 'single') {
-        await api.delete(`/transactions/${voidPrompt.id}`, { data: { reason } });
+        await api.delete(`/transactions/${voidPrompt.id}`, { data: { reason, password } });
       } else {
-        await api.delete('/transactions/bulk', { data: { ids: voidPrompt.ids, reason } });
+        await api.delete('/transactions/bulk', { data: { ids: voidPrompt.ids, reason, password } });
         setSelectedBulk(new Set());
       }
       setVoidPrompt(null);
