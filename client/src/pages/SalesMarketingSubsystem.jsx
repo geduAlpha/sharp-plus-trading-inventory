@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import SearchableSelect from '../components/common/SearchableSelect';
-import { useLocation, useNavigate, Link } from 'react-router-dom';
+import { useLocation, useNavigate, Link, useSearchParams } from 'react-router-dom';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import useLiveSync from '../hooks/useLiveSync';
@@ -71,6 +71,7 @@ export default function SalesMarketingSubsystem() {
   const { user, isDeveloper, isAdmin, canApprove, checkActionPrivilege } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   // Determine active menu tab from URL route or default to cash-sales
   const activeTab = useMemo(() => {
@@ -132,6 +133,24 @@ export default function SalesMarketingSubsystem() {
   const [collectNote, setCollectNote] = useState('');
   const [collectLoading, setCollectLoading] = useState(false);
   const [collectError, setCollectError] = useState('');
+
+  // Auto-open voucher when redirected from a notification link (?voucher=...)
+  const voucherQueryParam = searchParams.get('voucher');
+  useEffect(() => {
+    if (!voucherQueryParam || !transactions.length) return;
+    const match = transactions.find(
+      (t) => String(t.voucherNo || '').toLowerCase() === voucherQueryParam.toLowerCase()
+    );
+    if (match) {
+      setSelectedVoucher(match);
+      setDetailModalOpen(true);
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('voucher');
+        return next;
+      }, { replace: true });
+    }
+  }, [voucherQueryParam, transactions, setSearchParams]);
 
   // Zeroing Voucher Creation Modal State
   const [zeroingModalOpen, setZeroingModalOpen] = useState(false);

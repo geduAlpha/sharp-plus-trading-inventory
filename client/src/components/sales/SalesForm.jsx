@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import SearchableSelect from '../common/SearchableSelect';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
 import Badge from '../ui/Badge';
@@ -174,6 +174,7 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
   const [editingSale, setEditingSale] = useState(null);
 
   const [recentSales, setRecentSales] = useState([]);
+  const [searchParams, setSearchParams] = useSearchParams();
   const [loadingRecent, setLoadingRecent] = useState(false);
   const [showRecentTable, setShowRecentTable] = useState(true);
   const [selectedSales, setSelectedSales] = useState(new Set());
@@ -342,6 +343,24 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
       setSalesMode(initialVoucherType);
     }
   }, [initialVoucherType]);
+
+  // Auto-open voucher preview when redirected from a notification link (?voucher=...)
+  const voucherQueryParam = searchParams.get('voucher');
+  useEffect(() => {
+    if (!voucherQueryParam || !recentSales.length) return;
+    const match = recentSales.find(
+      (t) => String(t.voucherNo || '').toLowerCase() === voucherQueryParam.toLowerCase()
+    );
+    if (match) {
+      setCurrentBillSale(match);
+      setThermalBillOpen(true);
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('voucher');
+        return next;
+      }, { replace: true });
+    }
+  }, [voucherQueryParam, recentSales, setSearchParams]);
 
   // Close success export dropdown on outside click
   useEffect(() => {

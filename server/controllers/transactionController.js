@@ -794,12 +794,35 @@ const createTransaction = asyncHandler(async (req, res) => {
   invalidateDashboardCache();
   tg.notifyTransaction(populated, req.user);
 
+  const resolveVoucherNotificationLink = (doc, action = 'create') => {
+    const vt = String(doc?.voucherType || '').toLowerCase();
+    let base = '/transactions';
+    if (vt === 'cash_grv') base = '/transactions/cash-grv';
+    else if (vt === 'credit_grv') base = '/transactions/credit-grv';
+    else if (vt === 'pos_adjustment' || vt === 'psav') base = '/transactions/pos-adjustment';
+    else if (vt === 'neg_adjustment' || vt === 'nsav') base = '/transactions/neg-adjustment';
+    else if (vt === 'disposal') base = '/transactions/disposal';
+    else if (vt === 'credit_sale' || vt === 'credit_sales') {
+      base = ['approve', 'post', 'void'].includes(action) ? '/sub-system/sales-marketing/credit-sales' : '/sales/credit';
+    } else if (vt === 'cash_sale' || vt === 'cash_sales') {
+      base = ['approve', 'post', 'void'].includes(action) ? '/sub-system/sales-marketing/cash-sales' : '/sales/cash';
+    }
+    const vNo = doc?.voucherNo ? `?voucher=${encodeURIComponent(doc.voucherNo)}` : '';
+    return `${base}${vNo}`;
+  };
+
+  const targetLink = resolveVoucherNotificationLink(populated, 'create');
+
   // Notify privileged users who have approval/review rights
   try {
-    const approvers = await User.find({
+    const approverFilter = {
       role: { $in: ['developer', 'admin', 'manager'] },
       isActive: true,
-    }).select('_id name role');
+    };
+    if (populated.company) {
+      approverFilter.$or = [{ company: populated.company }, { role: 'developer' }];
+    }
+    const approvers = await User.find(approverFilter).select('_id name role');
 
     for (const approver of approvers) {
       if (approver._id.toString() !== req.user._id.toString()) {
@@ -810,7 +833,7 @@ const createTransaction = asyncHandler(async (req, res) => {
             : 'Voucher Awaiting Approval',
           message: `${req.user.name} recorded ${populated.voucherNo} (${isSale ? (voucherType === 'credit_sale' ? 'Credit Sale' : 'Cash Sale') : 'Voucher'}) — ETB ${(populated.totalRevenue || populated.totalAmount).toLocaleString()} requiring review & approval.`,
           icon: '⏳',
-          link: isSale ? (voucherType === 'credit_sale' ? '/sales/credit' : '/sales/cash') : '/transactions',
+          link: targetLink,
           severity: 'warning',
           userId: approver._id,
         });
@@ -826,7 +849,7 @@ const createTransaction = asyncHandler(async (req, res) => {
     title: isSale ? 'Sale Submitted for Approval' : 'New Stock Transaction',
     message: `${populated.voucherNo} recorded and sent for review & approval before inventory deduction.`,
     icon: isSale ? '📝' : (populated.type === 'in' ? '📥' : '📤'),
-    link: isSale ? (voucherType === 'credit_sale' ? '/sales/credit' : '/sales/cash') : '/transactions',
+    link: targetLink,
     severity: 'info',
     userId: req.user._id
   });
@@ -1293,12 +1316,23 @@ const deleteTransaction = asyncHandler(async (req, res) => {
   } catch { }
 
   tg.notifyTransactionDeleted(transaction, req.user);
+  const voidedVt = String(transaction.voucherType || '').toLowerCase();
+  const voidedBase =
+    voidedVt === 'cash_grv' ? '/transactions/cash-grv'
+    : voidedVt === 'credit_grv' ? '/transactions/credit-grv'
+    : (voidedVt === 'pos_adjustment' || voidedVt === 'psav') ? '/transactions/pos-adjustment'
+    : (voidedVt === 'neg_adjustment' || voidedVt === 'nsav') ? '/transactions/neg-adjustment'
+    : voidedVt === 'disposal' ? '/transactions/disposal'
+    : (voidedVt === 'credit_sale' || voidedVt === 'credit_sales') ? '/sub-system/sales-marketing/credit-sales'
+    : (voidedVt === 'cash_sale' || voidedVt === 'cash_sales') ? '/sub-system/sales-marketing/cash-sales'
+    : '/transactions';
+  const voidedLink = `${voidedBase}${transaction.voucherNo ? `?voucher=${encodeURIComponent(transaction.voucherNo)}` : ''}`;
   notify.push({
     type: 'transaction',
     title: `Voucher VOIDED — ${transaction.voucherNo || transaction._id?.toString().slice(-6)}`,
     message: `${req.user.name} voided voucher ${transaction.voucherNo || transaction._id?.toString().slice(-6)}. Reason: ${voidReason}`,
     icon: '🔴',
-    link: '/transactions',
+    link: voidedLink,
     severity: 'error',
     userId: req.user._id,
   });
@@ -1656,18 +1690,19 @@ const advanceTransaction = asyncHandler(async (req, res) => {
   const isSaleVoucher = ['cash_sale', 'credit_sale', 'cash_sales', 'credit_sales'].includes(populated.voucherType);
   const resolveVoucherDestination = (doc) => {
     const vt = String(doc?.voucherType || '').toLowerCase();
-    if (vt === 'cash_grv') return '/transactions/cash-grv';
-    if (vt === 'credit_grv') return '/transactions/credit-grv';
-    if (vt === 'pos_adjustment' || vt === 'psav') return '/transactions/pos-adjustment';
-    if (vt === 'neg_adjustment' || vt === 'nsav') return '/transactions/neg-adjustment';
-    if (vt === 'disposal') return '/transactions/disposal';
-    if (vt === 'credit_sale' || vt === 'credit_sales') {
-      return action === 'void' ? '/sub-system/sales-marketing/credit-sales' : '/sales/credit';
+    let base = '/transactions';
+    if (vt === 'cash_grv') base = '/transactions/cash-grv';
+    else if (vt === 'credit_grv') base = '/transactions/credit-grv';
+    else if (vt === 'pos_adjustment' || vt === 'psav') base = '/transactions/pos-adjustment';
+    else if (vt === 'neg_adjustment' || vt === 'nsav') base = '/transactions/neg-adjustment';
+    else if (vt === 'disposal') base = '/transactions/disposal';
+    else if (vt === 'credit_sale' || vt === 'credit_sales') {
+      base = ['approve', 'post', 'void'].includes(action) ? '/sub-system/sales-marketing/credit-sales' : '/sales/credit';
+    } else if (vt === 'cash_sale' || vt === 'cash_sales') {
+      base = ['approve', 'post', 'void'].includes(action) ? '/sub-system/sales-marketing/cash-sales' : '/sales/cash';
     }
-    if (vt === 'cash_sale' || vt === 'cash_sales') {
-      return action === 'void' ? '/sub-system/sales-marketing/cash-sales' : '/sales/cash';
-    }
-    return '/transactions';
+    const vNo = doc?.voucherNo ? `?voucher=${encodeURIComponent(doc.voucherNo)}` : '';
+    return `${base}${vNo}`;
   };
   const voucherTargetLink = resolveVoucherDestination(populated);
   const voidReasonSuffix = action === 'void' && populated.voidReason ? ` Reason: ${populated.voidReason}` : '';
