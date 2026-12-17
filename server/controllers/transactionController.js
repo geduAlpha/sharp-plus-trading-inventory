@@ -1563,7 +1563,16 @@ const advanceTransaction = asyncHandler(async (req, res) => {
     throw new Error(`Cannot ${action} a voucher that is currently "${txn.status}"`);
   }
 
-  const allowed = await hasPermission(actor, cap, null, txn.company || req.user?.company);
+  const isSaleTxn = ['cash_sale', 'credit_sale', 'cash_sales', 'credit_sales'].includes(txn.voucherType);
+  const saleModuleCap = ['credit_sale', 'credit_sales'].includes(txn.voucherType) ? 'creditSales' : 'cashSales';
+  const companyScopeId = txn.company || req.user?.company;
+  let allowed = await hasPermission(actor, cap, null, companyScopeId);
+  if (!allowed && isSaleTxn && ['check', 'approve', 'post'].includes(action)) {
+    allowed =
+      (await hasPermission(actor, saleModuleCap, 'create', companyScopeId)) ||
+      (await hasPermission(actor, saleModuleCap, 'approve', companyScopeId)) ||
+      (await hasPermission(actor, saleModuleCap, 'edit', companyScopeId));
+  }
   if (!allowed) {
     res.status(403);
     throw new Error(`Access denied — No privilege: Your role (${actor.role}) does not have "${cap}" permission to ${action} vouchers.`);
@@ -1592,8 +1601,8 @@ const advanceTransaction = asyncHandler(async (req, res) => {
     }
   }
 
-  // Anti-self-approval rule (Segregation of Duties)
-  if (action === 'approve' || action === 'check') {
+  // Anti-self-approval rule (Segregation of Duties — not required for Cash/Credit Sales preparer)
+  if (!isSaleTxn && (action === 'approve' || action === 'check')) {
     const creatorId = txn.performedBy?._id?.toString() || txn.performedBy?.toString();
     if (creatorId && creatorId === actor._id.toString() && actor.role !== 'developer') {
       res.status(403);
@@ -1601,7 +1610,7 @@ const advanceTransaction = asyncHandler(async (req, res) => {
     }
   }
 
-  if (action === 'post') {
+  if (!isSaleTxn && action === 'post') {
     const creatorId = txn.performedBy?._id?.toString() || txn.performedBy?.toString();
     if (creatorId && creatorId === actor._id.toString() && !['developer', 'admin'].includes(actor.role)) {
       res.status(403);

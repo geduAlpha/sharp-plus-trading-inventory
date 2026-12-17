@@ -826,15 +826,19 @@ export const AuthProvider = ({ children }) => {
     if (user.role === 'developer') return true;
 
     // Check privilege via Role Privileges & custom overrides
+    const isSaleTarget =
+      ['cashSales', 'creditSales'].includes(moduleKey) ||
+      ['cash_sale', 'credit_sale', 'cash_sales', 'credit_sales'].includes(String(item?.voucherType || '').toLowerCase());
     const hasPrivilege =
       can('approveGoods') ||
       (moduleKey ? can(moduleKey, 'approve') : false) ||
+      (isSaleTarget && moduleKey ? can(moduleKey, 'create') : false) ||
       can('purchases', 'approve') ||
       can('stockMovements', 'approve');
     if (!hasPrivilege) return false;
 
-    // Strict Segregation of Duties: cannot approve own record / action taken
-    if (item && isActorOfItem(item)) {
+    // Strict Segregation of Duties: cannot approve own record / action taken (exempt for Cash & Credit Sales)
+    if (!isSaleTarget && item && isActorOfItem(item)) {
       return false;
     }
     return true;
@@ -845,12 +849,16 @@ export const AuthProvider = ({ children }) => {
     if (!user) return false;
     if (user.role === 'developer') return true;
 
+    const isSaleTarget =
+      ['cashSales', 'creditSales'].includes(moduleKey) ||
+      ['cash_sale', 'credit_sale', 'cash_sales', 'credit_sales'].includes(String(item?.voucherType || '').toLowerCase());
     const hasPrivilege =
       can('checkReview') ||
-      (moduleKey ? can(moduleKey, 'edit') : false);
+      (moduleKey ? can(moduleKey, 'edit') : false) ||
+      (isSaleTarget && moduleKey ? can(moduleKey, 'create') : false);
     if (!hasPrivilege) return false;
 
-    if (item && isActorOfItem(item)) {
+    if (!isSaleTarget && item && isActorOfItem(item)) {
       return false;
     }
     return true;
@@ -861,10 +869,15 @@ export const AuthProvider = ({ children }) => {
     if (!user) return false;
     if (user.role === 'developer') return true;
 
-    const hasPrivilege = can('postLedger');
+    const isSaleTarget =
+      ['cashSales', 'creditSales'].includes(moduleKey) ||
+      ['cash_sale', 'credit_sale', 'cash_sales', 'credit_sales'].includes(String(item?.voucherType || '').toLowerCase());
+    const hasPrivilege =
+      can('postLedger') ||
+      (isSaleTarget && moduleKey ? can(moduleKey, 'create') : false);
     if (!hasPrivilege) return false;
 
-    if (item && user.role !== 'admin' && isActorOfItem(item)) {
+    if (!isSaleTarget && item && user.role !== 'admin' && isActorOfItem(item)) {
       return false;
     }
     return true;
@@ -886,10 +899,16 @@ export const AuthProvider = ({ children }) => {
     }
 
     const act = String(action || '').toLowerCase();
-    const isActor = Boolean(item && isActorOfItem(item));
+    const isSaleTarget =
+      ['cashSales', 'creditSales'].includes(moduleKey) ||
+      ['cash_sale', 'credit_sale', 'cash_sales', 'credit_sales'].includes(String(item?.voucherType || '').toLowerCase());
+    const isActor = Boolean(!isSaleTarget && item && isActorOfItem(item));
 
     if (act === 'check') {
-      const hasPriv = can('checkReview') || (moduleKey ? can(moduleKey, 'edit') : false);
+      const hasPriv =
+        can('checkReview') ||
+        (moduleKey ? can(moduleKey, 'edit') : false) ||
+        (isSaleTarget && moduleKey ? can(moduleKey, 'create') : false);
       if (!hasPriv) {
         return {
           allowed: false,
@@ -915,6 +934,7 @@ export const AuthProvider = ({ children }) => {
       const hasPriv =
         can('approveGoods') ||
         (moduleKey ? can(moduleKey, 'approve') : false) ||
+        (isSaleTarget && moduleKey ? can(moduleKey, 'create') : false) ||
         can('purchases', 'approve') ||
         can('stockMovements', 'approve');
       if (!hasPriv) {
@@ -939,7 +959,10 @@ export const AuthProvider = ({ children }) => {
     }
 
     if (act === 'post' || act === 'receive') {
-      const hasPriv = act === 'receive' ? can('recordGoods') : can('postLedger');
+      const hasPriv =
+        act === 'receive'
+          ? can('recordGoods')
+          : (can('postLedger') || (isSaleTarget && moduleKey ? can(moduleKey, 'create') : false));
       if (!hasPriv) {
         return {
           allowed: false,
