@@ -761,9 +761,8 @@ export const AuthProvider = ({ children }) => {
       return true;
     }
 
-    // 3. Employee role check
-    const effectiveRoles = [user.role];
-    if (user.role === 'employee') effectiveRoles.push('storekeeper');
+    // 3. Employee role check (prioritize 'storekeeper' over stale 'employee' defaults)
+    const effectiveRoles = user.role === 'employee' ? ['storekeeper', 'employee'] : [user.role];
 
     if (action) {
       for (const cap of capAliases) {

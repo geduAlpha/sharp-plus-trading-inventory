@@ -298,11 +298,8 @@ const hasPermission = async (userOrRole, capability, action, companyId = null) =
     return true;
   }
 
-  // For employee role (or legacy employee roles: storekeeper, cashier, manager)
-  const effectiveRoles = [role];
-  if (role === 'employee') {
-    effectiveRoles.push('storekeeper');
-  }
+  // For employee role, Settings manages 'storekeeper' as the base staff role; prioritize storekeeper over stale 'employee' defaults
+  const effectiveRoles = role === 'employee' ? ['storekeeper', 'employee'] : [role];
 
   if (action) {
     for (const cap of capAliases) {

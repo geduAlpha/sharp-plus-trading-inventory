@@ -2000,6 +2000,7 @@ export default function Settings() {
         const modObj = { ...(perms[key] || {}) };
         const actObj = { ...(modObj[actionKey] || {}) };
         actObj[roleKey] = checked;
+        if (roleKey === 'storekeeper') actObj['employee'] = checked;
         modObj[actionKey] = actObj;
         perms[key] = modObj;
       };
@@ -2056,6 +2057,7 @@ export default function Settings() {
           const actObj = { ...(modObj[actionKey] || {}) };
           displayedRoles.forEach((r) => {
             actObj[r.key] = targetVal;
+            if (r.key === 'storekeeper') actObj['employee'] = targetVal;
           });
           modObj[actionKey] = actObj;
           perms[k] = modObj;
@@ -2108,6 +2110,7 @@ export default function Settings() {
           const actObj = { ...(modObj[act.key] || {}) };
           displayedRoles.forEach((r) => {
             actObj[r.key] = targetVal;
+            if (r.key === 'storekeeper') actObj['employee'] = targetVal;
           });
           modObj[act.key] = actObj;
         });
@@ -2199,6 +2202,7 @@ export default function Settings() {
             const actObj = { ...(modObj[act.key] || {}) };
             displayedRoles.forEach((r) => {
               actObj[r.key] = true;
+              if (r.key === 'storekeeper') actObj['employee'] = true;
             });
             modObj[act.key] = actObj;
           });
@@ -2237,6 +2241,7 @@ export default function Settings() {
             const actObj = { ...(modObj[act.key] || {}) };
             displayedRoles.forEach((r) => {
               actObj[r.key] = false;
+              if (r.key === 'storekeeper') actObj['employee'] = false;
             });
             modObj[act.key] = actObj;
           });
@@ -2535,29 +2540,54 @@ export default function Settings() {
     return modObj && typeof modObj === 'object' && modObj[actKey] !== undefined;
   };
 
+  const CRUD_ALIAS_MAP = {
+    raw_materials: 'items',
+    items: 'raw_materials',
+    overhead_expenses: 'expenses',
+    expenses: 'overhead_expenses',
+    stock_movements: 'stockMovements',
+    stockMovements: 'stock_movements',
+    purchases: 'purchases_grv',
+    purchases_grv: 'purchases',
+    employees: 'staffAccounts',
+    staffAccounts: 'employees',
+  };
+
   const handleUserCrudToggle = (modKey, actKey, checked) => {
     setHasUnsavedUserPerms(true);
+    const altKey = CRUD_ALIAS_MAP[modKey];
     setUserPermissionsForm((prev) => {
-      const currentMod = { ...(prev[modKey] || {}) };
+      const next = { ...prev };
+      const currentMod = { ...(next[modKey] || {}) };
       currentMod[actKey] = checked;
-      return {
-        ...prev,
-        [modKey]: currentMod,
-      };
+      next[modKey] = currentMod;
+      if (altKey) {
+        const altMod = { ...(next[altKey] || {}) };
+        altMod[actKey] = checked;
+        next[altKey] = altMod;
+      }
+      return next;
     });
   };
 
   const handleBulkToggleUserCrudRow = (modKey, forceValue) => {
     setHasUnsavedUserPerms(true);
+    const altKey = CRUD_ALIAS_MAP[modKey];
     setUserPermissionsForm((prev) => {
-      const currentMod = { ...(prev[modKey] || {}) };
+      const next = { ...prev };
+      const currentMod = { ...(next[modKey] || {}) };
       CRUD_ACTIONS.forEach((a) => {
         currentMod[a.key] = forceValue;
       });
-      return {
-        ...prev,
-        [modKey]: currentMod,
-      };
+      next[modKey] = currentMod;
+      if (altKey) {
+        const altMod = { ...(next[altKey] || {}) };
+        CRUD_ACTIONS.forEach((a) => {
+          altMod[a.key] = forceValue;
+        });
+        next[altKey] = altMod;
+      }
+      return next;
     });
   };
 
@@ -2571,6 +2601,14 @@ export default function Settings() {
           currentMod[a.key] = forceValue;
         });
         next[mod.key] = currentMod;
+        const altKey = CRUD_ALIAS_MAP[mod.key];
+        if (altKey) {
+          const altMod = { ...(next[altKey] || {}) };
+          CRUD_ACTIONS.forEach((a) => {
+            altMod[a.key] = forceValue;
+          });
+          next[altKey] = altMod;
+        }
       });
       return next;
     });
