@@ -50,7 +50,7 @@ const isNegativeStockAllowed = async () => {
  * Validate that reductions (out movements) do not violate the allowNegativeStock rule
  * Aggregates multiple lines for the same material & store within the transaction.
  */
-const validateStockForReduction = async (items, defaultStore, session = null) => {
+const validateStockForReduction = async (items, defaultStore, session = null, options = {}) => {
   const allowNegative = await isNegativeStockAllowed();
   if (allowNegative) {
     return { valid: true };
@@ -58,18 +58,23 @@ const validateStockForReduction = async (items, defaultStore, session = null) =>
 
   // Aggregate quantity per materialId + store
   const requirements = {};
+  const uniqueIds = new Set();
   for (const item of items) {
     const matId = String(item.material?._id || item.material);
     const store = normalizeStore(item.storeLocation || defaultStore);
     const key = `${matId}:::${store}`;
     requirements[key] = (requirements[key] || 0) + Number(item.quantity || 0);
+    if (matId) uniqueIds.add(matId);
   }
+
+  const q = RawMaterial.find({ _id: { $in: Array.from(uniqueIds) } }).lean();
+  if (session) q.session(session);
+  const mats = await q;
+  const matMap = new Map(mats.map((m) => [String(m._id), m]));
 
   for (const [key, reqQty] of Object.entries(requirements)) {
     const [matId, store] = key.split(':::');
-    const q = RawMaterial.findById(matId);
-    if (session) q.session(session);
-    const mat = await q;
+    const mat = matMap.get(matId);
 
     if (!mat) {
       if (options.ignoreMissing || options.isReversal) {
@@ -98,12 +103,29 @@ const validateStockForReduction = async (items, defaultStore, session = null) =>
  */
 const applyStockMovement = async (items, direction, session = null, options = {}) => {
   const { defaultStore = 'Main Store', updateWac = false } = options;
+  if (!Array.isArray(items) || items.length === 0) return;
+
+  const uniqueIds = [
+    ...new Set(
+      items
+        .map((item) => item.material?._id || item.material)
+        .filter(Boolean)
+        .map((id) => String(id))
+    ),
+  ];
+  if (uniqueIds.length === 0) return;
+
+  const q = RawMaterial.find({ _id: { $in: uniqueIds } });
+  if (session) q.session(session);
+  const mats = await q;
+  const matMap = new Map(mats.map((m) => [String(m._id), m]));
+
+  const dirtyMats = new Set();
+  const productPriceByCode = new Map();
 
   for (const item of items) {
-    const matId = item.material?._id || item.material;
-    const q = RawMaterial.findById(matId);
-    if (session) q.session(session);
-    const mat = await q;
+    const matId = String(item.material?._id || item.material || '');
+    const mat = matMap.get(matId);
 
     if (!mat) {
       if (options.ignoreMissing || options.isReversal) {
@@ -150,27 +172,54 @@ const applyStockMovement = async (items, direction, session = null, options = {}
     // Update store balance and currentStock
     entry.balance = Math.round((entry.balance + delta) * 10000) / 10000;
     mat.currentStock = Math.round(((mat.currentStock || 0) + delta) * 10000) / 10000;
-    mat.markModified('storeBalances');
 
     // Update article unitCost to the added value if provided on GRV or positive adjustments
     if (Number(item.unitCost) > 0 && (direction === 'in' || updateWac || options.updateCost)) {
       mat.unitCost = Number(item.unitCost);
     }
 
-    // Sync matching product default selling price / value if article code is linked
+    // Collect matching product default selling price sync if article code is linked
     if (mat.code) {
-      try {
-        const Product = require('../models/Product');
-        const syncUpdate = { $set: { sellingPrice: Number(item.sellingPrice || item.unitCost) } };
-        if (session) {
-          await Product.updateMany({ code: mat.code, deletedAt: null }, syncUpdate, { session });
-        } else {
-          await Product.updateMany({ code: mat.code, deletedAt: null }, syncUpdate);
-        }
-      } catch { /* ignore non-blocking product sync */ }
+      const syncPrice = Number(item.sellingPrice || item.unitCost);
+      if (Number.isFinite(syncPrice)) {
+        productPriceByCode.set(mat.code, syncPrice);
+      }
     }
 
-    await mat.save({ session: session || undefined });
+    dirtyMats.add(mat);
+  }
+
+  if (dirtyMats.size > 0) {
+    const bulkOps = Array.from(dirtyMats).map((mat) => ({
+      updateOne: {
+        filter: { _id: mat._id },
+        update: {
+          $set: {
+            currentStock: mat.currentStock,
+            storeBalances: mat.storeBalances.map((b) => ({
+              ...(b._id ? { _id: b._id } : {}),
+              store: b.store,
+              balance: b.balance,
+            })),
+            unitCost: mat.unitCost,
+          },
+        },
+      },
+    }));
+    await RawMaterial.bulkWrite(bulkOps, session ? { session } : {});
+  }
+
+  if (productPriceByCode.size > 0) {
+    try {
+      const Product = require('../models/Product');
+      const productOps = Array.from(productPriceByCode.entries()).map(([code, sellingPrice]) => ({
+        updateMany: {
+          filter: { code, deletedAt: null },
+          update: { $set: { sellingPrice } },
+        },
+      }));
+      await Product.bulkWrite(productOps, session ? { session } : {});
+    } catch { /* ignore non-blocking product sync */ }
   }
 };
 

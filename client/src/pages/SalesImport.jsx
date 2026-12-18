@@ -1,14 +1,15 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import SearchableSelect from '../components/common/SearchableSelect';
 import * as XLSX from 'xlsx';
 import api from '../api/axios';
+import useLiveSync from '../hooks/useLiveSync';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import {
   UploadCloud, CheckCircle, AlertTriangle, ArrowRight, XCircle,
   TrendingUp, Search, Download, FileSpreadsheet, Scale, X,
   ChevronDown, ChevronUp, Zap, PenLine, Plus, Trash2, Camera, ScanLine,
-  Store, Boxes, RefreshCw, CheckCircle2, ShieldAlert
+  Store, Boxes, RefreshCw, CheckCircle2, ShieldAlert, Eye, Clock
 } from 'lucide-react';
 
 /* ── empty manual sale row ── */
@@ -156,10 +157,28 @@ export default function SalesImport() {
   const [statusFilter,  setStatusFilter]  = useState('all');
   const [expandedRow,   setExpandedRow]   = useState(null);
 
+  // Imported POS Tasks History List
+  const [importedTasks,        setImportedTasks]        = useState([]);
+  const [importedTasksLoading, setImportedTasksLoading] = useState(false);
+  const [historySearch,        setHistorySearch]        = useState('');
+  const [historyDetailLoading, setHistoryDetailLoading] = useState(null);
+
   const fmt = (n) =>
     Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-  // Load products & stores on mount
+  const fetchImportedTasks = useCallback(async () => {
+    setImportedTasksLoading(true);
+    try {
+      const res = await api.get('/transactions/sales-imports', { params: { limit: 50 } });
+      setImportedTasks(Array.isArray(res.data) ? res.data : []);
+    } catch {
+      setImportedTasks([]);
+    } finally {
+      setImportedTasksLoading(false);
+    }
+  }, []);
+
+  // Load products, stores & imported tasks on mount
   useEffect(() => {
     api.get('/products')
       .then(r => setProducts(Array.isArray(r.data) ? r.data : []))
@@ -172,7 +191,19 @@ export default function SalesImport() {
         setConfiguredStores(merged);
       })
       .catch(() => setConfiguredStores(['Main Store']));
-  }, []);
+
+    fetchImportedTasks();
+  }, [fetchImportedTasks]);
+
+  useLiveSync(['stocktransactions', 'salesrecords'], fetchImportedTasks);
+
+  const getImportErrorMessage = (err, fallback = 'Failed to import sales.') => {
+    if (err?.response?.data?.message) return err.response.data.message;
+    if (err?.code === 'ECONNABORTED' || /timeout/i.test(err?.message || '')) {
+      return 'Request timed out while importing sales. Please check Sales Report before retrying to avoid duplicate imports.';
+    }
+    return err?.message || fallback;
+  };
 
   /* ── Interlink: check stock balances automatically against store ── */
   const runStockCheck = async (salesRows, storeName) => {
@@ -192,7 +223,7 @@ export default function SalesImport() {
           unitPrice: Number(r.unitPrice || r.avgAmt || r.price) || 0,
         })),
         storeLocation: store,
-      });
+      }, { timeout: 120000 });
       setStockCheckData(res.data);
     } catch (err) {
       console.error('Stock balance check failed:', err);
@@ -305,11 +336,12 @@ export default function SalesImport() {
         notes:         `Manual Sales Entry${manualRef ? ' — ' + manualRef : ''}`,
         reference:     manualRef || `Manual Entry — ${new Date().toLocaleDateString()}`,
         saleDate:      manualDate,
-      });
+      }, { timeout: 120000 });
       setManualOpen(false);
       setResult({ success: true, data: res.data });
+      fetchImportedTasks();
     } catch (err) {
-      setManualError(err.response?.data?.message || 'Failed to submit sales.');
+      setManualError(getImportErrorMessage(err, 'Failed to submit sales.'));
     } finally { setManualLoading(false); }
   };
 
@@ -398,13 +430,14 @@ export default function SalesImport() {
         allowNegativeStock: true,
         notes:              `Imported via POS Sales Report (${voucherTag}) — ${selectedStore} (Negative Stock Approved)`,
         reference:          `${selectedVoucherType} POS Import — ${new Date().toLocaleDateString()}`,
-      });
+      }, { timeout: 120000 });
       setResult({ success: true, data: res.data });
       setFileData(null); setParsed(null); setStockCheckData(null);
+      fetchImportedTasks();
     } catch (err) {
       setResult({
         success:   false,
-        message:   err.response?.data?.message || 'Failed to import sales.',
+        message:   getImportErrorMessage(err, 'Failed to import sales.'),
         unmatched: err.response?.data?.unmatchedProducts || [],
       });
     } finally { setLoading(false); }
@@ -439,13 +472,14 @@ export default function SalesImport() {
         allowNegativeStock: true,
         notes:              `Imported via POS/Excel Report (${voucherTag}) — ${selectedStore} (Negative Stock Approved)`,
         reference:          `${selectedVoucherType} POS Import — ${new Date().toLocaleDateString()}`,
-      });
+      }, { timeout: 120000 });
       setResult({ success: true, data: res.data });
       setFileData(null); setStockCheckData(null);
+      fetchImportedTasks();
     } catch (err) {
       setResult({
         success:   false,
-        message:   err.response?.data?.message || 'Failed to import sales.',
+        message:   getImportErrorMessage(err, 'Failed to import sales.'),
         unmatched: err.response?.data?.unmatchedProducts || [],
       });
     } finally { setLoading(false); }
@@ -488,6 +522,64 @@ export default function SalesImport() {
       return matchesSearch && matchesStatus;
     });
   }, [result, soldSearch, statusFilter]);
+
+  const displayedImportedTasks = useMemo(() => {
+    const q = historySearch.trim().toLowerCase();
+    if (!q) return importedTasks;
+    return importedTasks.filter((rec) => {
+      const vNo = String(rec.voucherNo || rec.stockTransaction?.voucherNo || '').toLowerCase();
+      const ref = String(rec.reference || '').toLowerCase();
+      const store = String(rec.storeLocation || '').toLowerCase();
+      const user = String(rec.importedBy?.name || '').toLowerCase();
+      return vNo.includes(q) || ref.includes(q) || store.includes(q) || user.includes(q);
+    });
+  }, [importedTasks, historySearch]);
+
+  const handleViewImportedTask = async (record) => {
+    if (!record?._id) return;
+    setHistoryDetailLoading(record._id);
+    try {
+      const res = await api.get(`/transactions/sales-imports/${record._id}`);
+      const full = res.data;
+      const lines = Array.isArray(full?.lines) ? full.lines : [];
+      const rev = Number(full?.totalRevenue || 0);
+      const cogs = Number(full?.totalCOGS || 0);
+      const gp = Number(full?.grossProfit ?? (rev - cogs));
+      const margin = rev > 0 ? ((gp / rev) * 100).toFixed(1) + '%' : '0.0%';
+
+      setResult({
+        success: true,
+        fromHistory: true,
+        data: {
+          voucherNo: full.voucherNo || full.stockTransaction?.voucherNo || '',
+          storeLocation: full.storeLocation || full.stockTransaction?.storeLocation || 'Main Store',
+          summary: {
+            totalRevenue: rev,
+            totalCOGS: cogs,
+            grossProfit: gp,
+            profitMargin: margin,
+            totalSoldProducts: lines.length,
+          },
+          items: lines,
+          deductedStockDetails: lines
+            .filter((l) => l.matchStatus === 'direct_material' || l.ingredientsUsed?.length > 0)
+            .map((l) => ({
+              materialName: l.productName || l.articleName,
+              materialCode: l.productCode || l.articleCode,
+              storeLocation: l.storeLocation || full.storeLocation || 'Main Store',
+              openingBalance: l.openingBalance ?? l.availableStock ?? 0,
+              itemsSoldOut: l.quantitySold || 0,
+              stockBalance: l.stockBalance ?? l.remainingStock ?? l.finalStock ?? 0,
+              unit: l.uom || 'pcs',
+            })),
+        },
+      });
+    } catch (err) {
+      alert(getImportErrorMessage(err, 'Could not load imported task details.'));
+    } finally {
+      setHistoryDetailLoading(null);
+    }
+  };
 
   const resetAll = () => {
     setFileData(null); setParsed(null); setResult(null);
@@ -577,12 +669,13 @@ export default function SalesImport() {
         allowNegativeStock: true,
         notes:         `Imported via POS Photo / Image OCR (${selectedVoucherType === 'CrSV' ? 'CrSV' : 'CSV'}) — ${selectedStore}`,
         reference:     `POS Image Import — ${selectedVoucherType} — ${new Date().toLocaleDateString()}`,
-      });
+      }, { timeout: 120000 });
       setResult({ success: true, data: res.data });
       setImageOcrOpen(false);
       setStockCheckData(null);
+      fetchImportedTasks();
     } catch (err) {
-      setOcrError(err.response?.data?.message || 'Import failed.');
+      setOcrError(getImportErrorMessage(err, 'Import failed.'));
     } finally { setLoading(false); }
   };
 
@@ -590,87 +683,83 @@ export default function SalesImport() {
      RENDER
   ════════════════════════════════════════════════════════════════ */
   return (
-    <div className="space-y-6 pb-8">
+    <div className="space-y-4 pb-8">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-bold tracking-tight text-ink-900 flex items-center gap-2.5">
-          <UploadCloud className="h-7 w-7 text-blue-600" />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-bold tracking-tight text-ink-900 flex items-center gap-2">
+          <UploadCloud className="h-6 w-6 text-blue-600" />
           POS Sales Import
         </h1>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700">
+          <Clock size={13} className="text-blue-600" />
+          {importedTasks.length} Imported Task{importedTasks.length !== 1 ? 's' : ''}
+        </span>
       </div>
 
       <Card>
 
-        {/* ── 1. Upload Zone (no file yet) ── */}
-        {!fileData && !result?.success && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <label className="group cursor-pointer relative overflow-hidden rounded-2xl border-2 border-dashed border-blue-200 bg-gradient-to-br from-blue-50 to-indigo-50 hover:border-blue-400 hover:shadow-lg transition-all duration-200 p-8 flex flex-col items-center text-center">
+        {/* ── 1. Minimized Import Form & Icon Buttons Bar ── */}
+        {!fileData && (
+          <div className={`grid grid-cols-1 md:grid-cols-3 gap-2.5 ${result ? 'mb-4 pb-4 border-b border-ink-100' : ''}`}>
+            {/* Card A — Upload POS File (Minimized) */}
+            <label className="group cursor-pointer rounded-xl border border-dashed border-blue-300 bg-blue-50/60 hover:bg-blue-50 hover:border-blue-400 transition px-3.5 py-2.5 flex items-center justify-between gap-3">
               <input type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={handleFileUpload} />
-              <div className="h-14 w-14 rounded-2xl bg-blue-600 flex items-center justify-center text-white mb-4 shadow-md group-hover:scale-105 transition-transform">
-                <UploadCloud size={28} />
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="h-9 w-9 shrink-0 rounded-lg bg-blue-600 flex items-center justify-center text-white shadow-xs group-hover:scale-105 transition-transform">
+                  <UploadCloud size={18} />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-ink-900 truncate">Upload POS File</p>
+                  <p className="text-[11px] text-ink-500 truncate">.xlsx / .xls / .csv · CNET auto</p>
+                </div>
               </div>
-              <p className="text-base font-extrabold text-ink-900 mb-1">Upload POS File</p>
-              <p className="text-xs text-ink-500 mb-3 leading-relaxed">
-                Drop your <span className="font-semibold text-ink-700">.xlsx / .xls / .csv</span> POS export here.<br />
-                NOBIR / CNET format auto-detected.
-              </p>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 text-white px-5 py-2 text-xs font-bold shadow group-hover:bg-blue-700 transition">
-                <UploadCloud size={13} /> Select POS File
-              </span>
-              <span className="mt-3 inline-flex items-center gap-1 rounded-full bg-blue-100 border border-blue-200 text-blue-700 text-[10px] font-semibold px-2.5 py-0.5">
-                <Zap size={10} /> No column mapping needed
+              <span className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-blue-600 text-white px-2.5 py-1.5 text-[11px] font-bold shadow-xs group-hover:bg-blue-700 transition">
+                <UploadCloud size={12} /> Select
               </span>
             </label>
 
-            {/* Card B — Manual Entry */}
+            {/* Card B — Manual Entry (Minimized) */}
             <button
               type="button"
               onClick={openManual}
-              className="group relative overflow-hidden rounded-2xl border-2 border-dashed border-emerald-200 bg-gradient-to-br from-emerald-50 to-teal-50 hover:border-emerald-400 hover:shadow-lg transition-all duration-200 p-8 flex flex-col items-center text-center"
+              className="group rounded-xl border border-dashed border-emerald-300 bg-emerald-50/60 hover:bg-emerald-50 hover:border-emerald-400 transition px-3.5 py-2.5 flex items-center justify-between gap-3 text-left"
             >
-              <div className="h-14 w-14 rounded-2xl bg-emerald-600 flex items-center justify-center text-white mb-4 shadow-md group-hover:scale-105 transition-transform">
-                <PenLine size={26} />
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="h-9 w-9 shrink-0 rounded-lg bg-emerald-600 flex items-center justify-center text-white shadow-xs group-hover:scale-105 transition-transform">
+                  <PenLine size={18} />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-ink-900 truncate">Enter Sales Manually</p>
+                  <p className="text-[11px] text-ink-500 truncate">Code, qty &amp; amount</p>
+                </div>
               </div>
-              <p className="text-base font-extrabold text-ink-900 mb-1">Enter Sales Manually</p>
-              <p className="text-xs text-ink-500 mb-3 leading-relaxed">
-                Type in article codes, names, quantities<br />
-                and amounts — same POS format.
-              </p>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 text-white px-5 py-2 text-xs font-bold shadow group-hover:bg-emerald-700 transition">
-                <PenLine size={13} /> Open Entry Form
-              </span>
-              <span className="mt-3 inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-200 text-emerald-700 text-[10px] font-semibold px-2.5 py-0.5">
-                ✦ Great for testing or corrections
+              <span className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-emerald-600 text-white px-2.5 py-1.5 text-[11px] font-bold shadow-xs group-hover:bg-emerald-700 transition">
+                <PenLine size={12} /> Entry
               </span>
             </button>
 
-            {/* Card C — Scan / Photo Image */}
-            <div className="group relative overflow-hidden rounded-2xl border-2 border-dashed border-violet-200 bg-gradient-to-br from-violet-50 to-purple-50 hover:border-violet-400 hover:shadow-lg transition-all duration-200 p-8 flex flex-col items-center text-center col-span-1 sm:col-span-2">
-              <div className="h-14 w-14 rounded-2xl bg-violet-600 flex items-center justify-center text-white mb-4 shadow-md group-hover:scale-105 transition-transform">
-                <ScanLine size={26} />
+            {/* Card C — Scan / Photo Image (Minimized) */}
+            <div className="rounded-xl border border-dashed border-violet-300 bg-violet-50/60 hover:bg-violet-50 hover:border-violet-400 transition px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="h-9 w-9 shrink-0 rounded-lg bg-violet-600 flex items-center justify-center text-white shadow-xs">
+                  <ScanLine size={18} />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-ink-900 truncate">Scan POS Report</p>
+                  <p className="text-[11px] text-ink-500 truncate">OCR photo / image</p>
+                </div>
               </div>
-              <p className="text-base font-extrabold text-ink-900 mb-1">Scan POS Report (Photo / Image)</p>
-              <p className="text-xs text-ink-500 mb-3 leading-relaxed">
-                Take a photo or upload an image of your POS report.<br />
-                AI reads article codes, quantities and amounts automatically.
-              </p>
-              <div className="flex items-center gap-2">
-                {/* Upload image file */}
-                <label className="cursor-pointer inline-flex items-center gap-1.5 rounded-full bg-violet-600 text-white px-4 py-2 text-xs font-bold shadow hover:bg-violet-700 transition">
-                  <UploadCloud size={13} /> Upload Image
+              <div className="flex items-center gap-1.5 shrink-0">
+                <label className="cursor-pointer inline-flex items-center gap-1 rounded-lg bg-violet-600 text-white px-2.5 py-1.5 text-[11px] font-bold shadow-xs hover:bg-violet-700 transition" title="Upload POS Image">
+                  <UploadCloud size={12} /> Image
                   <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageOcr} />
                 </label>
-                {/* Camera capture */}
-                <label className="cursor-pointer inline-flex items-center gap-1.5 rounded-full bg-violet-700 text-white px-4 py-2 text-xs font-bold shadow hover:bg-violet-800 transition">
-                  <Camera size={13} /> Take Photo
+                <label className="cursor-pointer inline-flex items-center gap-1 rounded-lg bg-violet-700 text-white px-2.5 py-1.5 text-[11px] font-bold shadow-xs hover:bg-violet-800 transition" title="Take Photo">
+                  <Camera size={12} /> Photo
                   <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleImageOcr} />
                 </label>
               </div>
-              <span className="mt-3 inline-flex items-center gap-1 rounded-full bg-violet-100 border border-violet-200 text-violet-700 text-[10px] font-semibold px-2.5 py-0.5">
-                ✦ Powered by OCR — auto-detects product lines
-              </span>
             </div>
-
           </div>
         )}
 
@@ -1410,6 +1499,183 @@ export default function SalesImport() {
         )}
 
       </Card>
+
+      {/* ── 5. List of Imported POS Tasks Below the Form ── */}
+      {!fileData && (
+        <Card>
+          <div className="space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+              <div>
+                <h2 className="text-sm font-bold text-ink-900 flex items-center gap-2">
+                  <FileSpreadsheet className="h-4 w-4 text-blue-600" />
+                  Imported POS Tasks ({displayedImportedTasks.length})
+                </h2>
+                <p className="text-[11px] text-ink-500">
+                  Recent completed POS &amp; sales imports — click any task to inspect items and stock deductions.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="relative">
+                  <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-ink-400" />
+                  <input
+                    type="text"
+                    value={historySearch}
+                    onChange={(e) => setHistorySearch(e.target.value)}
+                    placeholder="Search voucher, store, user…"
+                    className="rounded-lg border border-ink-200 pl-8 pr-7 py-1.5 text-xs outline-none focus:border-blue-500 w-48 sm:w-56"
+                  />
+                  {historySearch && (
+                    <button
+                      type="button"
+                      onClick={() => setHistorySearch('')}
+                      className="absolute right-2 top-2 text-ink-400 hover:text-ink-600"
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={fetchImportedTasks}
+                  disabled={importedTasksLoading}
+                  className="inline-flex items-center gap-1 rounded-lg border border-ink-200 bg-white hover:bg-ink-50 px-2.5 py-1.5 text-xs font-semibold text-ink-700 transition"
+                >
+                  <RefreshCw size={12} className={importedTasksLoading ? 'animate-spin' : ''} />
+                  Refresh
+                </button>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto rounded-xl border border-ink-200 bg-white">
+              <table className="min-w-full text-xs divide-y divide-ink-100">
+                <thead className="bg-ink-100/80 font-bold text-ink-700 text-[11px]">
+                  <tr>
+                    <th className="px-3 py-2 text-left">#</th>
+                    <th className="px-3 py-2 text-left">Voucher No</th>
+                    <th className="px-3 py-2 text-left">Imported At</th>
+                    <th className="px-3 py-2 text-left">Reference / Source</th>
+                    <th className="px-3 py-2 text-left">Store</th>
+                    <th className="px-3 py-2 text-center">Items</th>
+                    <th className="px-3 py-2 text-right">Revenue (ETB)</th>
+                    <th className="px-3 py-2 text-right">COGS (ETB)</th>
+                    <th className="px-3 py-2 text-right">Gross Profit (ETB)</th>
+                    <th className="px-3 py-2 text-left">Imported By</th>
+                    <th className="px-3 py-2 text-center">Status</th>
+                    <th className="px-3 py-2 text-center">View</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-ink-50 text-ink-700">
+                  {importedTasksLoading && importedTasks.length === 0 ? (
+                    <tr>
+                      <td colSpan={12} className="px-4 py-8 text-center text-ink-400">
+                        <RefreshCw size={18} className="animate-spin mx-auto mb-1.5 text-blue-500" />
+                        Loading imported tasks…
+                      </td>
+                    </tr>
+                  ) : displayedImportedTasks.length === 0 ? (
+                    <tr>
+                      <td colSpan={12} className="px-4 py-8 text-center text-ink-400">
+                        No imported POS tasks found yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    displayedImportedTasks.map((rec, idx) => {
+                      const vNo = rec.voucherNo || rec.stockTransaction?.voucherNo || '—';
+                      const isLatestSuccess = Boolean(
+                        result?.success && result?.data?.voucherNo && vNo === result.data.voucherNo
+                      );
+                      const isCredit = rec.source === 'credit_sale' || /^CrSV/i.test(vNo);
+                      const rev = Number(rec.totalRevenue || 0);
+                      const cogs = Number(rec.totalCOGS || 0);
+                      const gp = Number(rec.grossProfit ?? (rev - cogs));
+                      const dt = rec.createdAt || rec.importDate || rec.saleDate;
+
+                      return (
+                        <tr
+                          key={rec._id}
+                          onClick={() => handleViewImportedTask(rec)}
+                          className={`cursor-pointer transition-colors ${
+                            isLatestSuccess
+                              ? 'bg-emerald-50/70 hover:bg-emerald-100/60'
+                              : 'hover:bg-blue-50/30'
+                          }`}
+                        >
+                          <td className="px-3 py-2 font-mono text-[11px] text-ink-400">{idx + 1}</td>
+                          <td className="px-3 py-2 whitespace-nowrap">
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                className={`font-mono font-bold px-2 py-0.5 rounded text-[11px] ${
+                                  isCredit
+                                    ? 'bg-indigo-100 text-indigo-800 border border-indigo-200'
+                                    : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                }`}
+                              >
+                                {vNo}
+                              </span>
+                              {isLatestSuccess && (
+                                <span className="text-[10px] font-bold bg-emerald-600 text-white px-1.5 py-0.5 rounded-full">
+                                  New
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-3 py-2 whitespace-nowrap font-mono text-[11px] text-ink-600">
+                            {dt ? new Date(dt).toLocaleString() : '—'}
+                          </td>
+                          <td className="px-3 py-2 max-w-[200px] truncate font-medium text-ink-800" title={rec.reference || rec.notes || ''}>
+                            {rec.reference || rec.source || 'POS Import'}
+                          </td>
+                          <td className="px-3 py-2 whitespace-nowrap text-ink-700 font-semibold">
+                            {rec.storeLocation || rec.stockTransaction?.storeLocation || 'Main Store'}
+                          </td>
+                          <td className="px-3 py-2 text-center">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                              {rec.itemsCount ?? rec.lines?.length ?? 0}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono font-bold text-blue-700 whitespace-nowrap">
+                            {fmt(rev)}
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono text-orange-700 whitespace-nowrap">
+                            {fmt(cogs)}
+                          </td>
+                          <td className={`px-3 py-2 text-right font-mono font-bold whitespace-nowrap ${gp >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
+                            {fmt(gp)}
+                          </td>
+                          <td className="px-3 py-2 whitespace-nowrap text-ink-700">
+                            {rec.importedBy?.name || 'System'}
+                          </td>
+                          <td className="px-3 py-2 text-center whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                              <CheckCircle2 size={10} />
+                              {rec.stockTransaction?.status || 'posted'}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2 text-center" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              onClick={() => handleViewImportedTask(rec)}
+                              disabled={historyDetailLoading === rec._id}
+                              className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 px-2.5 py-1 text-[11px] font-bold transition disabled:opacity-50"
+                            >
+                              {historyDetailLoading === rec._id ? (
+                                <RefreshCw size={11} className="animate-spin" />
+                              ) : (
+                                <Eye size={11} />
+                              )}
+                              Items
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </Card>
+      )}
 
       {/* ══ OCR Image Review Modal ══ */}
       {imageOcrOpen && (

@@ -11,6 +11,7 @@ import WorkflowBadge from '../components/ui/WorkflowBadge';
 import ThermalBillModal from '../components/sales/ThermalBillModal';
 import ApproveModal from '../components/ui/ApproveModal';
 import PrivilegeWarningModal from '../components/ui/PrivilegeWarningModal';
+import VoidReasonModal from '../components/ui/VoidReasonModal';
 import AttachmentUploader, { AttachmentViewer } from '../components/ui/AttachmentUploader';
 import DateRangeDropdown from '../components/common/DateRangeDropdown';
 import {
@@ -123,6 +124,11 @@ export default function SalesMarketingSubsystem() {
   const [approveLoading, setApproveLoading] = useState(false);
   const [privWarning, setPrivWarning] = useState(null);
   const [approveError, setApproveError] = useState(null);
+
+  // Bulk Selection & Void State (Cash Sales, Credit Sales, Zeroing Vouchers)
+  const [selectedVoucherIds, setSelectedVoucherIds] = useState(new Set());
+  const [voidPrompt, setVoidPrompt] = useState(null);
+  const [voidLoading, setVoidLoading] = useState(false);
 
   // Credit Collection Modal State
   const [collectModalOpen, setCollectModalOpen] = useState(false);
@@ -390,6 +396,84 @@ export default function SalesMarketingSubsystem() {
     dateFrom,
     dateTo,
   ]);
+
+  // Reset bulk selection when switching tabs
+  useEffect(() => {
+    setSelectedVoucherIds(new Set());
+  }, [activeTab]);
+
+  // Prune selection if filtered rows change
+  useEffect(() => {
+    if (!selectedVoucherIds.size) return;
+    const validIds = new Set(filteredList.map((r) => String(r._id)));
+    setSelectedVoucherIds((prev) => {
+      const next = new Set([...prev].filter((id) => validIds.has(String(id))));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [filteredList, selectedVoucherIds.size]);
+
+  const selectedVouchers = useMemo(
+    () => filteredList.filter((r) => selectedVoucherIds.has(String(r._id))),
+    [filteredList, selectedVoucherIds]
+  );
+
+  const allFilteredSelected =
+    filteredList.length > 0 &&
+    filteredList.every((r) => selectedVoucherIds.has(String(r._id)));
+
+  const toggleSelectAllVouchers = (checked) => {
+    const next = new Set(selectedVoucherIds);
+    if (checked) {
+      filteredList.forEach((r) => next.add(String(r._id)));
+    } else {
+      filteredList.forEach((r) => next.delete(String(r._id)));
+    }
+    setSelectedVoucherIds(next);
+  };
+
+  const toggleSelectVoucher = (id) => {
+    const sid = String(id);
+    setSelectedVoucherIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(sid)) next.delete(sid);
+      else next.add(sid);
+      return next;
+    });
+  };
+
+  const handleBulkVoidVouchers = () => {
+    if (!selectedVouchers.length) return;
+    const moduleKey = activeTab === 'credit-sales' ? 'creditSales' : 'cashSales';
+    const priv = checkActionPrivilege('void', null, moduleKey);
+    if (!priv.allowed) {
+      setPrivWarning(priv);
+      return;
+    }
+    const ids = selectedVouchers.map((r) => r._id);
+    setVoidPrompt({
+      ids,
+      title: `Void ${ids.length} Selected Voucher(s)`,
+      description: `Please enter your passkey and the reason why you are voiding ${ids.length} selected voucher(s). Stock will be reversed automatically.`,
+    });
+  };
+
+  const confirmBulkVoidVouchers = async (reason, password) => {
+    if (!voidPrompt?.ids?.length) return;
+    setVoidLoading(true);
+    try {
+      await api.delete('/transactions/bulk', {
+        data: { ids: voidPrompt.ids, reason, password },
+      });
+      setVoidPrompt(null);
+      setSelectedVoucherIds(new Set());
+      fetchTransactions();
+    } catch (err) {
+      setVoidPrompt(null);
+      alert(err.response?.data?.message || 'Bulk void failed.');
+    } finally {
+      setVoidLoading(false);
+    }
+  };
 
   // Tab Breadcrumb & Title definitions
   const tabTitles = {
@@ -663,8 +747,9 @@ export default function SalesMarketingSubsystem() {
   };
 
   // Export to Excel / CSV
-  const handleExportCSV = () => {
-    if (filteredList.length === 0) {
+  const handleExportCSV = (customRows = null) => {
+    const rowsSource = Array.isArray(customRows) ? customRows : filteredList;
+    if (rowsSource.length === 0) {
       alert('No sales vouchers available to export.');
       return;
     }
@@ -686,7 +771,7 @@ export default function SalesMarketingSubsystem() {
       'Route',
     ];
 
-    const rows = filteredList.map((t) => {
+    const rows = rowsSource.map((t) => {
       const itemsList = Array.isArray(t.items) && t.items.length > 0
         ? t.items.map((i) => `${i.material?.name || 'Item'} (${i.quantity})`).join('; ')
         : `${t.material?.name || 'Item'} (${t.quantity || 1})`;
@@ -839,7 +924,7 @@ export default function SalesMarketingSubsystem() {
           {/* "Export" Action Tile */}
           <button
             type="button"
-            onClick={handleExportCSV}
+            onClick={() => handleExportCSV()}
             className="flex-1 flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 transition duration-150 shadow-xs active:scale-95"
             title="Export CSV"
           >
@@ -969,11 +1054,68 @@ export default function SalesMarketingSubsystem() {
 
       {/* TAB 1, 2, 3: Voucher Data Grid (Cash Sales, Credit Sales, Zeroing) */}
       {['cash-sales', 'credit-sales', 'zeroing-voucher'].includes(activeTab) && (
-        <div className="bg-white rounded-xl border border-slate-200/90 shadow-xs overflow-hidden flex flex-col justify-between min-h-[380px]">
+        <div className="space-y-2.5">
+          {selectedVouchers.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-blue-50 border border-blue-200 px-4 py-2 text-blue-900 text-xs font-semibold">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span>{selectedVouchers.length} voucher(s) selected</span>
+                <span className="text-blue-300">|</span>
+                <span className="font-mono font-bold text-blue-950">
+                  Total: {formatETB(selectedVouchers.reduce((s, r) => s + Number(r.totalRevenue || r.totalAmount || 0), 0))}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setSelectedVoucherIds(new Set())}
+                  className="px-2.5 py-1 rounded-lg border border-blue-200 bg-white hover:bg-blue-50 text-blue-700 transition cursor-pointer"
+                >
+                  Clear Selection
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleExportCSV(selectedVouchers)}
+                  className="px-3 py-1 rounded-lg border border-blue-300 bg-white hover:bg-blue-100 text-blue-800 font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer"
+                >
+                  <Download size={13} /> Export Selected ({selectedVouchers.length})
+                </button>
+                {(() => {
+                  const moduleKey = activeTab === 'credit-sales' ? 'creditSales' : 'cashSales';
+                  const voidPriv = checkActionPrivilege('void', null, moduleKey);
+                  return (
+                    <button
+                      type="button"
+                      onClick={handleBulkVoidVouchers}
+                      title={voidPriv.allowed ? 'Void selected vouchers' : voidPriv.message}
+                      className={`px-3 py-1 rounded-lg font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer ${
+                        voidPriv.allowed
+                          ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                          : 'bg-rose-50 text-rose-700 border border-dashed border-rose-300'
+                      }`}
+                    >
+                      {voidPriv.allowed ? <Ban size={13} /> : <Lock size={12} />}
+                      <span>Void Selected ({selectedVouchers.length})</span>
+                    </button>
+                  );
+                })()}
+              </div>
+            </div>
+          )}
+
+          <div className="bg-white rounded-xl border border-slate-200/90 shadow-xs overflow-hidden flex flex-col justify-between min-h-[380px]">
           <div className="overflow-x-auto flex-1">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-bold text-[10.5px] uppercase tracking-wider select-none">
+                  <th className="py-2.5 px-2.5 w-9 text-center">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all vouchers"
+                      checked={allFilteredSelected}
+                      onChange={(e) => toggleSelectAllVouchers(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                    />
+                  </th>
                   <th className="py-2.5 px-3 w-10 text-center">...</th>
                   <th className="py-2.5 px-3 whitespace-nowrap">Code</th>
                   <th className="py-2.5 px-3 whitespace-nowrap">Issued Date</th>
@@ -996,14 +1138,14 @@ export default function SalesMarketingSubsystem() {
               <tbody className="divide-y divide-slate-100 font-mono text-[11px]">
                 {loading ? (
                   <tr>
-                    <td colSpan={17} className="py-12 text-center text-slate-400 font-sans">
+                    <td colSpan={activeTab === 'credit-sales' ? 18 : 17} className="py-12 text-center text-slate-400 font-sans">
                       <RefreshCw size={24} className="animate-spin mx-auto mb-2 text-blue-500" />
                       <span>Loading documents...</span>
                     </td>
                   </tr>
                 ) : filteredList.length === 0 ? (
                   <tr>
-                    <td colSpan={17} className="py-12 text-center text-slate-400 font-sans">
+                    <td colSpan={activeTab === 'credit-sales' ? 18 : 17} className="py-12 text-center text-slate-400 font-sans">
                       <FileText size={30} className="mx-auto mb-2 text-slate-300" />
                       <p className="font-semibold text-slate-600">No {tabTitles[activeTab]} found</p>
                       <p className="text-xs text-slate-400 mt-0.5">Try clearing filters or creating a new voucher.</p>
@@ -1024,6 +1166,7 @@ export default function SalesMarketingSubsystem() {
                     const grand = Number(row.totalRevenue || row.totalAmount || 0);
                     const vat = Number(row.vatAmount || 0);
                     const isVoidRow = row.status === 'voided' || row.isVoided || Boolean(row.deletedAt);
+                    const isRowSelected = selectedVoucherIds.has(String(row._id));
 
                     return (
                       <tr
@@ -1031,13 +1174,30 @@ export default function SalesMarketingSubsystem() {
                         className={`transition cursor-pointer ${
                           isVoidRow
                             ? 'bg-rose-50/40 text-rose-600 line-through decoration-rose-500 hover:bg-rose-50/70'
-                            : 'hover:bg-blue-50/40'
+                            : isRowSelected
+                              ? 'bg-blue-50/60 hover:bg-blue-50/80'
+                              : 'hover:bg-blue-50/40'
                         }`}
                         onClick={() => {
                           setSelectedVoucher(row);
                           setDetailModalOpen(true);
                         }}
                       >
+                        {/* Selection Checkbox Column */}
+                        <td
+                          className="py-2 px-2.5 text-center no-underline"
+                          style={{ textDecoration: 'none' }}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <input
+                            type="checkbox"
+                            aria-label={`Select voucher ${row.voucherNo || row._id}`}
+                            checked={isRowSelected}
+                            onChange={() => toggleSelectVoucher(row._id)}
+                            className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                          />
+                        </td>
+
                         {/* Action Menu Column (Orange button like in screenshot) */}
                         <td className="py-2 px-2 text-center no-underline" style={{ textDecoration: 'none' }} onClick={(e) => e.stopPropagation()}>
                           <button
@@ -1222,6 +1382,7 @@ export default function SalesMarketingSubsystem() {
                 return (
                   <tfoot className="bg-slate-50/95 border-t-2 border-slate-200 font-mono text-[11px] font-bold text-slate-900">
                     <tr>
+                      <td className="py-2.5 px-2.5 border-r border-slate-100" />
                       <td className="py-2.5 px-3 border-r border-slate-100" />
                       <td className="py-2.5 px-3 whitespace-nowrap border-r border-slate-100 font-sans">
                         Count: {filteredList.length}
@@ -1244,6 +1405,7 @@ export default function SalesMarketingSubsystem() {
                 );
               })()}
             </table>
+          </div>
           </div>
         </div>
       )}
@@ -2286,6 +2448,15 @@ export default function SalesMarketingSubsystem() {
         message={privWarning?.message}
         privilegeKey={privWarning?.privilegeKey}
         actionLabel={privWarning?.actionLabel}
+      />
+
+      <VoidReasonModal
+        open={Boolean(voidPrompt)}
+        onClose={() => !voidLoading && setVoidPrompt(null)}
+        onConfirm={confirmBulkVoidVouchers}
+        title={voidPrompt?.title}
+        description={voidPrompt?.description}
+        loading={voidLoading}
       />
     </div>
   );

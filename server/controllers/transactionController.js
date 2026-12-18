@@ -1889,6 +1889,142 @@ const findMatchingStockItem = async (codeStr, nameStr) => {
   };
 };
 
+// ── BATCH HELPER: Preload RawMaterials & Products once for fast O(1) matching ──
+const createBatchStockMatcher = async () => {
+  const Product = require('../models/Product');
+  const RawMaterial = require('../models/RawMaterial');
+
+  const [allMaterials, allProducts] = await Promise.all([
+    RawMaterial.find({ deletedAt: null }).lean(),
+    Product.find({ isActive: true, deletedAt: null })
+      .populate({ path: 'ingredients.material', model: 'RawMaterial' })
+      .lean(),
+  ]);
+
+  const normCodeKey = (val) => String(val || '').trim().replace(/-+$/, '').toLowerCase();
+  const cleanLookupCode = (val) => String(val || '').trim().replace(/[-_\s]+$/, '').trim().toLowerCase();
+
+  const materialById = new Map();
+  const materialByCode = new Map();
+  const materialByBarcode = new Map();
+  const materialByName = new Map();
+
+  for (const m of allMaterials) {
+    materialById.set(String(m._id), m);
+    const ck = normCodeKey(m.code);
+    if (ck && !materialByCode.has(ck)) materialByCode.set(ck, m);
+    const bk = String(m.barcode || '').trim().toLowerCase();
+    if (bk && !materialByBarcode.has(bk)) materialByBarcode.set(bk, m);
+    const nk = String(m.name || '').trim().toLowerCase();
+    if (nk && !materialByName.has(nk)) materialByName.set(nk, m);
+  }
+
+  const productByCode = new Map();
+  const productByName = new Map();
+
+  for (const p of allProducts) {
+    const ck = normCodeKey(p.code);
+    if (ck && !productByCode.has(ck)) productByCode.set(ck, p);
+    const nk = String(p.name || '').trim().toLowerCase();
+    if (nk && !productByName.has(nk)) productByName.set(nk, p);
+  }
+
+  const matchItem = (codeStr, nameStr) => {
+    const normCode = (codeStr || '').trim();
+    const cleanCode = cleanLookupCode(normCode);
+    const normName = (nameStr || '').trim();
+    const nameKey = normName.toLowerCase();
+    const codeKey = cleanCode || normCode.toLowerCase();
+
+    let material = null;
+    if (normCode) {
+      material = materialByCode.get(codeKey) || materialByBarcode.get(codeKey) || null;
+    }
+
+    let product = null;
+    if (normCode) {
+      product = productByCode.get(codeKey) || null;
+    }
+
+    if (product && Array.isArray(product.ingredients) && product.ingredients.length > 0) {
+      return {
+        type: 'recipe_product',
+        product,
+        material: null,
+        ingredients: product.ingredients,
+      };
+    }
+
+    if (material) {
+      return {
+        type: 'direct_material',
+        product: product || null,
+        material,
+        ingredients: [],
+      };
+    }
+
+    if (normName) {
+      product = productByName.get(nameKey) || null;
+      if (product && Array.isArray(product.ingredients) && product.ingredients.length > 0) {
+        return {
+          type: 'recipe_product',
+          product,
+          material: null,
+          ingredients: product.ingredients,
+        };
+      }
+
+      material = materialByName.get(nameKey) || null;
+      if (material) {
+        return {
+          type: 'direct_material',
+          product: product || null,
+          material,
+          ingredients: [],
+        };
+      }
+    }
+
+    if (normCode || normName) {
+      const term = codeKey || nameKey;
+      material =
+        allMaterials.find((m) => {
+          const mc = String(m.code || '').toLowerCase();
+          const mn = String(m.name || '').toLowerCase();
+          return mc.startsWith(term) || mn.startsWith(term);
+        }) || null;
+
+      if (material) {
+        return {
+          type: 'direct_material',
+          product: null,
+          material,
+          ingredients: [],
+        };
+      }
+    }
+
+    if (product) {
+      return {
+        type: 'product_no_recipe',
+        product,
+        material: null,
+        ingredients: [],
+      };
+    }
+
+    return {
+      type: 'unmatched',
+      product: null,
+      material: null,
+      ingredients: [],
+    };
+  };
+
+  return { matchItem, materialById };
+};
+
 // ── POST /api/transactions/check-sales-stock ─────────────────────────
 // Pre-checks imported sales lines against real stock balances by item code and name
 const checkSalesStock = asyncHandler(async (req, res) => {
@@ -1901,7 +2037,10 @@ const checkSalesStock = asyncHandler(async (req, res) => {
   const RawMaterial = require('../models/RawMaterial');
   const { getStoreStock, normalizeStore, isNegativeStockAllowed } = require('../utils/stockBalanceHelper');
   const targetStore = normalizeStore(storeLocation);
-  const allowNegative = await isNegativeStockAllowed();
+  const [, { matchItem, materialById }] = await Promise.all([
+    isNegativeStockAllowed(),
+    createBatchStockMatcher(),
+  ]);
 
   let matchedCount = 0;
   let unmatchedCount = 0;
@@ -1920,7 +2059,7 @@ const checkSalesStock = asyncHandler(async (req, res) => {
 
     if (!codeStr && !nameStr) continue;
 
-    const match = await findMatchingStockItem(codeStr, nameStr);
+    const match = matchItem(codeStr, nameStr);
 
     let stockInfo = {
       isMatched: false,
@@ -1990,8 +2129,12 @@ const checkSalesStock = asyncHandler(async (req, res) => {
 
       for (const ing of match.ingredients) {
         let mat = ing.material;
-        if (!mat && ing._doc?.material) {
-          mat = await RawMaterial.findById(ing._doc.material).lean();
+        if (mat && typeof mat === 'object' && mat._id) {
+          // already populated
+        } else if (mat) {
+          mat = materialById.get(String(mat)) || null;
+        } else if (ing._doc?.material) {
+          mat = materialById.get(String(ing._doc.material)) || await RawMaterial.findById(ing._doc.material).lean();
         }
         if (!mat) continue;
 
@@ -2101,11 +2244,11 @@ const importSales = asyncHandler(async (req, res) => {
     throw new Error('No sales data provided');
   }
 
-  const Product = require('../models/Product');
   const RawMaterial = require('../models/RawMaterial');
   const SalesRecord = require('../models/SalesRecord');
   const { getStoreStock, normalizeStore } = require('../utils/stockBalanceHelper');
   const targetStore = normalizeStore(storeLocation);
+  const { matchItem, materialById } = await createBatchStockMatcher();
 
   const materialDeductions = {};
   const saleLines = [];
@@ -2124,7 +2267,7 @@ const importSales = asyncHandler(async (req, res) => {
     const price = Number(unitPrice) || 0;
     const lineIngredients = [];
 
-    const match = await findMatchingStockItem(codeStr, nameStr);
+    const match = matchItem(codeStr, nameStr);
 
     if (match.type === 'recipe_product' && match.product) {
       const product = match.product;
@@ -2132,8 +2275,12 @@ const importSales = asyncHandler(async (req, res) => {
 
       for (const ing of match.ingredients) {
         let mat = ing.material;
-        if (!mat && ing._doc?.material) {
-          mat = await RawMaterial.findById(ing._doc.material).lean();
+        if (mat && typeof mat === 'object' && mat._id) {
+          // already populated
+        } else if (mat) {
+          mat = materialById.get(String(mat)) || null;
+        } else if (ing._doc?.material) {
+          mat = materialById.get(String(ing._doc.material)) || await RawMaterial.findById(ing._doc.material).lean();
         }
         if (!mat) continue;
 
@@ -2312,25 +2459,27 @@ const importSales = asyncHandler(async (req, res) => {
   // Create stock transaction and deduct from real balance
   let transaction = null;
   const resolvedItems = [];
-  for (const [matId, qty] of Object.entries(materialDeductions)) {
+  for (const [matId, rawQty] of Object.entries(materialDeductions)) {
+    const qty = Math.round(rawQty * 10000) / 10000;
     if (qty <= 0) continue;
-    const mat = await RawMaterial.findById(matId);
+    const safeQty = Math.max(0.001, qty);
+    const mat = materialById.get(matId) || await RawMaterial.findById(matId).lean();
     if (mat) {
       const avail = getStoreStock(mat, targetStore);
       resolvedItems.push({
         material: mat._id,
         materialName: mat.name,
         materialCode: mat.code,
-        quantity: qty,
+        quantity: safeQty,
         unit: mat.unit || 'Pcs',
         unitCost: mat.unitCost || 0,
-        totalCost: (mat.unitCost || 0) * qty,
+        totalCost: (mat.unitCost || 0) * safeQty,
         storeLocation: targetStore,
         openingBalance: avail,
         initialStock: avail,
-        itemsSoldOut: qty,
-        stockBalance: Math.round((avail - qty) * 10000) / 10000,
-        finalStock: Math.round((avail - qty) * 10000) / 10000,
+        itemsSoldOut: safeQty,
+        stockBalance: Math.round((avail - safeQty) * 10000) / 10000,
+        finalStock: Math.round((avail - safeQty) * 10000) / 10000,
         _doc: mat,
       });
     }
@@ -2467,6 +2616,53 @@ const importSales = asyncHandler(async (req, res) => {
     items: allSoldProducts,
     unmatchedProducts: notFound,
   });
+});
+
+// ── GET /api/transactions/sales-imports ──────────────────────────────
+// Returns recent imported POS sales batches (summary without heavy line arrays)
+const getSalesImports = asyncHandler(async (req, res) => {
+  const SalesRecord = require('../models/SalesRecord');
+  const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50));
+
+  const aggDocs = await SalesRecord.aggregate([
+    { $match: { deletedAt: null } },
+    { $sort: { createdAt: -1 } },
+    { $limit: limit },
+    {
+      $addFields: {
+        itemsCount: { $size: { $ifNull: ['$lines', []] } },
+      },
+    },
+    { $project: { lines: 0 } },
+  ]);
+
+  const populated = await SalesRecord.populate(aggDocs, [
+    { path: 'importedBy', select: 'name role email' },
+    { path: 'stockTransaction', select: 'voucherNo voucherType status storeLocation date deletedAt' },
+  ]);
+
+  const activeRecords = populated.filter(
+    (r) => !r.stockTransaction || (r.stockTransaction.status !== 'voided' && !r.stockTransaction.deletedAt)
+  );
+
+  res.json(activeRecords);
+});
+
+// ── GET /api/transactions/sales-imports/:id ──────────────────────────
+// Returns full line details for a specific imported POS sales batch
+const getSalesImportById = asyncHandler(async (req, res) => {
+  const SalesRecord = require('../models/SalesRecord');
+  const record = await SalesRecord.findOne({ _id: req.params.id, deletedAt: null })
+    .populate('importedBy', 'name role email')
+    .populate('stockTransaction', 'voucherNo voucherType status storeLocation date')
+    .lean();
+
+  if (!record) {
+    res.status(404);
+    throw new Error('Imported sales record not found');
+  }
+
+  res.json(record);
 });
 
 // ── POST /api/transactions/parse-image-sales ─────────────────────────
@@ -2776,6 +2972,8 @@ module.exports = {
   advanceTransaction,
   checkSalesStock,
   importSales,
+  getSalesImports,
+  getSalesImportById,
   parseImageSales,
   recordSalePayment,
   updateTransactionAttachments,

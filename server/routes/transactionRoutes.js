@@ -14,6 +14,8 @@ const {
   advanceTransaction,
   checkSalesStock,
   importSales,
+  getSalesImports,
+  getSalesImportById,
   recordSalePayment,
   updateTransactionAttachments,
 } = require('../controllers/transactionController');
@@ -29,6 +31,8 @@ const canEditVouchers = authorizeAnyPermission([['stockMovements', 'edit'], ['pu
 router.get('/next-voucher-no', canViewVouchers, getNextVoucherNo);
 router.get('/reconciliation', canViewVouchers, getReconciliationSummary);
 router.get('/summary', canViewVouchers, getVoucherSummary);
+router.get('/sales-imports', checkModuleEnabled('salesMarketing'), canViewVouchers, getSalesImports);
+router.get('/sales-imports/:id', checkModuleEnabled('salesMarketing'), canViewVouchers, getSalesImportById);
 router.get('/', canViewVouchers, getTransactions);
 router.post('/', canCreateVouchers, createTransaction);
 router.post('/check-sales-stock', checkModuleEnabled('salesMarketing'), authorizePermission('stockMovements', 'view'), checkSalesStock);
