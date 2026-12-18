@@ -20,6 +20,8 @@ const {
 const {
   buildRangeFilter,
   resolveTransactionDate,
+  getClientTimezoneOffset,
+  formatLocalDate,
 } = require('../utils/dateRangeHelper');
 
 // ── helpers ───────────────────────────────────────────────────────────
@@ -34,7 +36,7 @@ const verifyUserPassword = async (userId, password) => {
 };
 
 // ── Auto voucher number ───────────────────────────────────────────────
-const generateVoucherNo = async (voucherType) => {
+const getNextVoucherSeq = async (voucherType) => {
   const prefixes = {
     cash_grv: 'CGRV',
     credit_grv: 'CRGRV',
@@ -85,7 +87,11 @@ const generateVoucherNo = async (voucherType) => {
     }
   }
 
-  const nextSeq = maxNum + 1;
+  return { prefix, nextSeq: maxNum + 1 };
+};
+
+const generateVoucherNo = async (voucherType) => {
+  const { prefix, nextSeq } = await getNextVoucherSeq(voucherType);
   return `${prefix}-${String(nextSeq).padStart(5, '0')}`;
 };
 
@@ -96,7 +102,7 @@ const getNextVoucherNo = asyncHandler(async (req, res) => {
 });
 
 // ── Auto Fiscal Serial (FS) Number for Sales ──────────────────────────────
-const generateFsNo = async () => {
+const getNextFsSeq = async () => {
   const activeFilter = { deletedAt: null, status: { $ne: 'voided' }, isVoided: { $ne: true } };
   const highest = await StockTransaction.findOne({ ...activeFilter, fsNumber: { $gt: 0 } })
     .sort({ fsNumber: -1 })
@@ -133,6 +139,11 @@ const generateFsNo = async () => {
     }
   }
 
+  return nextFs;
+};
+
+const generateFsNo = async () => {
+  const nextFs = await getNextFsSeq();
   return {
     fsNo: `FS No.${String(nextFs).padStart(8, '0')}`,
     fsNumber: nextFs,
@@ -2235,10 +2246,19 @@ const checkSalesStock = asyncHandler(async (req, res) => {
 });
 
 // ── POST /api/transactions/import-sales ──────────────────────────────
-// Interlinks imported sales transactions with real stock balance, automatically
-// communicating with item code & name to deduct from real stock balances in real-time.
+// Interlinks imported sales transactions with real stock balance, splitting by
+// transaction/article code & issued/prepared date so each gets its own voucher
+// document and fiscal bill statement.
 const importSales = asyncHandler(async (req, res) => {
-  const { sales, notes, reference, saleDate, storeLocation = 'Main Store' } = req.body;
+  const {
+    sales,
+    notes,
+    reference,
+    saleDate,
+    storeLocation = 'Main Store',
+    splitByCodeAndDate = true,
+    taxRate: rawTaxRate = 15,
+  } = req.body;
   if (!sales || !sales.length) {
     res.status(400);
     throw new Error('No sales data provided');
@@ -2248,370 +2268,587 @@ const importSales = asyncHandler(async (req, res) => {
   const SalesRecord = require('../models/SalesRecord');
   const { getStoreStock, normalizeStore } = require('../utils/stockBalanceHelper');
   const targetStore = normalizeStore(storeLocation);
-  const { matchItem, materialById } = await createBatchStockMatcher();
+  const tzOffset = getClientTimezoneOffset(req);
+  const effectiveTaxRate = Number(rawTaxRate) >= 0 ? Number(rawTaxRate) : 15;
+  const shouldSplit = splitByCodeAndDate !== false && splitByCodeAndDate !== 'false';
 
-  const materialDeductions = {};
-  const saleLines = [];
-  const allSoldProducts = [];
-  const notFound = [];
+  const [{ matchItem, materialById }, cashSeqInfo, creditSeqInfo, nextFsStart] = await Promise.all([
+    createBatchStockMatcher(),
+    getNextVoucherSeq('cash_sale'),
+    getNextVoucherSeq('credit_sale'),
+    getNextFsSeq(),
+  ]);
 
-  for (const sale of sales) {
-    const { productName, productCode, quantity, revenue, unitPrice } = sale;
-    const nameStr = (productName || '').trim();
-    const codeStr = (productCode || '').trim();
+  let cashSeq = cashSeqInfo.nextSeq;
+  let creditSeq = creditSeqInfo.nextSeq;
+  let fsSeq = nextFsStart;
 
-    if (!nameStr && !codeStr) continue;
-
-    const qty = Math.max(0.001, Number(quantity) || 1);
-    const rev = Number(revenue) || 0;
-    const price = Number(unitPrice) || 0;
-    const lineIngredients = [];
-
-    const match = matchItem(codeStr, nameStr);
-
-    if (match.type === 'recipe_product' && match.product) {
-      const product = match.product;
-      let cogs = 0;
-
-      for (const ing of match.ingredients) {
-        let mat = ing.material;
-        if (mat && typeof mat === 'object' && mat._id) {
-          // already populated
-        } else if (mat) {
-          mat = materialById.get(String(mat)) || null;
-        } else if (ing._doc?.material) {
-          mat = materialById.get(String(ing._doc.material)) || await RawMaterial.findById(ing._doc.material).lean();
-        }
-        if (!mat) continue;
-
-        const matId = mat._id.toString();
-        const deductQty = ing.quantity * qty;
-        const ingCost = (mat.unitCost || 0) * deductQty;
-        cogs += ingCost;
-
-        const availStock = getStoreStock(mat, targetStore);
-        const remStock = Math.round((availStock - deductQty) * 10000) / 10000;
-
-        materialDeductions[matId] = (materialDeductions[matId] || 0) + deductQty;
-        lineIngredients.push({
-          materialId: mat._id,
-          materialName: mat.name,
-          materialCode: mat.code || '',
-          unit: mat.unit,
-          quantityUsed: deductQty,
-          unitCost: mat.unitCost || 0,
-          totalCost: ingCost,
-          storeLocation: targetStore,
-          openingBalance: availStock,
-          availableStock: availStock,
-          stockBalance: remStock,
-          remainingStock: remStock,
-          finalStock: remStock,
-        });
-      }
-
-      let lineRev = rev;
-      if (lineRev <= 0) {
-        if (price > 0) lineRev = price * qty;
-        else if (product.sellingPrice > 0) lineRev = product.sellingPrice * qty;
-      }
-      const lineSellingPrice = qty > 0 ? (lineRev / qty) : (product.sellingPrice || 0);
-
-      const recordLine = {
-        productName: product.name || nameStr,
-        productCode: product.code || codeStr,
-        articleCode: product.code || codeStr,
-        articleName: product.name || nameStr,
-        productId: product._id,
-        category: product.category || 'General',
-        parentCategory: product.parentCategory || 'Article',
-        uom: product.uom || 'Pcs',
-        quantitySold: qty,
-        sellingPrice: lineSellingPrice,
-        revenue: lineRev,
-        cogs,
-        grossProfit: lineRev - cogs,
-        matchStatus: lineIngredients.length > 0 ? 'recipe_deducted' : 'no_recipe',
-        ingredientsUsed: lineIngredients,
-        openingBalance: lineIngredients.length > 0 ? lineIngredients[0].openingBalance : null,
-        availableStock: lineIngredients.length > 0 ? lineIngredients[0].availableStock : null,
-        stockBalance: lineIngredients.length > 0 ? lineIngredients[0].stockBalance : null,
-        remainingStock: lineIngredients.length > 0 ? lineIngredients[0].remainingStock : null,
-        finalStock: lineIngredients.length > 0 ? lineIngredients[0].finalStock : null,
-        storeLocation: targetStore,
-      };
-
-      saleLines.push(recordLine);
-      allSoldProducts.push(recordLine);
-      continue;
+  // Running per-material balance in targetStore so consecutive split vouchers reflect exact sequential stock
+  const runningStoreStock = new Map();
+  const getRunningStock = (mat) => {
+    const id = String(mat._id);
+    if (!runningStoreStock.has(id)) {
+      runningStoreStock.set(id, getStoreStock(mat, targetStore));
     }
+    return runningStoreStock.get(id);
+  };
+  const deductRunningStock = (mat, qty) => {
+    const id = String(mat._id);
+    const before = getRunningStock(mat);
+    const after = Math.round((before - qty) * 10000) / 10000;
+    runningStoreStock.set(id, after);
+    return { before, after };
+  };
 
-    if (match.type === 'direct_material' && match.material) {
-      const material = match.material;
-      const matId = material._id.toString();
-      const ingCost = (material.unitCost || 0) * qty;
-      const available = getStoreStock(material, targetStore);
-      const remaining = Math.round((available - qty) * 10000) / 10000;
+  // Group sales lines by (voucherType, docCode || articleCode, issueDate)
+  const groupMap = new Map();
+  const fallbackDateObj = resolveTransactionDate(saleDate, req);
+  const fallbackDateKey = formatLocalDate(fallbackDateObj, tzOffset) || new Date().toISOString().slice(0, 10);
 
-      materialDeductions[matId] = (materialDeductions[matId] || 0) + qty;
-      lineIngredients.push({
-        materialId: material._id,
-        materialName: material.name,
-        materialCode: material.code || '',
-        unit: material.unit,
-        quantityUsed: qty,
-        unitCost: material.unitCost || 0,
-        totalCost: ingCost,
-        storeLocation: targetStore,
-        openingBalance: available,
-        availableStock: available,
-        stockBalance: remaining,
-        remainingStock: remaining,
-        finalStock: remaining,
+  sales.forEach((sale, idx) => {
+    const nameStr = (sale.productName || sale.name || '').trim();
+    const codeStr = (sale.productCode || sale.code || '').trim();
+    if (!nameStr && !codeStr) return;
+
+    const rowIsCredit =
+      (req.body.voucherType === 'credit_sale' ||
+        req.body.voucherCodePrefix === 'CrSV' ||
+        req.body.paymentType === 'credit') &&
+      req.body.voucherType !== 'auto'
+        ? true
+        : /^(CrSV|CRSV|credit)/i.test(sale.voucherCode || sale.voucherType || '');
+
+    const rowVoucherType = rowIsCredit ? 'credit_sale' : 'cash_sale';
+    const rawRowDate = sale.saleDate || sale.issueDate || sale.issuedDate || sale.preparedDate || saleDate || null;
+    const rowDateObj = rawRowDate ? resolveTransactionDate(rawRowDate, req) : fallbackDateObj;
+    const rowDateKey = formatLocalDate(rowDateObj, tzOffset) || fallbackDateKey;
+    const docCode = String(sale.docNo || sale.invoiceNo || sale.voucherNo || sale.receiptNo || '').trim();
+
+    const groupKey = shouldSplit
+      ? `${rowVoucherType}:::${(docCode || codeStr || nameStr || idx).toLowerCase()}:::${rowDateKey}`
+      : 'ALL';
+
+    if (!groupMap.has(groupKey)) {
+      groupMap.set(groupKey, {
+        groupKey,
+        voucherType: rowVoucherType,
+        docCode: docCode || codeStr || nameStr || `TXN-${idx + 1}`,
+        hasExplicitDocCode: Boolean(docCode),
+        dateObj: rowDateObj,
+        dateKey: rowDateKey,
+        customerName: String(sale.customerName || req.body.customerName || '').trim(),
+        customerTin: String(sale.tin || sale.customerTin || req.body.tin || '').trim(),
+        rows: [],
       });
-
-      let lineRev = rev;
-      if (lineRev <= 0) {
-        if (price > 0) lineRev = price * qty;
-        else if (material.unitCost > 0) lineRev = material.unitCost * 1.35 * qty;
-      }
-      const lineSellingPrice = qty > 0 ? (lineRev / qty) : 0;
-
-      const recordLine = {
-        productName: material.name || nameStr,
-        productCode: material.code || codeStr,
-        articleCode: material.code || codeStr,
-        articleName: material.name || nameStr,
-        productId: match.product?._id || null,
-        materialId: material._id,
-        category: material.category || 'General',
-        parentCategory: 'RAW',
-        uom: material.unit || 'Pcs',
-        quantitySold: qty,
-        sellingPrice: lineSellingPrice,
-        revenue: lineRev,
-        cogs: ingCost,
-        grossProfit: lineRev - ingCost,
-        matchStatus: 'direct_material',
-        ingredientsUsed: lineIngredients,
-        openingBalance: available,
-        availableStock: available,
-        stockBalance: remaining,
-        remainingStock: remaining,
-        finalStock: remaining,
-        storeLocation: targetStore,
-      };
-
-      saleLines.push(recordLine);
-      allSoldProducts.push(recordLine);
-      continue;
     }
-
-    // Unmatched product
-    const identifier = nameStr || codeStr;
-    notFound.push(identifier);
-
-    let lineRev = rev;
-    if (lineRev <= 0 && price > 0) lineRev = price * qty;
-    const lineSellingPrice = qty > 0 ? (lineRev / qty) : price;
-
-    const unmatchedLine = {
-      productName: nameStr || codeStr,
-      productCode: codeStr,
-      productId: null,
-      category: 'Unmatched',
-      parentCategory: '—',
-      uom: 'Pcs',
-      quantitySold: qty,
-      sellingPrice: lineSellingPrice,
-      revenue: lineRev,
-      cogs: 0,
-      grossProfit: lineRev,
-      matchStatus: 'unmatched',
-      ingredientsUsed: [],
-      availableStock: 0,
-      remainingStock: 0,
-      storeLocation: targetStore,
-    };
-    allSoldProducts.push(unmatchedLine);
-  }
-
-  // Aggregate totals
-  const totalRevenue = saleLines.reduce((s, l) => s + (l.revenue || 0), 0);
-  const totalCOGS = saleLines.reduce((s, l) => s + (l.cogs || 0), 0);
-  const grossProfit = totalRevenue - totalCOGS;
-  const profitMargin = totalRevenue > 0 ? (grossProfit / totalRevenue) * 100 : 0;
-
-  // Create SalesRecord
-  const salesRecord = await SalesRecord.create({
-    saleDate: saleDate ? new Date(saleDate) : new Date(),
-    reference: reference || '',
-    notes: notes || `Imported sales — deducted from ${targetStore}`,
-    source: 'excel_import',
-    lines: saleLines,
-    totalRevenue,
-    totalCOGS,
-    grossProfit,
-    profitMargin,
-    importedBy: req.user._id,
+    groupMap.get(groupKey).rows.push(sale);
   });
 
-  // Create stock transaction and deduct from real balance
-  let transaction = null;
-  const resolvedItems = [];
-  for (const [matId, rawQty] of Object.entries(materialDeductions)) {
-    const qty = Math.round(rawQty * 10000) / 10000;
-    if (qty <= 0) continue;
-    const safeQty = Math.max(0.001, qty);
-    const mat = materialById.get(matId) || await RawMaterial.findById(matId).lean();
-    if (mat) {
-      const avail = getStoreStock(mat, targetStore);
-      resolvedItems.push({
+  if (groupMap.size === 0) {
+    res.status(400);
+    throw new Error('No valid sales lines found to import');
+  }
+
+  const totalMaterialDeductions = {}; // matId -> totalQty across all split vouchers
+  const allSoldProducts = [];
+  const notFound = [];
+  const allDeductedDetails = [];
+  const salesRecordsToInsert = [];
+  const txnsToInsert = [];
+  const populatedVouchersForResponse = [];
+
+  for (const grp of groupMap.values()) {
+    const grpDeductions = {}; // matId -> { qty, revenue, sellingPrice }
+    const grpSaleLines = [];
+
+    for (const sale of grp.rows) {
+      const nameStr = (sale.productName || sale.name || '').trim();
+      const codeStr = (sale.productCode || sale.code || '').trim();
+      const qty = Math.max(0.001, Number(sale.quantity || sale.qty) || 1);
+      const rev = Number(sale.revenue || sale.totalAmt || sale.total) || 0;
+      const price = Number(sale.unitPrice || sale.avgAmt || sale.price) || 0;
+      const lineIngredients = [];
+
+      const match = matchItem(codeStr, nameStr);
+
+      if (match.type === 'recipe_product' && match.product) {
+        const product = match.product;
+        let cogs = 0;
+
+        for (const ing of match.ingredients) {
+          let mat = ing.material;
+          if (mat && typeof mat === 'object' && mat._id) {
+            // already populated
+          } else if (mat) {
+            mat = materialById.get(String(mat)) || null;
+          } else if (ing._doc?.material) {
+            mat = materialById.get(String(ing._doc.material)) || await RawMaterial.findById(ing._doc.material).lean();
+          }
+          if (!mat) continue;
+
+          const matId = mat._id.toString();
+          const deductQty = ing.quantity * qty;
+          const ingCost = (mat.unitCost || 0) * deductQty;
+          cogs += ingCost;
+
+          const { before: availStock, after: remStock } = deductRunningStock(mat, deductQty);
+
+          totalMaterialDeductions[matId] = (totalMaterialDeductions[matId] || 0) + deductQty;
+          if (!grpDeductions[matId]) grpDeductions[matId] = { qty: 0, revenue: 0, sellingPrice: 0 };
+          grpDeductions[matId].qty += deductQty;
+
+          lineIngredients.push({
+            materialId: mat._id,
+            materialName: mat.name,
+            materialCode: mat.code || '',
+            unit: mat.unit,
+            quantityUsed: deductQty,
+            unitCost: mat.unitCost || 0,
+            totalCost: ingCost,
+            storeLocation: targetStore,
+            openingBalance: availStock,
+            availableStock: availStock,
+            stockBalance: remStock,
+            remainingStock: remStock,
+            finalStock: remStock,
+          });
+        }
+
+        let lineRev = rev;
+        if (lineRev <= 0) {
+          if (price > 0) lineRev = price * qty;
+          else if (product.sellingPrice > 0) lineRev = product.sellingPrice * qty;
+        }
+        const lineSellingPrice = qty > 0 ? (lineRev / qty) : (product.sellingPrice || 0);
+
+        if (lineIngredients.length > 0 && grpDeductions[lineIngredients[0].materialId.toString()]) {
+          grpDeductions[lineIngredients[0].materialId.toString()].revenue += lineRev;
+          grpDeductions[lineIngredients[0].materialId.toString()].sellingPrice = lineSellingPrice;
+        }
+
+        const recordLine = {
+          productName: product.name || nameStr,
+          productCode: product.code || codeStr,
+          articleCode: product.code || codeStr,
+          articleName: product.name || nameStr,
+          productId: product._id,
+          category: product.category || 'General',
+          parentCategory: product.parentCategory || 'Article',
+          uom: product.uom || 'Pcs',
+          quantitySold: qty,
+          sellingPrice: lineSellingPrice,
+          revenue: lineRev,
+          cogs,
+          grossProfit: lineRev - cogs,
+          matchStatus: lineIngredients.length > 0 ? 'recipe_deducted' : 'no_recipe',
+          ingredientsUsed: lineIngredients,
+          openingBalance: lineIngredients.length > 0 ? lineIngredients[0].openingBalance : null,
+          availableStock: lineIngredients.length > 0 ? lineIngredients[0].availableStock : null,
+          stockBalance: lineIngredients.length > 0 ? lineIngredients[0].stockBalance : null,
+          remainingStock: lineIngredients.length > 0 ? lineIngredients[0].remainingStock : null,
+          finalStock: lineIngredients.length > 0 ? lineIngredients[0].finalStock : null,
+          storeLocation: targetStore,
+        };
+
+        grpSaleLines.push(recordLine);
+        allSoldProducts.push(recordLine);
+        continue;
+      }
+
+      if (match.type === 'direct_material' && match.material) {
+        const material = match.material;
+        const matId = material._id.toString();
+        const ingCost = (material.unitCost || 0) * qty;
+        const { before: available, after: remaining } = deductRunningStock(material, qty);
+
+        let lineRev = rev;
+        if (lineRev <= 0) {
+          if (price > 0) lineRev = price * qty;
+          else if (material.unitCost > 0) lineRev = material.unitCost * 1.35 * qty;
+        }
+        const lineSellingPrice = qty > 0 ? (lineRev / qty) : 0;
+
+        totalMaterialDeductions[matId] = (totalMaterialDeductions[matId] || 0) + qty;
+        if (!grpDeductions[matId]) grpDeductions[matId] = { qty: 0, revenue: 0, sellingPrice: 0 };
+        grpDeductions[matId].qty += qty;
+        grpDeductions[matId].revenue += lineRev;
+        grpDeductions[matId].sellingPrice = lineSellingPrice;
+
+        lineIngredients.push({
+          materialId: material._id,
+          materialName: material.name,
+          materialCode: material.code || '',
+          unit: material.unit,
+          quantityUsed: qty,
+          unitCost: material.unitCost || 0,
+          totalCost: ingCost,
+          storeLocation: targetStore,
+          openingBalance: available,
+          availableStock: available,
+          stockBalance: remaining,
+          remainingStock: remaining,
+          finalStock: remaining,
+        });
+
+        const recordLine = {
+          productName: material.name || nameStr,
+          productCode: material.code || codeStr,
+          articleCode: material.code || codeStr,
+          articleName: material.name || nameStr,
+          productId: match.product?._id || null,
+          materialId: material._id,
+          category: material.category || 'General',
+          parentCategory: 'RAW',
+          uom: material.unit || 'Pcs',
+          quantitySold: qty,
+          sellingPrice: lineSellingPrice,
+          revenue: lineRev,
+          cogs: ingCost,
+          grossProfit: lineRev - ingCost,
+          matchStatus: 'direct_material',
+          ingredientsUsed: lineIngredients,
+          openingBalance: available,
+          availableStock: available,
+          stockBalance: remaining,
+          remainingStock: remaining,
+          finalStock: remaining,
+          storeLocation: targetStore,
+        };
+
+        grpSaleLines.push(recordLine);
+        allSoldProducts.push(recordLine);
+        continue;
+      }
+
+      // Unmatched product
+      const identifier = nameStr || codeStr;
+      notFound.push(identifier);
+
+      let lineRev = rev;
+      if (lineRev <= 0 && price > 0) lineRev = price * qty;
+      const lineSellingPrice = qty > 0 ? (lineRev / qty) : price;
+
+      const unmatchedLine = {
+        productName: nameStr || codeStr,
+        productCode: codeStr,
+        productId: null,
+        category: 'Unmatched',
+        parentCategory: '—',
+        uom: 'Pcs',
+        quantitySold: qty,
+        sellingPrice: lineSellingPrice,
+        revenue: lineRev,
+        cogs: 0,
+        grossProfit: lineRev,
+        matchStatus: 'unmatched',
+        ingredientsUsed: [],
+        availableStock: 0,
+        remainingStock: 0,
+        storeLocation: targetStore,
+      };
+      allSoldProducts.push(unmatchedLine);
+    }
+
+    const grpRevenue = Math.round(grpSaleLines.reduce((s, l) => s + (l.revenue || 0), 0) * 100) / 100;
+    const grpCOGS = Math.round(grpSaleLines.reduce((s, l) => s + (l.cogs || 0), 0) * 100) / 100;
+    const grpGrossProfit = Math.round((grpRevenue - grpCOGS) * 100) / 100;
+    const grpProfitMargin = grpRevenue > 0 ? (grpGrossProfit / grpRevenue) * 100 : 0;
+
+    // Build StockTransaction items for this split group
+    const grpResolvedItems = [];
+    for (const [matId, info] of Object.entries(grpDeductions)) {
+      const qty = Math.round(info.qty * 10000) / 10000;
+      if (qty <= 0) continue;
+      const safeQty = Math.max(0.001, qty);
+      const mat = materialById.get(matId) || await RawMaterial.findById(matId).lean();
+      if (!mat) continue;
+
+      const afterBal = getRunningStock(mat);
+      const beforeBal = Math.round((afterBal + safeQty) * 10000) / 10000;
+      const lineRevenue = Math.round((info.revenue || 0) * 100) / 100;
+      const lineSellPrice = info.sellingPrice > 0
+        ? info.sellingPrice
+        : (safeQty > 0 && lineRevenue > 0 ? lineRevenue / safeQty : (mat.unitCost || 0));
+      const lineSubTotal = effectiveTaxRate > 0
+        ? Number((lineRevenue / (1 + effectiveTaxRate / 100)).toFixed(2))
+        : lineRevenue;
+      const lineTaxAmt = Number((lineRevenue - lineSubTotal).toFixed(2));
+
+      grpResolvedItems.push({
         material: mat._id,
         materialName: mat.name,
-        materialCode: mat.code,
+        materialCode: mat.code || '',
         quantity: safeQty,
         unit: mat.unit || 'Pcs',
         unitCost: mat.unitCost || 0,
-        totalCost: (mat.unitCost || 0) * safeQty,
+        totalCost: Math.round((mat.unitCost || 0) * safeQty * 100) / 100,
+        sellingPrice: Math.round(lineSellPrice * 100) / 100,
+        totalRevenue: lineRevenue,
+        subTotal: lineSubTotal,
+        taxRate: effectiveTaxRate,
+        taxAmount: lineTaxAmt,
         storeLocation: targetStore,
-        openingBalance: avail,
-        initialStock: avail,
+        openingBalance: beforeBal,
+        initialStock: beforeBal,
         itemsSoldOut: safeQty,
-        stockBalance: Math.round((avail - safeQty) * 10000) / 10000,
-        finalStock: Math.round((avail - safeQty) * 10000) / 10000,
+        stockBalance: afterBal,
+        finalStock: afterBal,
         _doc: mat,
       });
+
+      allDeductedDetails.push({
+        materialName: mat.name,
+        materialCode: mat.code || '',
+        unit: mat.unit || 'Pcs',
+        openingBalance: beforeBal,
+        itemsSoldOut: safeQty,
+        quantityDeducted: safeQty,
+        stockBalance: afterBal,
+        initialStock: beforeBal,
+        finalStock: afterBal,
+        storeLocation: targetStore,
+        totalCost: Math.round((mat.unitCost || 0) * safeQty * 100) / 100,
+      });
     }
+
+    const salesRecordId = new mongoose.Types.ObjectId();
+    let txnId = null;
+    let assignedVoucherNo = '';
+
+    if (grpResolvedItems.length > 0) {
+      const isCreditGrp = grp.voucherType === 'credit_sale';
+      assignedVoucherNo = isCreditGrp
+        ? `${creditSeqInfo.prefix}-${String(creditSeq++).padStart(5, '0')}`
+        : `${cashSeqInfo.prefix}-${String(cashSeq++).padStart(5, '0')}`;
+      const assignedFsNumber = fsSeq++;
+      const assignedFsNo = `FS No.${String(assignedFsNumber).padStart(8, '0')}`;
+
+      const grpSubTotal = effectiveTaxRate > 0
+        ? Number((grpRevenue / (1 + effectiveTaxRate / 100)).toFixed(2))
+        : grpRevenue;
+      const grpVatAmount = Number((grpRevenue - grpSubTotal).toFixed(2));
+
+      txnId = new mongoose.Types.ObjectId();
+      const txnRef = shouldSplit
+        ? (grp.hasExplicitDocCode
+            ? `${grp.docCode} — ${grp.dateKey}`
+            : `${grp.docCode} (${grp.dateKey})`)
+        : (reference || assignedVoucherNo);
+
+      const txnDoc = {
+        _id: txnId,
+        voucherType: grp.voucherType,
+        voucherNo: assignedVoucherNo,
+        type: 'out',
+        paymentType: isCreditGrp ? 'credit' : 'cash',
+        paymentStatus: isCreditGrp ? 'unpaid' : 'paid',
+        amountPaid: isCreditGrp ? 0 : grpRevenue,
+        customerName: grp.customerName || 'Walk-in Customer',
+        tin: grp.customerTin || '',
+        fsNo: assignedFsNo,
+        fsNumber: assignedFsNumber,
+        mrc: 'SPM00000189',
+        taxRate: effectiveTaxRate,
+        isVatInclusive: true,
+        subTotal: grpSubTotal,
+        taxableAmount: grpSubTotal,
+        vatAmount: grpVatAmount,
+        taxAmount: grpVatAmount,
+        items: grpResolvedItems.map((item) => ({
+          material: item.material,
+          articleCode: item.materialCode || '',
+          articleName: item.materialName || '',
+          materialCode: item.materialCode || '',
+          materialName: item.materialName || '',
+          quantity: item.quantity,
+          uom: item.unit || 'Pcs',
+          unitCost: item.unitCost,
+          totalCost: item.totalCost,
+          sellingPrice: item.sellingPrice,
+          totalRevenue: item.totalRevenue,
+          subTotal: item.subTotal,
+          taxRate: item.taxRate,
+          taxAmount: item.taxAmount,
+          storeLocation: item.storeLocation || targetStore,
+          openingBalance: item.openingBalance,
+          initialStock: item.initialStock,
+          availableStock: item.openingBalance,
+          itemsSoldOut: item.itemsSoldOut,
+          deductQuantity: item.quantity,
+          stockBalance: item.stockBalance,
+          finalStock: item.finalStock,
+          remainingStock: item.stockBalance,
+        })),
+        material: grpResolvedItems[0].material,
+        quantity: grpResolvedItems[0].quantity,
+        unitCost: grpResolvedItems[0].unitCost,
+        storeLocation: targetStore,
+        consigneeUnit: targetStore,
+        reason: `${isCreditGrp ? 'Credit Sales (CrSV)' : 'Cash Sales (CSV)'} Import - Stock Balance Deduction`,
+        reference: txnRef,
+        notes: notes || `Automated real stock deduction from sales import (${targetStore})`,
+        date: grp.dateObj,
+        performedBy: req.user._id,
+        approvedBy: req.user._id,
+        approvedAt: grp.dateObj,
+        postedBy: req.user._id,
+        postedAt: grp.dateObj,
+        totalAmount: grpRevenue,
+        totalRevenue: grpRevenue,
+        grandTotal: grpRevenue,
+        grossProfit: grpGrossProfit,
+        stockApplied: true,
+        status: 'posted',
+        trail: [
+          {
+            action: 'prepared',
+            by: req.user._id,
+            byName: req.user.name,
+            byRole: req.user.role,
+            at: grp.dateObj,
+            note: `Prepared via POS Sales Import (${txnRef})`,
+          },
+          {
+            action: 'posted',
+            by: req.user._id,
+            byName: req.user.name,
+            byRole: req.user.role,
+            at: grp.dateObj,
+            note: `${isCreditGrp ? 'Credit Sales (CrSV)' : 'Cash Sales (CSV)'} import posted & deducted from ${targetStore} real balance`,
+          },
+        ],
+      };
+      txnsToInsert.push(txnDoc);
+
+      // Build populated version for immediate ThermalBillModal / bill statement rendering
+      populatedVouchersForResponse.push({
+        ...txnDoc,
+        performedBy: { _id: req.user._id, name: req.user.name, role: req.user.role },
+        approvedBy: { _id: req.user._id, name: req.user.name, role: req.user.role },
+        postedBy: { _id: req.user._id, name: req.user.name, role: req.user.role },
+        items: txnDoc.items.map((it, iIdx) => ({
+          ...it,
+          material: {
+            _id: grpResolvedItems[iIdx].material,
+            name: grpResolvedItems[iIdx].materialName,
+            code: grpResolvedItems[iIdx].materialCode,
+            unit: grpResolvedItems[iIdx].unit,
+            unitCost: grpResolvedItems[iIdx].unitCost,
+          },
+        })),
+      });
+    }
+
+    salesRecordsToInsert.push({
+      _id: salesRecordId,
+      voucherNo: assignedVoucherNo,
+      storeLocation: targetStore,
+      importDate: grp.dateObj,
+      saleDate: grp.dateObj,
+      reference: shouldSplit
+        ? (grp.hasExplicitDocCode ? `${grp.docCode} — ${grp.dateKey}` : `${grp.docCode} (${grp.dateKey})`)
+        : (reference || ''),
+      notes: notes || `Imported sales — deducted from ${targetStore}`,
+      source: grpResolvedItems.length > 0 ? grp.voucherType : 'excel_import',
+      lines: grpSaleLines,
+      totalRevenue: grpRevenue,
+      totalCOGS: grpCOGS,
+      grossProfit: grpGrossProfit,
+      profitMargin: grpProfitMargin,
+      stockTransaction: txnId,
+      importedBy: req.user._id,
+    });
   }
 
-  if (resolvedItems.length > 0) {
-    const isCreditImport = req.body.voucherType === 'credit_sale' ||
-      req.body.voucherCodePrefix === 'CrSV' ||
-      req.body.paymentType === 'credit' ||
-      sales.some(s => /^(CrSV|CRSV|credit)/i.test(s.voucherCode || s.voucherType));
+  // Persist all StockTransactions & SalesRecords in batch, then apply real stock deduction in batch
+  if (txnsToInsert.length > 0) {
+    await StockTransaction.insertMany(txnsToInsert);
+  }
+  if (salesRecordsToInsert.length > 0) {
+    await SalesRecord.insertMany(salesRecordsToInsert);
+  }
 
-    const assignedVoucherType = isCreditImport ? 'credit_sale' : 'cash_sale';
-    const assignedPaymentType = isCreditImport ? 'credit' : 'cash';
-    const assignedVoucherNo = await generateVoucherNo(assignedVoucherType);
-
-    transaction = await StockTransaction.create({
-      voucherType: assignedVoucherType,
-      voucherNo: assignedVoucherNo,
-      type: 'out',
-      paymentType: assignedPaymentType,
-      items: resolvedItems.map(item => ({
-        material: item.material,
-        articleCode: item.materialCode || '',
-        articleName: item.materialName || '',
-        materialCode: item.materialCode || '',
-        materialName: item.materialName || '',
-        quantity: item.quantity,
-        uom: item.unit || 'Pcs',
-        unitCost: item.unitCost,
-        totalCost: item.totalCost,
-        storeLocation: item.storeLocation || targetStore,
-        openingBalance: item.openingBalance,
-        initialStock: item.initialStock,
-        availableStock: item.openingBalance,
-        itemsSoldOut: item.itemsSoldOut,
-        deductQuantity: item.quantity,
-        stockBalance: item.stockBalance,
-        finalStock: item.finalStock,
-        remainingStock: item.stockBalance,
-      })),
-      material: resolvedItems[0].material,
-      quantity: resolvedItems[0].quantity,
-      unitCost: resolvedItems[0].unitCost,
+  const aggregatedDeductionItems = [];
+  for (const [matId, rawQty] of Object.entries(totalMaterialDeductions)) {
+    const qty = Math.round(rawQty * 10000) / 10000;
+    if (qty <= 0) continue;
+    const mat = materialById.get(matId);
+    if (!mat) continue;
+    aggregatedDeductionItems.push({
+      material: mat._id,
+      materialName: mat.name,
+      materialCode: mat.code || '',
+      quantity: Math.max(0.001, qty),
+      unit: mat.unit || 'Pcs',
+      unitCost: mat.unitCost || 0,
       storeLocation: targetStore,
-      reason: `${isCreditImport ? 'Credit Sales (CrSV)' : 'Cash Sales (CSV)'} Import - Stock Balance Deduction`,
-      reference: reference || assignedVoucherNo,
-      notes: notes || `Automated real stock deduction from sales import (${targetStore})`,
-      date: saleDate ? new Date(saleDate) : new Date(),
-      performedBy: req.user._id,
-      totalAmount: totalRevenue,
-      totalRevenue: totalRevenue,
-      grossProfit: grossProfit,
-      stockApplied: true,
-      status: 'posted',
-      trail: [
-        {
-          action: 'posted',
-          by: req.user._id,
-          byName: req.user.name,
-          byRole: req.user.role,
-          note: `${isCreditImport ? 'Credit Sales (CrSV)' : 'Cash Sales (CSV)'} import posted & deducted from ${targetStore} real balance`,
-        },
-      ],
     });
+  }
 
-    salesRecord.stockTransaction = transaction._id;
-    salesRecord.voucherNo = assignedVoucherNo;
-    salesRecord.source = assignedVoucherType;
-    salesRecord.storeLocation = targetStore;
-    await salesRecord.save();
-
-    // DEDUCT FROM REAL BALANCE
-    await applyStockMovement(resolvedItems, 'out', null, {
+  if (aggregatedDeductionItems.length > 0) {
+    await applyStockMovement(aggregatedDeductionItems, 'out', null, {
       defaultStore: targetStore,
     });
   }
 
+  const totalRevenue = Math.round(allSoldProducts.filter(l => l.matchStatus !== 'unmatched').reduce((s, l) => s + (l.revenue || 0), 0) * 100) / 100;
+  const totalCOGS = Math.round(allSoldProducts.filter(l => l.matchStatus !== 'unmatched').reduce((s, l) => s + (l.cogs || 0), 0) * 100) / 100;
+  const grossProfit = Math.round((totalRevenue - totalCOGS) * 100) / 100;
+  const profitMargin = totalRevenue > 0 ? (grossProfit / totalRevenue) * 100 : 0;
+
   invalidateDashboardCache();
+
+  const firstTxn = txnsToInsert[0] || null;
+  const firstSalesRec = salesRecordsToInsert[0] || null;
 
   dispatchWebhookEvent('sales.recorded', {
     source: 'sales_import',
-    voucherNo: transaction?.voucherNo,
-    voucherType: transaction?.voucherType,
-    totalRevenue: salesRecord.totalRevenue,
+    voucherNo: firstTxn?.voucherNo,
+    voucherType: firstTxn?.voucherType,
+    splitCount: txnsToInsert.length,
+    totalRevenue,
     storeLocation: targetStore,
-    deductedItemsCount: resolvedItems.length,
+    deductedItemsCount: aggregatedDeductionItems.length,
   });
-  if (resolvedItems.length > 0) {
+  if (aggregatedDeductionItems.length > 0) {
     dispatchWebhookEvent('stock.updated', {
-      voucherNo: transaction?.voucherNo,
-      voucherType: transaction?.voucherType,
+      voucherNo: firstTxn?.voucherNo,
+      voucherType: firstTxn?.voucherType,
       storeLocation: targetStore,
-      items: resolvedItems.map((r) => ({
+      items: aggregatedDeductionItems.map((r) => ({
         materialCode: r.materialCode || '',
         materialName: r.materialName || '',
         quantity: r.quantity,
-        remainingStock: r.remainingStock,
       })),
     });
   }
 
+  const voucherRangeText = txnsToInsert.length > 1
+    ? `${txnsToInsert[0].voucherNo} .. ${txnsToInsert[txnsToInsert.length - 1].voucherNo}`
+    : (firstTxn?.voucherNo || '');
+
   res.status(201).json({
-    message: resolvedItems.length > 0
-      ? `Sales imported. Deducted real stock balance for ${resolvedItems.length} inventory item(s) in "${targetStore}".`
+    message: txnsToInsert.length > 0
+      ? `Prepared ${txnsToInsert.length} voucher document(s) & bill statement(s) (${voucherRangeText}) and deducted real stock in "${targetStore}".`
       : 'Sales imported. Recorded revenue and P&L (no deductible items matched).',
-    salesRecord,
-    transactionId: transaction?._id,
-    voucherNo: transaction?.voucherNo,
+    salesRecord: firstSalesRec,
+    splitCount: txnsToInsert.length,
+    vouchers: populatedVouchersForResponse,
+    transactionId: firstTxn?._id || null,
+    voucherNo: voucherRangeText,
     storeLocation: targetStore,
-    deductedItemsCount: resolvedItems.length,
-    deductedStockDetails: resolvedItems.map(r => ({
-      materialName: r.materialName || r._doc?.name,
-      materialCode: r.materialCode || r._doc?.code,
-      unit: r.unit || r._doc?.unit || 'Pcs',
-      openingBalance: r.openingBalance ?? r.initialStock,
-      itemsSoldOut: r.itemsSoldOut ?? r.quantity,
-      quantityDeducted: r.quantity,
-      stockBalance: r.stockBalance ?? r.finalStock,
-      initialStock: r.initialStock,
-      finalStock: r.finalStock,
-      storeLocation: r.storeLocation,
-      totalCost: r.totalCost,
-    })),
+    deductedItemsCount: aggregatedDeductionItems.length,
+    deductedStockDetails: allDeductedDetails,
     summary: {
       totalRevenue,
       totalCOGS,
       grossProfit,
       profitMargin: profitMargin.toFixed(1) + '%',
       totalSoldProducts: allSoldProducts.length,
-      matchedCount: saleLines.length,
+      matchedCount: allSoldProducts.filter(l => l.matchStatus !== 'unmatched').length,
       unmatchedCount: notFound.length,
-      deductedStockItems: resolvedItems.length,
+      deductedStockItems: aggregatedDeductionItems.length,
+      vouchersPrepared: txnsToInsert.length,
     },
     items: allSoldProducts,
     unmatchedProducts: notFound,
@@ -2649,12 +2886,20 @@ const getSalesImports = asyncHandler(async (req, res) => {
 });
 
 // ── GET /api/transactions/sales-imports/:id ──────────────────────────
-// Returns full line details for a specific imported POS sales batch
+// Returns full line details + populated StockTransaction for bill statements
 const getSalesImportById = asyncHandler(async (req, res) => {
   const SalesRecord = require('../models/SalesRecord');
   const record = await SalesRecord.findOne({ _id: req.params.id, deletedAt: null })
     .populate('importedBy', 'name role email')
-    .populate('stockTransaction', 'voucherNo voucherType status storeLocation date')
+    .populate({
+      path: 'stockTransaction',
+      populate: [
+        { path: 'items.material', select: 'name code unit unitCost category' },
+        { path: 'performedBy', select: 'name role email' },
+        { path: 'approvedBy', select: 'name role' },
+        { path: 'postedBy', select: 'name role' },
+      ],
+    })
     .lean();
 
   if (!record) {
