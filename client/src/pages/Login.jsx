@@ -145,11 +145,21 @@ const FloatingInput = React.forwardRef(function FloatingInput({
 });
 
 /* ═══════════════════════════════════════════════════════════════════
-   Login page — First Telegram Bot Verification, Then Username & Password
+   Login page — Step 1: Company TIN Verification
+                Step 2: Telegram Bot Phone Verification
+                Step 3: Username & Password
 ═══════════════════════════════════════════════════════════════════ */
 export default function Login() {
-  // ── Step 1: Telegram Bot Verification State ──
-  const [step, setStep] = useState('phone'); // 'phone' | 'otp'
+  // ── Step 1: Company TIN Verification State ──
+  const [step, setStep] = useState('tin'); // 'tin' | 'phone' | 'otp'
+  const [tinNumber, setTinNumber] = useState('');
+  const [tinToken, setTinToken] = useState('');
+  const [verifiedCompany, setVerifiedCompany] = useState(null);
+  const [tinLoading, setTinLoading] = useState(false);
+  const [tinError, setTinError] = useState('');
+  const tinAdvanceTimerRef = useRef(null);
+
+  // ── Step 2: Telegram Bot Verification State ──
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [otpToken, setOtpToken] = useState('');
@@ -159,7 +169,7 @@ export default function Login() {
   const [otpError, setOtpError] = useState('');
   const [resendTimer, setResendTimer] = useState(0);
 
-  // ── Step 2: Username & Password Form State ──
+  // ── Step 3: Username & Password Form State ──
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
@@ -170,9 +180,16 @@ export default function Login() {
   const { user, login, logout, companyInfo } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const phoneRef = useRef(null);
   const emailRef = useRef(null);
   const passwordRef = useRef(null);
   const otpRefs = [useRef(), useRef(), useRef(), useRef(), useRef(), useRef()];
+
+  useEffect(() => {
+    return () => {
+      if (tinAdvanceTimerRef.current) clearTimeout(tinAdvanceTimerRef.current);
+    };
+  }, []);
 
   // Always clear any active session when opening /login so credentials are required fresh
   React.useEffect(() => {
@@ -244,7 +261,46 @@ export default function Login() {
     }
   };
 
-  // ── Step 1: Request OTP via Telegram Bot ────────────────────
+  // ── Step 1: Verify Company by TIN (10-digit or XXXXXXXXX-XX) ──
+  const isValidTinFormat = (val) => /^(\d{10}|\d{9}-\d{2}|\d{11})$/.test(String(val || '').trim());
+
+  const handleVerifyTin = async (e) => {
+    if (e) e.preventDefault();
+    const cleaned = String(tinNumber || '').replace(/[^\d-]/g, '').trim();
+    if (!isValidTinFormat(cleaned)) {
+      setTinError('Company TIN must be 10 digits (e.g. 0000009876) or formatted like 000000000-01.');
+      return;
+    }
+    if (tinAdvanceTimerRef.current) clearTimeout(tinAdvanceTimerRef.current);
+    setTinLoading(true);
+    setTinError('');
+    setVerifiedCompany(null);
+    setTinToken('');
+    try {
+      const res = await api.post('/auth/verify-tin', { tinNumber: cleaned });
+      setBackendStatus('online');
+      setVerifiedCompany(res.data?.company || null);
+      setTinToken(res.data?.tinToken || '');
+      tinAdvanceTimerRef.current = setTimeout(() => {
+        setStep('phone');
+        setTimeout(() => phoneRef.current?.focus(), 80);
+      }, 900);
+    } catch (err) {
+      const serverMsg = err.response?.data?.message || (typeof err.response?.data === 'string' ? err.response.data : null);
+      if (serverMsg) {
+        setTinError(serverMsg);
+      } else if (err.message === 'Network Error' || !err.response) {
+        setBackendStatus('offline');
+        setTinError('Backend server is offline on port 5000. Please start it with npm run dev:server.');
+      } else {
+        setTinError('Could not verify Company TIN. Please check the 10-digit TIN number.');
+      }
+    } finally {
+      setTinLoading(false);
+    }
+  };
+
+  // ── Step 2: Request OTP via Telegram Bot ────────────────────
   const handleRequestOtp = async (e) => {
     if (e) e.preventDefault();
     const digits = String(phone || '').replace(/\D/g, '');
@@ -254,7 +310,12 @@ export default function Login() {
     }
     setOtpLoading(true); setOtpError('');
     try {
-      const res = await api.post('/auth/request-otp', { phone: digits });
+      const res = await api.post('/auth/request-otp', {
+        phone: digits,
+        tinNumber: verifiedCompany?.tinNumber || tinNumber,
+        companyId: verifiedCompany?._id || null,
+        tinToken,
+      });
       setBackendStatus('online');
       setUserId(res.data.userId || '');
       setMaskedName(res.data.maskedName || '');
@@ -835,13 +896,13 @@ export default function Login() {
               <div className="flex flex-col items-center gap-2.5 w-full">
                 <div className="h-14 w-14 rounded-2xl bg-white p-1.5 flex items-center justify-center shadow-lg shadow-indigo-500/25 ring-2 ring-[#5b68f6]/60 shrink-0 overflow-hidden">
                   <img
-                    src={companyInfo?.companyLogo || '/logo.png'}
-                    alt={companyInfo?.companyName || 'Sharp Plus'}
+                    src={verifiedCompany?.logo || companyInfo?.companyLogo || '/logo.png'}
+                    alt={verifiedCompany?.name || companyInfo?.companyName || 'Sharp Plus'}
                     className="h-full w-full object-contain"
                   />
                 </div>
-                <h1 className="login-wordmark" aria-label={companyInfo?.companyName || 'Sharp Plus'}>
-                  {companyInfo?.companyName || 'Sharp Plus'}
+                <h1 className="login-wordmark" aria-label={verifiedCompany?.name || companyInfo?.companyName || 'Sharp Plus'}>
+                  {verifiedCompany?.name || companyInfo?.companyName || 'Sharp Plus'}
                 </h1>
               </div>
 
@@ -878,15 +939,20 @@ export default function Login() {
                 <div className="mb-6 text-center">
                   <div className="flex items-center justify-center gap-2 mb-2.5">
                     <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-[#272b3b] text-[#818cf8] border border-[#393f56]">
-                      {otpToken ? 'Step 2 of 2' : 'Step 1 of 2'}
+                      {otpToken ? 'Step 3 of 3' : (step === 'tin' ? 'Step 1 of 3' : 'Step 2 of 3')}
                     </span>
                     <div className="flex items-center gap-1" aria-hidden="true">
-                      <span className={`h-1.5 rounded-full transition-all ${!otpToken ? 'w-4 bg-[#5b68f6]' : 'w-1.5 bg-emerald-500'}`} />
+                      <span className={`h-1.5 rounded-full transition-all ${!otpToken && step === 'tin' ? 'w-4 bg-[#5b68f6]' : 'w-1.5 bg-emerald-500'}`} />
+                      <span className={`h-1.5 rounded-full transition-all ${!otpToken && (step === 'phone' || step === 'otp') ? 'w-4 bg-[#5b68f6]' : (otpToken ? 'w-1.5 bg-emerald-500' : 'w-1.5 bg-[#35394a]')}`} />
                       <span className={`h-1.5 rounded-full transition-all ${otpToken ? 'w-4 bg-[#5b68f6]' : 'w-1.5 bg-[#35394a]'}`} />
                     </div>
                   </div>
                   <h2 className="login-form-heading flex items-center justify-center gap-2">
-                    <span>{otpToken ? 'Welcome Back' : 'Verification'}</span>
+                    <span>
+                      {otpToken
+                        ? 'Welcome Back'
+                        : (step === 'tin' ? 'Company TIN' : 'Telegram Verification')}
+                    </span>
                     <span className="login-hero__wave text-2xl" role="img" aria-label="waving hand">👋</span>
                   </h2>
                 </div>
@@ -906,8 +972,137 @@ export default function Login() {
 
                 {!otpToken ? (
                   <div className="space-y-4">
-                    {step === 'phone' ? (
+                    {step === 'tin' ? (
+                      <form onSubmit={handleVerifyTin} className="space-y-4">
+                        {tinError && (
+                          <div className="login-server-error" role="alert">
+                            <span aria-hidden="true">⚠</span>
+                            <span>{tinError}</span>
+                          </div>
+                        )}
+
+                        <div className="space-y-1.5">
+                          <label htmlFor="login-tin" className="text-xs font-semibold text-slate-400 block">
+                            Company TIN Number *
+                          </label>
+                          <div className="phone-input-wrap">
+                            <Building2 size={15} style={{ color: '#6b7280', flexShrink: 0 }} />
+                            <input
+                              id="login-tin"
+                              type="text"
+                              inputMode="text"
+                              maxLength={12}
+                              value={tinNumber}
+                              onChange={(e) => {
+                                const cleaned = e.target.value.replace(/[^\d-]/g, '').slice(0, 12);
+                                setTinNumber(cleaned);
+                                setTinError('');
+                                if (verifiedCompany) {
+                                  setVerifiedCompany(null);
+                                  setTinToken('');
+                                }
+                              }}
+                              placeholder="000000000-01 or 0000009876"
+                              autoComplete="off"
+                              required
+                              autoFocus
+                            />
+                            <span
+                              className={`text-[10px] font-mono font-bold shrink-0 ${
+                                isValidTinFormat(tinNumber) ? 'text-emerald-400' : 'text-slate-500'
+                              }`}
+                            >
+                              {isValidTinFormat(tinNumber) ? '✓ TIN' : `${tinNumber.replace(/\D/g, '').length} digits`}
+                            </span>
+                          </div>
+                        </div>
+
+                        <button
+                          type="submit"
+                          disabled={tinLoading}
+                          className="login-btn-primary"
+                        >
+                          {tinLoading ? (
+                            <><span className="login-spinner" aria-hidden="true" />Verifying Company…</>
+                          ) : (
+                            <span className="flex items-center justify-center gap-2">
+                              <span>Verify Company TIN</span>
+                              <ArrowRight size={15} />
+                            </span>
+                          )}
+                        </button>
+
+                        {/* Identified Company Name written below upon clicking Verify / Submit */}
+                        {verifiedCompany && (
+                          <div
+                            className="p-3 rounded-lg bg-emerald-500/12 border border-emerald-500/35 space-y-1.5"
+                            role="status"
+                            aria-live="polite"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-300 uppercase tracking-wider">
+                                <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
+                                Company Verified
+                              </span>
+                              <span className="font-mono text-[10.5px] text-emerald-200 bg-emerald-500/20 px-2 py-0.5 rounded">
+                                TIN: {verifiedCompany.tinNumber}
+                              </span>
+                            </div>
+                            <p className="text-sm font-extrabold text-white leading-snug">
+                              {verifiedCompany.name}
+                            </p>
+                            {verifiedCompany.tradeName && verifiedCompany.tradeName !== verifiedCompany.name && (
+                              <p className="text-[11px] text-slate-300">
+                                Trade Name: {verifiedCompany.tradeName}
+                              </p>
+                            )}
+                            <div className="flex items-center justify-between pt-1">
+                              <span className="text-[11px] text-emerald-300/90">
+                                Going to Telegram phone verification…
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (tinAdvanceTimerRef.current) clearTimeout(tinAdvanceTimerRef.current);
+                                  setStep('phone');
+                                  setTimeout(() => phoneRef.current?.focus(), 60);
+                                }}
+                                className="text-[11px] font-bold text-indigo-300 hover:text-white underline cursor-pointer"
+                              >
+                                Continue →
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </form>
+                    ) : step === 'phone' ? (
                       <form onSubmit={handleRequestOtp} className="space-y-4">
+                        {verifiedCompany && (
+                          <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between gap-2 text-xs">
+                            <div className="min-w-0">
+                              <span className="flex items-center gap-1.5 font-bold text-emerald-300 truncate">
+                                <Building2 size={14} className="text-emerald-400 shrink-0" />
+                                <span className="truncate">{verifiedCompany.name}</span>
+                              </span>
+                              <span className="block text-[10px] font-mono text-emerald-200/80 pl-5">
+                                TIN: {verifiedCompany.tinNumber}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (tinAdvanceTimerRef.current) clearTimeout(tinAdvanceTimerRef.current);
+                                setStep('tin');
+                                setOtp('');
+                                setOtpError('');
+                              }}
+                              className="text-[11px] text-slate-400 hover:text-white underline font-semibold shrink-0"
+                            >
+                              Change TIN
+                            </button>
+                          </div>
+                        )}
+
                         {otpError && (
                           <div className="login-server-error" role="alert">
                             <span aria-hidden="true">⚠</span>
@@ -920,6 +1115,7 @@ export default function Login() {
                           <div className="phone-input-wrap">
                             <Phone size={15} style={{ color: '#6b7280', flexShrink: 0 }} />
                             <input
+                              ref={phoneRef}
                               type="tel"
                               inputMode="numeric"
                               maxLength={10}
@@ -961,6 +1157,17 @@ export default function Login() {
                       </form>
                     ) : (
                       <form onSubmit={handleVerifyOtp} className="space-y-4">
+                        {verifiedCompany && (
+                          <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-between gap-2 text-[11px]">
+                            <span className="flex items-center gap-1.5 font-bold text-emerald-300 truncate">
+                              <Building2 size={13} className="text-emerald-400 shrink-0" />
+                              <span className="truncate">{verifiedCompany.name}</span>
+                            </span>
+                            <span className="font-mono text-[10px] text-emerald-200/80 shrink-0">
+                              TIN: {verifiedCompany.tinNumber}
+                            </span>
+                          </div>
+                        )}
                         <div className="flex items-center">
                           <span className="text-[11px] font-mono font-bold text-indigo-300 bg-[#252834] border border-[#35394a] px-3 py-1 rounded-full">
                             {phone}
@@ -1043,8 +1250,19 @@ export default function Login() {
                     )}
                   </div>
                 ) : (
-                  /* ── STEP 2: Username & Password ── */
+                  /* ── STEP 3: Username & Password ── */
                   <form onSubmit={handleSubmit} noValidate>
+                    {verifiedCompany && (
+                      <div className="mb-2.5 p-2 rounded-lg bg-blue-500/10 border border-blue-500/25 flex items-center justify-between gap-2 text-[11px]">
+                        <span className="flex items-center gap-1.5 font-bold text-blue-200 truncate">
+                          <Building2 size={13} className="text-blue-400 shrink-0" />
+                          <span className="truncate">{verifiedCompany.name}</span>
+                        </span>
+                        <span className="font-mono text-[10px] text-blue-200/80 shrink-0">
+                          TIN: {verifiedCompany.tinNumber}
+                        </span>
+                      </div>
+                    )}
                     <div className="mb-4 p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between text-xs">
                       <span className="flex items-center gap-1.5 font-bold text-emerald-300">
                         <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
@@ -1052,7 +1270,7 @@ export default function Login() {
                       </span>
                       <button
                         type="button"
-                        onClick={() => { setOtpToken(''); setStep('phone'); setOtp(''); setOtpError(''); }}
+                        onClick={() => { setOtpToken(''); setStep('tin'); setVerifiedCompany(null); setTinToken(''); setOtp(''); setOtpError(''); }}
                         className="text-[11px] text-slate-400 hover:text-white underline font-semibold"
                       >
                         Re-verify

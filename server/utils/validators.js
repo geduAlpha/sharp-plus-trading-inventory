@@ -4,21 +4,21 @@
  * - Phone: 10-digit local (09XXXXXXXX / 07XXXXXXXX) or +251 / 251 / 00251 followed by 9 digits starting with 7 or 9
  */
 
-const TIN_REGEX = /^\d{10}$/;
+const TIN_REGEX = /^(\d{10}|\d{9}-\d{2}|\d{11})$/;
 const PHONE_STANDARD_REGEX = /^(0[79]\d{8}|(\+?251|00251)[79]\d{8})$/;
 
 function validateTinNumber(rawTin, { required = false, label = 'TIN Number' } = {}) {
   const clean = String(rawTin ?? '').trim();
   if (!clean) {
     if (required) {
-      return { valid: false, message: `${label} is required and must be exactly 10 digits (numbers only).`, value: '' };
+      return { valid: false, message: `${label} is required (10 digits e.g. 0000009876, or 000000000-01).`, value: '' };
     }
     return { valid: true, value: '' };
   }
   if (!TIN_REGEX.test(clean)) {
     return {
       valid: false,
-      message: `${label} must contain only numbers and be exactly 10 digits long (e.g. 0012345678).`,
+      message: `${label} must be 10 digits (e.g. 0000009876) or formatted as XXXXXXXXX-XX (e.g. 000000000-01).`,
       value: clean,
     };
   }

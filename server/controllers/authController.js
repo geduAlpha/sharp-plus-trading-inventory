@@ -371,11 +371,104 @@ function sendTelegramDirect(chatId, text) {
   });
 }
 
+// @desc  Verify Company by TIN (10-digit or XXXXXXXXX-XX) before Telegram phone verification
+// @route POST /api/auth/verify-tin
+// @access Public
+const verifyCompanyTin = asyncHandler(async (req, res) => {
+  const rawTin = req.body?.tinNumber ?? req.body?.tin ?? '';
+  const cleanInput = String(rawTin).replace(/[^\d-]/g, '').trim();
+  const tinCheck = validateTinNumber(cleanInput, { required: true, label: 'Company TIN Number' });
+  if (!tinCheck.valid) {
+    res.status(400);
+    throw new Error(tinCheck.message);
+  }
+
+  const cleanTin = tinCheck.value;
+  const digitsOnlyTin = cleanTin.replace(/-/g, '');
+  const hyphenated11 = digitsOnlyTin.length === 11 ? `${digitsOnlyTin.slice(0, 9)}-${digitsOnlyTin.slice(9)}` : '';
+  const tinVariants = Array.from(new Set([cleanTin, digitsOnlyTin, hyphenated11].filter(Boolean)));
+  const Company = require('../models/Company');
+  const Setting = require('../models/Setting');
+
+  const [companies, settingsList] = await Promise.all([
+    Company.find({ tinNumber: { $in: tinVariants } }).lean(),
+    Setting.find({ tinNumber: { $in: tinVariants } }).lean(),
+  ]);
+
+  let companyDoc = companies.find((c) => c.isDefault) || companies[0] || null;
+  const settingDoc = settingsList[0] || null;
+
+  if (!companyDoc && settingDoc?.company) {
+    companyDoc = await Company.findById(settingDoc.company).lean();
+  }
+
+  // Fallback: check if a user record holds this TIN and link to their company
+  if (!companyDoc && !settingDoc) {
+    const tinUser = await User.findOne({ tinNumber: { $in: tinVariants }, isActive: true })
+      .select('company companyName tinNumber')
+      .lean();
+    if (tinUser?.company) {
+      companyDoc = await Company.findById(tinUser.company).lean();
+    }
+    if (!companyDoc && tinUser?.companyName) {
+      companyDoc = {
+        _id: tinUser.company || null,
+        name: tinUser.companyName,
+        tradeName: '',
+        tinNumber: cleanTin,
+        accessGranted: true,
+        status: 'active',
+        logo: '',
+      };
+    }
+  }
+
+  if (!companyDoc && !settingDoc) {
+    res.status(404);
+    throw new Error(`No registered company found with TIN "${cleanTin}". Please check your TIN number.`);
+  }
+
+  if (companyDoc && (companyDoc.status === 'suspended' || companyDoc.accessGranted === false)) {
+    res.status(403);
+    throw new Error(`Company "${companyDoc.name}" is currently suspended. Contact the System Developer.`);
+  }
+
+  const resolvedName = (companyDoc?.name || settingDoc?.companyName || '').trim();
+  const resolvedTradeName = (companyDoc?.tradeName || settingDoc?.tradeName || '').trim();
+  const resolvedLogo = companyDoc?.logo || settingDoc?.companyLogo || '';
+  const resolvedCompanyId = companyDoc?._id || settingDoc?.company || null;
+  const canonicalTin = companyDoc?.tinNumber || settingDoc?.tinNumber || cleanTin;
+
+  const jwt = require('jsonwebtoken');
+  const tinToken = jwt.sign(
+    {
+      purpose: 'tin_verified',
+      tinNumber: canonicalTin,
+      companyId: resolvedCompanyId ? String(resolvedCompanyId) : null,
+      companyName: resolvedName,
+    },
+    process.env.JWT_SECRET,
+    { expiresIn: '15m' }
+  );
+
+  res.json({
+    verified: true,
+    tinToken,
+    company: {
+      _id: resolvedCompanyId,
+      name: resolvedName,
+      tradeName: resolvedTradeName,
+      tinNumber: canonicalTin,
+      logo: resolvedLogo,
+    },
+  });
+});
+
 // @desc  Request OTP — strictly requires a registered 10-digit Verification ID / Phone Number
 // @route POST /api/auth/request-otp
 // @access Public
 const requestOtp = asyncHandler(async (req, res) => {
-  const { phone } = req.body;
+  const { phone, tinNumber, companyId, tinToken } = req.body;
   const rawCompact = String(phone || '').replace(/\s+/g, '');
 
   if (!rawCompact) {
@@ -439,11 +532,68 @@ const requestOtp = asyncHandler(async (req, res) => {
 
   let matchedSub = subscribers.find((s) => s.phone && normalize(s.phone) === normalized) || null;
 
+  // ── Optional Company TIN Scoping (when Step 1 TIN verification was completed) ──
+  let verifiedTin = String(tinNumber || '').replace(/[^\d-]/g, '').trim();
+  let verifiedCompanyId = companyId || null;
+  if (tinToken) {
+    try {
+      const jwt = require('jsonwebtoken');
+      const decodedTin = jwt.verify(tinToken, process.env.JWT_SECRET);
+      if (decodedTin?.purpose === 'tin_verified') {
+        verifiedTin = decodedTin.tinNumber || verifiedTin;
+        verifiedCompanyId = decodedTin.companyId || verifiedCompanyId;
+      }
+    } catch { /* ignore expired tinToken and rely on explicit tinNumber if provided */ }
+  }
+
+  const verifiedDigitsTin = verifiedTin.replace(/-/g, '');
+  const verifiedHyphen11 = verifiedDigitsTin.length === 11 ? `${verifiedDigitsTin.slice(0, 9)}-${verifiedDigitsTin.slice(9)}` : '';
+  const tinVariants = verifiedTin
+    ? Array.from(new Set([verifiedTin, verifiedDigitsTin, verifiedHyphen11].filter(Boolean)))
+    : [];
+
+  let companyIdsForTin = [];
+  if (tinVariants.length > 0) {
+    const tinCompanies = await Company.find({ tinNumber: { $in: tinVariants } }).select('_id').lean();
+    companyIdsForTin = tinCompanies.map((c) => c._id);
+  }
+  if (verifiedCompanyId) {
+    companyIdsForTin.push(verifiedCompanyId);
+  }
+
   // ── Verify phone registration in User, Company, or Setting records ───
-  let user = await User.findOne({ isActive: true, phone: { $in: phoneVariants } });
+  let user = null;
+  if (companyIdsForTin.length > 0 || tinVariants.length > 0) {
+    const scopeOr = [];
+    if (companyIdsForTin.length > 0) scopeOr.push({ company: { $in: companyIdsForTin } });
+    if (tinVariants.length > 0) scopeOr.push({ tinNumber: { $in: tinVariants } });
+
+    user = await User.findOne({
+      isActive: true,
+      phone: { $in: phoneVariants },
+      $or: scopeOr,
+    });
+    if (!user) {
+      user = await User.findOne({
+        isActive: true,
+        phone: { $in: phoneVariants },
+        role: 'developer',
+      });
+    }
+  }
+  if (!user && tinVariants.length === 0 && companyIdsForTin.length === 0) {
+    user = await User.findOne({ isActive: true, phone: { $in: phoneVariants } });
+  }
 
   if (!user) {
-    const inactiveUser = await User.findOne({ phone: { $in: phoneVariants } });
+    const inactiveQuery = { phone: { $in: phoneVariants }, isActive: false };
+    if (companyIdsForTin.length > 0 || tinVariants.length > 0) {
+      const scopeOr = [];
+      if (companyIdsForTin.length > 0) scopeOr.push({ company: { $in: companyIdsForTin } });
+      if (tinVariants.length > 0) scopeOr.push({ tinNumber: { $in: tinVariants } });
+      inactiveQuery.$or = scopeOr;
+    }
+    const inactiveUser = await User.findOne(inactiveQuery);
     if (inactiveUser) {
       if (inactiveUser.role === 'developer') {
         inactiveUser.isActive = true;
@@ -458,9 +608,11 @@ const requestOtp = asyncHandler(async (req, res) => {
 
   let matchedCompany = null;
   if (!user) {
-    matchedCompany = await Company.findOne({
+    const compFilter = {
       $or: [{ phone: { $in: phoneVariants } }, { ownerPhone: { $in: phoneVariants } }],
-    }).lean();
+    };
+    if (tinVariants.length > 0) compFilter.tinNumber = { $in: tinVariants };
+    matchedCompany = await Company.findOne(compFilter).lean();
 
     if (matchedCompany) {
       if (matchedCompany.ownerUser) {
@@ -479,9 +631,10 @@ const requestOtp = asyncHandler(async (req, res) => {
   if (!user) {
     matchedSetting = allSettings.find(
       (st) =>
-        (st.phone && normalize(st.phone) === normalized) ||
-        (st.ownerPhone && normalize(st.ownerPhone) === normalized) ||
-        (st.telegramSubscribers || []).some((sub) => sub.phone && normalize(sub.phone) === normalized)
+        (tinVariants.length === 0 || tinVariants.includes(String(st.tinNumber || '').trim())) &&
+        ((st.phone && normalize(st.phone) === normalized) ||
+          (st.ownerPhone && normalize(st.ownerPhone) === normalized) ||
+          (st.telegramSubscribers || []).some((sub) => sub.phone && normalize(sub.phone) === normalized))
     );
     if (matchedSetting) {
       if (matchedSetting.company) {
@@ -493,10 +646,14 @@ const requestOtp = asyncHandler(async (req, res) => {
     }
   }
 
-  // Strictly block unregistered 10-digit numbers
+  // Strictly block unregistered 10-digit numbers (or numbers not linked to verified TIN company)
   if (!user) {
     res.status(404);
-    throw new Error(`Verification ID / Phone number "${normalized}" is not registered in the system.`);
+    throw new Error(
+      verifiedTin
+        ? `Phone number "${normalized}" is not registered under company TIN "${verifiedTin}".`
+        : `Verification ID / Phone number "${normalized}" is not registered in the system.`
+    );
   }
 
   // Only resolve Telegram chat delivery after confirming the phone/account is genuinely registered
@@ -858,5 +1015,6 @@ module.exports = {
   updatePassword,
   requestOtp,
   verifyOtp,
+  verifyCompanyTin,
 };
 
