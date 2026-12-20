@@ -6,46 +6,92 @@ import useLiveSync from '../hooks/useLiveSync';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import ThermalBillModal from '../components/sales/ThermalBillModal';
+import { formatDateTime, getLocalDateString } from '../utils/dateUtils';
 import {
   UploadCloud, CheckCircle, AlertTriangle, ArrowRight, XCircle,
   TrendingUp, Search, Download, FileSpreadsheet, Scale, X,
   ChevronDown, ChevronUp, Zap, PenLine, Plus, Trash2, Camera, ScanLine,
   Store, Boxes, RefreshCw, CheckCircle2, ShieldAlert, Eye, Clock,
-  Receipt, Calendar, Printer
+  Receipt, Calendar, Printer, FileText
 } from 'lucide-react';
 
-/* ── Parse Excel serial, Date, or string dates to YYYY-MM-DD ── */
-function parseExcelDateValue(val) {
-  if (val === undefined || val === null || val === '') return '';
+/* ── Parse Excel serial, Date, or string datetimes into { date: YYYY-MM-DD, time: HH:mm:ss } ── */
+function parseExcelDateTimeValue(val) {
+  if (val === undefined || val === null || val === '') return { date: '', time: '' };
+  const pad2 = (n) => String(n).padStart(2, '0');
+
   if (val instanceof Date && !isNaN(val.getTime())) {
-    return val.toISOString().slice(0, 10);
+    return {
+      date: getLocalDateString(val),
+      time: `${pad2(val.getHours())}:${pad2(val.getMinutes())}:${pad2(val.getSeconds())}`,
+    };
   }
+
   if (typeof val === 'number' && val > 25000 && val < 80000) {
-    const dt = new Date(Math.round((val - 25569) * 86400 * 1000));
-    if (!isNaN(dt.getTime())) return dt.toISOString().slice(0, 10);
+    const wholeDays = Math.floor(val);
+    const fracDay = val - wholeDays;
+    const dt = new Date(Math.round((wholeDays - 25569) * 86400 * 1000));
+    if (!isNaN(dt.getTime())) {
+      const date = dt.toISOString().slice(0, 10);
+      let time = '';
+      if (fracDay > 0.00001) {
+        const totalSec = Math.round(fracDay * 86400);
+        const hh = Math.floor(totalSec / 3600) % 24;
+        const mm = Math.floor((totalSec % 3600) / 60);
+        const ss = totalSec % 60;
+        time = `${pad2(hh)}:${pad2(mm)}:${pad2(ss)}`;
+      }
+      return { date, time };
+    }
   }
+
   const s = String(val).trim();
-  if (!s) return '';
+  if (!s) return { date: '', time: '' };
+
+  let time = '';
+  const timeMatch = s.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?/i);
+  if (timeMatch) {
+    let hh = Number(timeMatch[1]);
+    const mm = Number(timeMatch[2]);
+    const ss = Number(timeMatch[3] || 0);
+    const ampm = (timeMatch[4] || '').toUpperCase();
+    if (ampm === 'PM' && hh < 12) hh += 12;
+    if (ampm === 'AM' && hh === 12) hh = 0;
+    if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59 && ss >= 0 && ss <= 59) {
+      time = `${pad2(hh)}:${pad2(mm)}:${pad2(ss)}`;
+    }
+  }
+
   const isoMatch = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
   if (isoMatch) {
-    return `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
+    return {
+      date: `${isoMatch[1]}-${pad2(isoMatch[2])}-${pad2(isoMatch[3])}`,
+      time,
+    };
   }
   const slashMatch = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/);
   if (slashMatch) {
     const a = Number(slashMatch[1]);
     const b = Number(slashMatch[2]);
     const yyyy = slashMatch[3];
-    // If first part > 12 it is DD/MM/YYYY; otherwise treat >12 second part as MM/DD/YYYY, default DD/MM/YYYY
     const [dd, mm] = a > 12 ? [a, b] : (b > 12 ? [b, a] : [a, b]);
     if (mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31) {
-      return `${yyyy}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+      return { date: `${yyyy}-${pad2(mm)}-${pad2(dd)}`, time };
     }
   }
+
   const parsed = new Date(s);
   if (!isNaN(parsed.getTime())) {
-    return parsed.toISOString().slice(0, 10);
+    return {
+      date: getLocalDateString(parsed),
+      time: time || `${pad2(parsed.getHours())}:${pad2(parsed.getMinutes())}:${pad2(parsed.getSeconds())}`,
+    };
   }
-  return '';
+  return { date: '', time: '' };
+}
+
+function parseExcelDateValue(val) {
+  return parseExcelDateTimeValue(val).date;
 }
 
 /* ── empty manual sale row ── */
@@ -82,6 +128,7 @@ function parseCnetPosSheet(rawRows) {
         if (/total.?amount/i.test(v) || /total.?amount/i.test(k))  colMap.totalAmt = k;
         if (/^(voucher.?no|invoice.?no|doc.?no|receipt.?no|bill.?no|ref.?no|order.?no|trans.?no)$/i.test(v) || /^(voucher.?no|invoice.?no|doc.?no|receipt.?no|bill.?no|ref.?no|order.?no|trans.?no)$/i.test(k)) colMap.docNo = k;
         if (/voucher|invoice|type|sales.?type|trans.?type/i.test(v) || /voucher|invoice|type|sales.?type|trans.?type/i.test(k)) colMap.voucher = k;
+        if (/^(time|issued.?time|issue.?time|sale.?time)$/i.test(v) || /^(time|issued.?time|issue.?time|sale.?time)$/i.test(k)) colMap.time = k;
         if (/date|issued.?date|issue.?date|prepared.?date|sale.?date|trans.?date|doc.?date/i.test(v) || /date|issued.?date|issue.?date|prepared.?date|sale.?date|trans.?date|doc.?date/i.test(k)) colMap.date = k;
       }
       break;
@@ -104,6 +151,7 @@ function parseCnetPosSheet(rawRows) {
         if (/total.?amount/i.test(k))  colMap.totalAmt = k;
         if (/^(voucher.?no|invoice.?no|doc.?no|receipt.?no|bill.?no|ref.?no|order.?no|trans.?no)$/i.test(k.trim())) colMap.docNo = k;
         if (/voucher|invoice|type|sales.?type|trans.?type/i.test(k)) colMap.voucher = k;
+        if (/^(time|issued.?time|issue.?time|sale.?time)$/i.test(k.trim())) colMap.time = k;
         if (/date|issued|prepared/i.test(k)) colMap.date = k;
       }
     }
@@ -111,16 +159,21 @@ function parseCnetPosSheet(rawRows) {
 
   if (!colMap.name && !colMap.code) return null; // Not CNET format
 
-  // Scan top header/metadata rows (if any) for a sheet-level report date
+  // Scan top header/metadata rows (if any) for a sheet-level report date & time
   let reportDate = '';
+  let reportTime = '';
   if (headerIdx > 0) {
     for (let i = 0; i < headerIdx; i++) {
       for (const val of Object.values(rawRows[i] || {})) {
         const str = String(val || '');
-        const m = str.match(/(\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[/-]\d{1,2}[/-]\d{4})/);
+        const m = str.match(/(\d{4}[-/]\d{1,2}[-/]\d{1,2}(?:[T\s]+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?)?|\d{1,2}[/-]\d{1,2}[/-]\d{4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?)?)/i);
         if (m) {
-          const parsed = parseExcelDateValue(m[1]);
-          if (parsed) { reportDate = parsed; break; }
+          const parsedDt = parseExcelDateTimeValue(m[1]);
+          if (parsedDt.date) {
+            reportDate = parsedDt.date;
+            if (parsedDt.time) reportTime = parsedDt.time;
+            break;
+          }
         }
       }
       if (reportDate) break;
@@ -139,7 +192,10 @@ function parseCnetPosSheet(rawRows) {
     const totalAmt = parseFloat(row[colMap.totalAmt] || 0) || 0;
     const rawVoucher = String(row[colMap.voucher] || '').trim();
     const docNo = colMap.docNo ? String(row[colMap.docNo] || '').trim() : '';
-    const saleDate = colMap.date ? parseExcelDateValue(row[colMap.date]) : '';
+    const parsedDt = colMap.date ? parseExcelDateTimeValue(row[colMap.date]) : { date: '', time: '' };
+    const parsedExplicitTime = colMap.time ? parseExcelDateTimeValue(row[colMap.time]).time || String(row[colMap.time] || '').trim() : '';
+    const saleDate = parsedDt.date;
+    const saleTime = parsedExplicitTime || parsedDt.time || '';
     let voucherCode = 'CSV';
     if (/^(CRSV|CrSV|credit)/i.test(rawVoucher)) {
       voucherCode = 'CrSV';
@@ -162,10 +218,10 @@ function parseCnetPosSheet(rawRows) {
     // Must have qty > 0 to be a real sold line
     if (qty <= 0) continue;
 
-    parsed.push({ code, name, qty, avgAmt, totalAmt, voucherCode, rawVoucher, docNo, saleDate });
+    parsed.push({ code, name, qty, avgAmt, totalAmt, voucherCode, rawVoucher, docNo, saleDate, saleTime });
   }
 
-  return { rows: parsed, colMap, reportDate };
+  return { rows: parsed, colMap, reportDate, reportTime };
 }
 
 export default function SalesImport() {
@@ -184,7 +240,8 @@ export default function SalesImport() {
   // Store & Real Stock Interlink State
   const [selectedStore,    setSelectedStore]    = useState('Main Store');
   const [selectedVoucherType, setSelectedVoucherType] = useState('CSV'); // 'CSV' | 'CrSV' | 'auto'
-  const [importIssueDate,  setImportIssueDate]  = useState(new Date().toISOString().slice(0, 10));
+  const [importIssueDate,  setImportIssueDate]  = useState(() => getLocalDateString());
+  const [importIssueTime,  setImportIssueTime]  = useState(() => new Date().toTimeString().slice(0, 8));
   const [splitByCodeAndDate, setSplitByCodeAndDate] = useState(true);
   const [configuredStores, setConfiguredStores] = useState(['Main Store']);
   const [stockCheckData,   setStockCheckData]   = useState(null);
@@ -193,6 +250,7 @@ export default function SalesImport() {
   const [loading,  setLoading]  = useState(false);
   const [result,   setResult]   = useState(null);
   const [billModalSale, setBillModalSale] = useState(null);
+  const [billViewMode, setBillViewMode] = useState('a4'); // 'a4' | '80mm'
 
   // Image OCR state
   const [imageOcrOpen,    setImageOcrOpen]    = useState(false);
@@ -392,11 +450,15 @@ export default function SalesImport() {
     setManualLoading(true); setManualError('');
     try {
       const res = await api.post('/transactions/import-sales', {
-        sales:         salesData,
-        storeLocation: selectedStore,
-        notes:         `Manual Sales Entry${manualRef ? ' — ' + manualRef : ''}`,
-        reference:     manualRef || `Manual Entry — ${new Date().toLocaleDateString()}`,
-        saleDate:      manualDate,
+        sales:              salesData,
+        storeLocation:      selectedStore,
+        voucherType:        selectedVoucherType === 'CrSV' ? 'credit_sale' : 'cash_sale',
+        voucherCodePrefix:  selectedVoucherType,
+        splitByCodeAndDate,
+        notes:              `Manual Sales Entry${manualRef ? ' — ' + manualRef : ''}`,
+        reference:          manualRef || `Manual Entry — ${manualDate}`,
+        saleDate:           manualDate,
+        time:               importIssueTime,
       }, { timeout: 120000 });
       setManualOpen(false);
       setResult({ success: true, data: res.data });
@@ -425,6 +487,9 @@ export default function SalesImport() {
         setFileData(rawRows);
         if (cnetResult.reportDate) {
           setImportIssueDate(cnetResult.reportDate);
+        }
+        if (cnetResult.reportTime) {
+          setImportIssueTime(cnetResult.reportTime);
         }
         runStockCheck(cnetResult.rows, selectedStore);
         return;
@@ -478,6 +543,7 @@ export default function SalesImport() {
         unitPrice:   r.avgAmt,     // Avg Amount   = avg selling price per unit (incl. tax)
         docNo:       r.docNo || '',
         saleDate:    r.saleDate || importIssueDate,
+        saleTime:    r.saleTime || importIssueTime,
         voucherCode: rowVCode,
         voucherType: rowVCode === 'CrSV' ? 'credit_sale' : 'cash_sale',
       };
@@ -494,10 +560,11 @@ export default function SalesImport() {
         voucherType:        targetType,
         voucherCodePrefix:  selectedVoucherType,
         saleDate:           importIssueDate,
+        time:               importIssueTime,
         splitByCodeAndDate,
         allowNegativeStock: true,
         notes:              `Imported via POS Sales Report (${voucherTag}) — ${selectedStore} (Negative Stock Approved)`,
-        reference:          `${selectedVoucherType} POS Import — ${importIssueDate}`,
+        reference:          `${selectedVoucherType} POS Import — ${importIssueDate} ${importIssueTime}`,
       }, { timeout: 120000 });
       setResult({ success: true, data: res.data });
       setFileData(null); setParsed(null); setStockCheckData(null);
@@ -516,16 +583,20 @@ export default function SalesImport() {
     if (!productCol && !productCodeCol) {
       return alert('Please select at least the Product Name or Product Code column.');
     }
-    const salesData = fileData.map(row => ({
-      productName: productCol     ? String(row[productCol]     || '').trim() : '',
-      productCode: productCodeCol ? String(row[productCodeCol] || '').trim() : '',
-      quantity:    qtyCol     ? (Number(row[qtyCol])     || 1) : 1,
-      revenue:     revenueCol ? (Number(row[revenueCol]) || 0) : 0,
-      unitPrice:   revenueCol ? (Number(row[revenueCol]) || 0) : 0,
-      saleDate:    (dateCol ? parseExcelDateValue(row[dateCol]) : '') || importIssueDate,
-      voucherCode: selectedVoucherType === 'CrSV' ? 'CrSV' : 'CSV',
-      voucherType: selectedVoucherType === 'CrSV' ? 'credit_sale' : 'cash_sale',
-    })).filter(s => s.productName || s.productCode);
+    const salesData = fileData.map(row => {
+      const parsedDt = dateCol ? parseExcelDateTimeValue(row[dateCol]) : { date: '', time: '' };
+      return {
+        productName: productCol     ? String(row[productCol]     || '').trim() : '',
+        productCode: productCodeCol ? String(row[productCodeCol] || '').trim() : '',
+        quantity:    qtyCol     ? (Number(row[qtyCol])     || 1) : 1,
+        revenue:     revenueCol ? (Number(row[revenueCol]) || 0) : 0,
+        unitPrice:   revenueCol ? (Number(row[revenueCol]) || 0) : 0,
+        saleDate:    parsedDt.date || importIssueDate,
+        saleTime:    parsedDt.time || importIssueTime,
+        voucherCode: selectedVoucherType === 'CrSV' ? 'CrSV' : 'CSV',
+        voucherType: selectedVoucherType === 'CrSV' ? 'credit_sale' : 'cash_sale',
+      };
+    }).filter(s => s.productName || s.productCode);
 
     const targetType = selectedVoucherType === 'CrSV' ? 'credit_sale' : 'cash_sale';
     const voucherTag = selectedVoucherType === 'CrSV' ? 'CrSV (Credit Sales)' : 'CSV (Cash Sales)';
@@ -538,10 +609,11 @@ export default function SalesImport() {
         voucherType:        targetType,
         voucherCodePrefix:  selectedVoucherType,
         saleDate:           importIssueDate,
+        time:               importIssueTime,
         splitByCodeAndDate,
         allowNegativeStock: true,
         notes:              `Imported via POS/Excel Report (${voucherTag}) — ${selectedStore} (Negative Stock Approved)`,
-        reference:          `${selectedVoucherType} POS Import — ${importIssueDate}`,
+        reference:          `${selectedVoucherType} POS Import — ${importIssueDate} ${importIssueTime}`,
       }, { timeout: 120000 });
       setResult({ success: true, data: res.data });
       setFileData(null); setStockCheckData(null);
@@ -605,13 +677,14 @@ export default function SalesImport() {
     });
   }, [importedTasks, historySearch]);
 
-  const handleViewImportedTask = async (record, openBill = false) => {
+  const handleViewImportedTask = async (record, openBill = false, mode = 'a4') => {
     if (!record?._id) return;
     setHistoryDetailLoading(record._id);
     try {
       const res = await api.get(`/transactions/sales-imports/${record._id}`);
       const full = res.data;
       if (openBill) {
+        setBillViewMode(mode);
         if (full?.stockTransaction) {
           setBillModalSale(full.stockTransaction);
         } else {
@@ -762,9 +835,12 @@ export default function SalesImport() {
         storeLocation: selectedStore,
         voucherType:   selectedVoucherType === 'CrSV' ? 'credit_sale' : 'cash_sale',
         voucherCodePrefix: selectedVoucherType,
+        saleDate:      importIssueDate,
+        time:          importIssueTime,
+        splitByCodeAndDate,
         allowNegativeStock: true,
         notes:         `Imported via POS Photo / Image OCR (${selectedVoucherType === 'CrSV' ? 'CrSV' : 'CSV'}) — ${selectedStore}`,
-        reference:     `POS Image Import — ${selectedVoucherType} — ${new Date().toLocaleDateString()}`,
+        reference:     `POS Image Import — ${selectedVoucherType} — ${importIssueDate} ${importIssueTime}`,
       }, { timeout: 120000 });
       setResult({ success: true, data: res.data });
       setImageOcrOpen(false);
@@ -908,12 +984,20 @@ export default function SalesImport() {
 
                 <div className="flex items-center gap-2 border-l border-blue-200 pl-3">
                   <Calendar className="w-3.5 h-3.5 text-blue-700" />
-                  <span className="text-xs font-bold text-slate-900">Issued / Prepared Date:</span>
+                  <span className="text-xs font-bold text-slate-900">Issued Date &amp; Time:</span>
                   <input
                     type="date"
                     value={importIssueDate}
                     onChange={(e) => setImportIssueDate(e.target.value)}
                     className="text-xs font-bold px-2.5 py-1 rounded-lg border border-blue-300 bg-white text-blue-950 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  />
+                  <input
+                    type="time"
+                    step="1"
+                    value={importIssueTime}
+                    onChange={(e) => setImportIssueTime(e.target.value)}
+                    className="text-xs font-bold px-2 py-1 rounded-lg border border-blue-300 bg-white text-blue-950 shadow-2xs focus:outline-none focus:ring-1 focus:ring-blue-500 font-mono"
+                    title="Issued Time (HH:MM:SS)"
                   />
                 </div>
 
@@ -1005,6 +1089,7 @@ export default function SalesImport() {
                   <tr>
                     <th className="px-3 py-2 text-left">#</th>
                     <th className="px-3 py-2 text-center">Voucher Code</th>
+                    <th className="px-3 py-2 text-left">Issued Date &amp; Time</th>
                     <th className="px-3 py-2 text-left">Article Code</th>
                     <th className="px-3 py-2 text-left">Article Name</th>
                     <th className="px-3 py-2 text-left">Matched Item in Stock</th>
@@ -1042,6 +1127,9 @@ export default function SalesImport() {
                           }`}>
                             {rowVoucher}
                           </span>
+                        </td>
+                        <td className="px-3 py-1.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                          {row.saleDate || importIssueDate} {row.saleTime || importIssueTime}
                         </td>
                         <td className="px-3 py-1.5 font-mono text-blue-700 font-bold">{row.code || '—'}</td>
                         <td className="px-3 py-1.5 font-semibold text-ink-900">{row.name}</td>
@@ -1366,7 +1454,7 @@ export default function SalesImport() {
                         <th className="px-3 py-2 text-left">#</th>
                         <th className="px-3 py-2 text-left">Voucher No</th>
                         <th className="px-3 py-2 text-left">Code / Reference</th>
-                        <th className="px-3 py-2 text-left">Issued / Prepared Date</th>
+                        <th className="px-3 py-2 text-left">Issued Date &amp; Time</th>
                         <th className="px-3 py-2 text-left">FS Number</th>
                         <th className="px-3 py-2 text-center">Items</th>
                         <th className="px-3 py-2 text-right">Sub Total</th>
@@ -1394,7 +1482,7 @@ export default function SalesImport() {
                               {v.reference || v.items?.[0]?.articleCode || '—'}
                             </td>
                             <td className="px-3 py-1.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">
-                              {v.date ? new Date(v.date).toISOString().slice(0, 10) : '—'}
+                              {v.date ? formatDateTime(v.date) : '—'}
                             </td>
                             <td className="px-3 py-1.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">
                               {v.fsNo || '—'}
@@ -1412,13 +1500,24 @@ export default function SalesImport() {
                               ETB {fmt(v.totalRevenue || v.totalAmount || 0)}
                             </td>
                             <td className="px-3 py-1.5 text-center whitespace-nowrap">
-                              <button
-                                type="button"
-                                onClick={() => setBillModalSale(v)}
-                                className="inline-flex items-center gap-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white px-2.5 py-1 text-[11px] font-bold shadow-xs transition"
-                              >
-                                <Printer size={11} /> Bill Statement
-                              </button>
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => { setBillViewMode('a4'); setBillModalSale(v); }}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white px-2.5 py-1 text-[11px] font-bold shadow-xs transition"
+                                  title="Open A4 Attachment Document"
+                                >
+                                  <FileText size={11} /> Attachment
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => { setBillViewMode('80mm'); setBillModalSale(v); }}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 px-2 py-1 text-[11px] font-bold transition"
+                                  title="Open 80mm POS Slip"
+                                >
+                                  <Receipt size={11} /> Slip
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         );
@@ -1760,7 +1859,7 @@ export default function SalesImport() {
                   <tr>
                     <th className="px-3 py-2 text-left">#</th>
                     <th className="px-3 py-2 text-left">Voucher No</th>
-                    <th className="px-3 py-2 text-left">Issued Date</th>
+                    <th className="px-3 py-2 text-left">Issued Date &amp; Time</th>
                     <th className="px-3 py-2 text-left">Code / Reference</th>
                     <th className="px-3 py-2 text-left">Store</th>
                     <th className="px-3 py-2 text-center">Items</th>
@@ -1831,7 +1930,7 @@ export default function SalesImport() {
                             </div>
                           </td>
                           <td className="px-3 py-2 whitespace-nowrap font-mono text-[11px] text-ink-600">
-                            {dt ? new Date(dt).toISOString().slice(0, 10) : '—'}
+                            {dt ? formatDateTime(dt) : '—'}
                           </td>
                           <td className="px-3 py-2 max-w-[200px] truncate font-medium text-ink-800" title={rec.reference || rec.notes || ''}>
                             {rec.reference || rec.source || 'POS Import'}
@@ -1880,13 +1979,23 @@ export default function SalesImport() {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => handleViewImportedTask(rec, true)}
+                                onClick={() => handleViewImportedTask(rec, true, 'a4')}
                                 disabled={historyDetailLoading === rec._id}
                                 className="inline-flex items-center gap-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white px-2 py-1 text-[11px] font-bold transition disabled:opacity-50 shadow-xs"
-                                title="Open Bill Statement & Fiscal Slip"
+                                title="Open A4 Attachment Document"
+                              >
+                                <FileText size={11} />
+                                Attachment
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleViewImportedTask(rec, true, '80mm')}
+                                disabled={historyDetailLoading === rec._id}
+                                className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-2 py-1 text-[11px] font-bold transition disabled:opacity-50"
+                                title="Open 80mm POS Slip"
                               >
                                 <Receipt size={11} />
-                                Bill
+                                Slip
                               </button>
                             </div>
                           </td>
@@ -2207,12 +2316,13 @@ export default function SalesImport() {
         </div>
       )}
 
-      {/* ══ Bill Statement / Fiscal Invoice Modal ══ */}
+      {/* ══ Bill Statement / Attachment Document Modal ══ */}
       {billModalSale && (
         <ThermalBillModal
           open={Boolean(billModalSale)}
           onClose={() => setBillModalSale(null)}
           sale={billModalSale}
+          initialViewMode={billViewMode}
         />
       )}
 

@@ -2300,7 +2300,7 @@ const importSales = asyncHandler(async (req, res) => {
     return { before, after };
   };
 
-  // Group sales lines by (voucherType, docCode || articleCode, issueDate)
+  // Group sales lines by (voucherType, docCode || articleCode, issueDate & time)
   const groupMap = new Map();
   const fallbackDateObj = resolveTransactionDate(saleDate, req);
   const fallbackDateKey = formatLocalDate(fallbackDateObj, tzOffset) || new Date().toISOString().slice(0, 10);
@@ -2320,12 +2320,15 @@ const importSales = asyncHandler(async (req, res) => {
 
     const rowVoucherType = rowIsCredit ? 'credit_sale' : 'cash_sale';
     const rawRowDate = sale.saleDate || sale.issueDate || sale.issuedDate || sale.preparedDate || saleDate || null;
-    const rowDateObj = rawRowDate ? resolveTransactionDate(rawRowDate, req) : fallbackDateObj;
+    const rawRowTime = String(sale.saleTime || sale.issueTime || sale.time || req.body.time || '').trim();
+    const rowReq = rawRowTime ? { ...req, body: { ...(req.body || {}), time: rawRowTime } } : req;
+    const rowDateObj = rawRowDate ? resolveTransactionDate(rawRowDate, rowReq) : fallbackDateObj;
     const rowDateKey = formatLocalDate(rowDateObj, tzOffset) || fallbackDateKey;
+    const rowTimeKey = rawRowTime || '';
     const docCode = String(sale.docNo || sale.invoiceNo || sale.voucherNo || sale.receiptNo || '').trim();
 
     const groupKey = shouldSplit
-      ? `${rowVoucherType}:::${(docCode || codeStr || nameStr || idx).toLowerCase()}:::${rowDateKey}`
+      ? `${rowVoucherType}:::${(docCode || codeStr || nameStr || idx).toLowerCase()}:::${rowDateKey}:::${rowTimeKey}`
       : 'ALL';
 
     if (!groupMap.has(groupKey)) {

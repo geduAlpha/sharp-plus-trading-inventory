@@ -40,9 +40,9 @@ import {
 } from '../../utils/thermalBillUtils';
 import { useAuth } from '../../context/AuthContext';
 
-export default function ThermalBillModal({ open, onClose, sale }) {
+export default function ThermalBillModal({ open, onClose, sale, initialViewMode = '80mm' }) {
   const { user, companyInfo } = useAuth();
-  const [viewMode, setViewMode] = useState('80mm'); // '80mm' | 'a4'
+  const [viewMode, setViewMode] = useState(initialViewMode); // '80mm' | 'a4'
   const [copied, setCopied] = useState(false);
   const [showSettingsPopover, setShowSettingsPopover] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
@@ -79,6 +79,7 @@ export default function ThermalBillModal({ open, onClose, sale }) {
 
   // Sync when sale or user changes
   useEffect(() => {
+    setViewMode(initialViewMode || '80mm');
     if (sale) {
       const defaultTax = sale.taxRate !== undefined ? Number(sale.taxRate) : (companyInfo?.taxRate || 15);
       const issuerName = resolveVoucherOperators(sale, {}, '').preparedByName;

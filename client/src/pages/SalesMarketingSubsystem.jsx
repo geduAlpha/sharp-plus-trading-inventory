@@ -1219,7 +1219,7 @@ export default function SalesMarketingSubsystem() {
 
                         {/* Issued Date */}
                         <td className={`py-2 px-3 whitespace-nowrap text-[10.5px] ${isVoidRow ? 'text-rose-600' : 'text-slate-600'}`}>
-                          {row.date ? new Date(row.date).toISOString().slice(0, 19).replace('T', ' ') : '—'}
+                          {row.date ? formatDateTime(row.date) : '—'}
                         </td>
 
                         {/* Grand Total */}
