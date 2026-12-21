@@ -12,6 +12,7 @@ import ThermalBillModal from '../components/sales/ThermalBillModal';
 import ApproveModal from '../components/ui/ApproveModal';
 import PrivilegeWarningModal from '../components/ui/PrivilegeWarningModal';
 import VoidReasonModal from '../components/ui/VoidReasonModal';
+import Pagination from '../components/ui/Pagination';
 import AttachmentUploader, { AttachmentViewer } from '../components/ui/AttachmentUploader';
 import DateRangeDropdown from '../components/common/DateRangeDropdown';
 import {
@@ -62,6 +63,8 @@ import {
   Paperclip,
   ShieldCheck,
   Pencil,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react';
 
 const formatETB = (n) =>
@@ -71,7 +74,7 @@ const formatETB = (n) =>
   })}`;
 
 export default function SalesMarketingSubsystem() {
-  const { user, isDeveloper, isAdmin, canApprove, checkActionPrivilege } = useAuth();
+  const { user, isDeveloper, isAdmin, can, canApprove, checkActionPrivilege } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -207,6 +210,14 @@ export default function SalesMarketingSubsystem() {
 
   // Customer Credit Ledger State
   const [creditLedger, setCreditLedger] = useState([]);
+
+  // Pagination & Date Sorting States (Voucher tabs + Auxiliary subsystem tabs)
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
+  const [issueDateSortOrder, setIssueDateSortOrder] = useState('desc'); // 'desc' | 'asc'
+  const [auxPage, setAuxPage] = useState(1);
+  const [auxPageSize, setAuxPageSize] = useState(15);
+  const [auxDateSortOrder, setAuxDateSortOrder] = useState('desc'); // 'desc' | 'asc'
 
   // Initialize date range defaults (current month to today)
   useEffect(() => {
@@ -397,6 +408,13 @@ export default function SalesMarketingSubsystem() {
       list = list.filter((t) => isDateInRange(t.date || t.createdAt, dateFrom, dateTo));
     }
 
+    // Sort by Issued Date ascending or descending
+    list.sort((a, b) => {
+      const ta = new Date(a.date || a.createdAt || 0).getTime() || 0;
+      const tb = new Date(b.date || b.createdAt || 0).getTime() || 0;
+      return issueDateSortOrder === 'asc' ? ta - tb : tb - ta;
+    });
+
     return list;
   }, [
     transactions,
@@ -408,12 +426,73 @@ export default function SalesMarketingSubsystem() {
     filterUser,
     dateFrom,
     dateTo,
+    issueDateSortOrder,
   ]);
 
-  // Reset bulk selection when switching tabs
+  // Reset pagination & bulk selection when switching tabs or changing filters
   useEffect(() => {
+    setPage(1);
+    setAuxPage(1);
     setSelectedVoucherIds(new Set());
   }, [activeTab]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [
+    filterVoucherCode,
+    filterObjectState,
+    filterConsigneeUnit,
+    filterDevice,
+    filterUser,
+    dateFrom,
+    dateTo,
+    issueDateSortOrder,
+  ]);
+
+  const totalVoucherPages = Math.max(1, Math.ceil(filteredList.length / pageSize));
+  const safePage = Math.min(page, totalVoucherPages);
+  const paginatedList = useMemo(
+    () => filteredList.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [filteredList, safePage, pageSize]
+  );
+
+  const sortedSecurityLogs = useMemo(() => {
+    const arr = [...securityLogs];
+    arr.sort((a, b) => {
+      const ta = new Date(a.createdAt || 0).getTime() || 0;
+      const tb = new Date(b.createdAt || 0).getTime() || 0;
+      return auxDateSortOrder === 'asc' ? ta - tb : tb - ta;
+    });
+    return arr;
+  }, [securityLogs, auxDateSortOrder]);
+
+  const paginatedSecurityLogs = useMemo(() => {
+    const maxP = Math.max(1, Math.ceil(sortedSecurityLogs.length / auxPageSize));
+    const p = Math.min(auxPage, maxP);
+    return sortedSecurityLogs.slice((p - 1) * auxPageSize, p * auxPageSize);
+  }, [sortedSecurityLogs, auxPage, auxPageSize]);
+
+  const sortedClosings = useMemo(() => {
+    const arr = [...closings];
+    arr.sort((a, b) => {
+      const ta = new Date(a.date || a.createdAt || 0).getTime() || 0;
+      const tb = new Date(b.date || b.createdAt || 0).getTime() || 0;
+      return auxDateSortOrder === 'asc' ? ta - tb : tb - ta;
+    });
+    return arr;
+  }, [closings, auxDateSortOrder]);
+
+  const paginatedClosings = useMemo(() => {
+    const maxP = Math.max(1, Math.ceil(sortedClosings.length / auxPageSize));
+    const p = Math.min(auxPage, maxP);
+    return sortedClosings.slice((p - 1) * auxPageSize, p * auxPageSize);
+  }, [sortedClosings, auxPage, auxPageSize]);
+
+  const paginatedRoutes = useMemo(() => {
+    const maxP = Math.max(1, Math.ceil(routeWiseReport.length / auxPageSize));
+    const p = Math.min(auxPage, maxP);
+    return routeWiseReport.slice((p - 1) * auxPageSize, p * auxPageSize);
+  }, [routeWiseReport, auxPage, auxPageSize]);
 
   // Prune selection if filtered rows change
   useEffect(() => {
@@ -1290,7 +1369,28 @@ export default function SalesMarketingSubsystem() {
                   </th>
                   <th className="py-2.5 px-3 w-10 text-center">...</th>
                   <th className="py-2.5 px-3 whitespace-nowrap">Code</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">Issued Date</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => setIssueDateSortOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
+                      className="inline-flex items-center gap-1 font-bold uppercase text-slate-700 hover:text-blue-700 transition cursor-pointer group"
+                      title={issueDateSortOrder === 'desc' ? 'Sorted Descending (Newest first) — Click for Ascending' : 'Sorted Ascending (Oldest first) — Click for Descending'}
+                    >
+                      <span>Issued Date</span>
+                      <span className="inline-flex items-center rounded bg-slate-200/70 group-hover:bg-blue-100 px-1 py-0.5">
+                        <ArrowUp
+                          size={11}
+                          strokeWidth={2.5}
+                          className={issueDateSortOrder === 'asc' ? 'text-blue-700' : 'text-slate-400'}
+                        />
+                        <ArrowDown
+                          size={11}
+                          strokeWidth={2.5}
+                          className={issueDateSortOrder === 'desc' ? 'text-blue-700' : 'text-slate-400'}
+                        />
+                      </span>
+                    </button>
+                  </th>
                   <th className="py-2.5 px-3 text-right whitespace-nowrap">Grand Total</th>
                   <th className="py-2.5 px-3 whitespace-nowrap">User Name</th>
                   <th className="py-2.5 px-3 whitespace-nowrap">Device Name</th>
@@ -1324,7 +1424,7 @@ export default function SalesMarketingSubsystem() {
                     </td>
                   </tr>
                 ) : (
-                  filteredList.map((row) => {
+                  paginatedList.map((row) => {
                     const firstItem = Array.isArray(row.items) && row.items[0]?.material
                       ? row.items[0].material.name
                       : (row.material?.name || 'Item');
@@ -1594,6 +1694,17 @@ export default function SalesMarketingSubsystem() {
               })()}
             </table>
           </div>
+          <Pagination
+            page={safePage}
+            pageSize={pageSize}
+            total={filteredList.length}
+            onPage={setPage}
+            onPageSize={(s) => {
+              setPageSize(s);
+              setPage(1);
+            }}
+            pageSizes={[10, 15, 25, 50, 100, 200]}
+          />
           </div>
         </div>
       )}
@@ -1695,7 +1806,23 @@ export default function SalesMarketingSubsystem() {
                         />
                       </th>
                     )}
-                    <th className="py-2.5 px-3">Timestamp</th>
+                    <th className="py-2.5 px-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuxDateSortOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'));
+                          setAuxPage(1);
+                        }}
+                        className="inline-flex items-center gap-1 font-bold uppercase text-slate-600 hover:text-blue-700 cursor-pointer"
+                        title="Toggle Timestamp Ascending / Descending"
+                      >
+                        <span>Timestamp</span>
+                        <span className="inline-flex items-center">
+                          <ArrowUp size={11} className={auxDateSortOrder === 'asc' ? 'text-blue-700' : 'text-slate-400'} />
+                          <ArrowDown size={11} className={auxDateSortOrder === 'desc' ? 'text-blue-700' : 'text-slate-400'} />
+                        </span>
+                      </button>
+                    </th>
                     <th className="py-2.5 px-3">Action</th>
                     <th className="py-2.5 px-3">Actor / User</th>
                     <th className="py-2.5 px-3">Resource</th>
@@ -1714,7 +1841,7 @@ export default function SalesMarketingSubsystem() {
                       </td>
                     </tr>
                   ) : (
-                    securityLogs.map((log) => {
+                    paginatedSecurityLogs.map((log) => {
                       const isSelected = selectedSecurityLogIds.has(String(log._id));
                       const voidPriv = checkActionPrivilege('void', null, 'salesMarketing');
                       return (
@@ -1783,6 +1910,17 @@ export default function SalesMarketingSubsystem() {
                 </tbody>
               </table>
             </div>
+            <Pagination
+              page={Math.min(auxPage, Math.max(1, Math.ceil(sortedSecurityLogs.length / auxPageSize)))}
+              pageSize={auxPageSize}
+              total={sortedSecurityLogs.length}
+              onPage={setAuxPage}
+              onPageSize={(s) => {
+                setAuxPageSize(s);
+                setAuxPage(1);
+              }}
+              pageSizes={[10, 15, 25, 50, 100]}
+            />
           </div>
         </div>
       )}
@@ -1823,7 +1961,23 @@ export default function SalesMarketingSubsystem() {
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase text-[10px] font-sans">
                     <th className="py-2.5 px-3">Closing Code</th>
-                    <th className="py-2.5 px-3">Closing Date</th>
+                    <th className="py-2.5 px-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuxDateSortOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'));
+                          setAuxPage(1);
+                        }}
+                        className="inline-flex items-center gap-1 font-bold uppercase text-slate-600 hover:text-blue-700 cursor-pointer"
+                        title="Toggle Closing Date Ascending / Descending"
+                      >
+                        <span>Closing Date</span>
+                        <span className="inline-flex items-center">
+                          <ArrowUp size={11} className={auxDateSortOrder === 'asc' ? 'text-blue-700' : 'text-slate-400'} />
+                          <ArrowDown size={11} className={auxDateSortOrder === 'desc' ? 'text-blue-700' : 'text-slate-400'} />
+                        </span>
+                      </button>
+                    </th>
                     <th className="py-2.5 px-3">Store Location</th>
                     <th className="py-2.5 px-3">Cashier</th>
                     <th className="py-2.5 px-3 text-right">Cash Billed</th>
@@ -1842,7 +1996,7 @@ export default function SalesMarketingSubsystem() {
                       </td>
                     </tr>
                   ) : (
-                    closings.map((c) => (
+                    paginatedClosings.map((c) => (
                       <tr key={c._id} className="hover:bg-slate-50">
                         <td className="py-2 px-3 font-bold text-blue-700">{c.closingCode}</td>
                         <td className="py-2 px-3 text-slate-600">{new Date(c.date).toLocaleString()}</td>
@@ -1866,6 +2020,17 @@ export default function SalesMarketingSubsystem() {
                 </tbody>
               </table>
             </div>
+            <Pagination
+              page={Math.min(auxPage, Math.max(1, Math.ceil(sortedClosings.length / auxPageSize)))}
+              pageSize={auxPageSize}
+              total={sortedClosings.length}
+              onPage={setAuxPage}
+              onPageSize={(s) => {
+                setAuxPageSize(s);
+                setAuxPage(1);
+              }}
+              pageSizes={[10, 15, 25, 50, 100]}
+            />
           </div>
         </div>
       )}
@@ -1921,7 +2086,7 @@ export default function SalesMarketingSubsystem() {
                       </td>
                     </tr>
                   ) : (
-                    routeWiseReport.map((r, idx) => (
+                    paginatedRoutes.map((r, idx) => (
                       <tr key={idx} className="hover:bg-slate-50 font-sans">
                         <td className="py-2 px-3 font-mono font-bold text-blue-700">{r.routeCode}</td>
                         <td className="py-2 px-3 font-semibold text-slate-900">{r.routeName}</td>
@@ -1938,6 +2103,17 @@ export default function SalesMarketingSubsystem() {
                 </tbody>
               </table>
             </div>
+            <Pagination
+              page={Math.min(auxPage, Math.max(1, Math.ceil(routeWiseReport.length / auxPageSize)))}
+              pageSize={auxPageSize}
+              total={routeWiseReport.length}
+              onPage={setAuxPage}
+              onPageSize={(s) => {
+                setAuxPageSize(s);
+                setAuxPage(1);
+              }}
+              pageSizes={[10, 15, 25, 50, 100]}
+            />
           </div>
         </div>
       )}
