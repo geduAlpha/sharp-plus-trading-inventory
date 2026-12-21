@@ -105,8 +105,8 @@ export default function SalesMarketingSubsystem() {
   const [filterConsigneeUnit, setFilterConsigneeUnit] = useState('all');
   const [filterDevice, setFilterDevice] = useState('all');
   const [filterUser, setFilterUser] = useState('all');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
+  const [dateFrom, setDateFrom] = useState(() => getLocalDateString());
+  const [dateTo, setDateTo] = useState(() => getLocalDateString());
   const [showOptions, setShowOptions] = useState(false);
 
   // Modals & Actions
@@ -219,10 +219,11 @@ export default function SalesMarketingSubsystem() {
   const [auxPageSize, setAuxPageSize] = useState(15);
   const [auxDateSortOrder, setAuxDateSortOrder] = useState('desc'); // 'desc' | 'asc'
 
-  // Initialize date range defaults (current month to today)
+  // Initialize date range defaults (today only)
   useEffect(() => {
-    setDateFrom(getStartOfMonthString());
-    setDateTo(getLocalDateString());
+    const today = getLocalDateString();
+    setDateFrom(today);
+    setDateTo(today);
   }, []);
 
   // Fetch Sales Transactions based on active module context

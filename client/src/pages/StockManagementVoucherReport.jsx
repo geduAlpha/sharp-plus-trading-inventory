@@ -69,9 +69,9 @@ export default function StockManagementVoucherReport() {
 
   // ── 10 Required Report Filters ──
   const [filterVoucherNo, setFilterVoucherNo] = useState('');
-  const [datePreset, setDatePreset] = useState('this_month');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
+  const [datePreset, setDatePreset] = useState('today');
+  const [dateFrom, setDateFrom] = useState(() => getLocalDateString());
+  const [dateTo, setDateTo] = useState(() => getLocalDateString());
   const [filterVoucherType, setFilterVoucherType] = useState('all'); // 'all' | 'cash_grv' | 'credit_grv' | 'pos_adjustment' | 'neg_adjustment' | 'inventory_count' | 'inventory_closing' | 'disposal'
   const [filterStore, setFilterStore] = useState('all');
   const [filterSupplier, setFilterSupplier] = useState('all');
@@ -95,10 +95,11 @@ export default function StockManagementVoucherReport() {
   // Bulk Selection State for voiding / batch operations
   const [selectedBulk, setSelectedBulk] = useState(new Set());
 
-  // Set default date range on initial mount
+  // Set default date range on initial mount (today only)
   useEffect(() => {
-    setDateFrom(getStartOfMonthString());
-    setDateTo(getLocalDateString());
+    const today = getLocalDateString();
+    setDateFrom(today);
+    setDateTo(today);
   }, []);
 
   // Fetch Stock Transactions (CGRV, CRGV, PSAV, NSAV, Inventory Count, Inventory Closing)
@@ -227,7 +228,7 @@ export default function StockManagementVoucherReport() {
     setFilterPreparedBy('all');
     setFilterStatus('all');
     setFilterBranch('all');
-    handlePresetChange('this_month');
+    handlePresetChange('today');
     setPage(1);
   };
 

@@ -62,9 +62,9 @@ export default function SalesMarketingVoucherReport() {
 
   // ── 10 Required Report Filters ──
   const [filterVoucherCode, setFilterVoucherCode] = useState('');
-  const [datePreset, setDatePreset] = useState('this_month');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
+  const [datePreset, setDatePreset] = useState('today');
+  const [dateFrom, setDateFrom] = useState(() => getLocalDateString());
+  const [dateTo, setDateTo] = useState(() => getLocalDateString());
   const [filterSalesType, setFilterSalesType] = useState('all'); // 'all' | 'cash_sale' | 'credit_sale' | 'zeroing' | 'sales_import'
   const [filterCustomer, setFilterCustomer] = useState('all');
   const [filterTin, setFilterTin] = useState('');
@@ -89,10 +89,11 @@ export default function SalesMarketingVoucherReport() {
   // Bulk Selection State for voiding / batch operations
   const [selectedBulk, setSelectedBulk] = useState(new Set());
 
-  // Set default dates on initial mount
+  // Set default dates on initial mount (today only)
   useEffect(() => {
-    setDateFrom(getStartOfMonthString());
-    setDateTo(getLocalDateString());
+    const today = getLocalDateString();
+    setDateFrom(today);
+    setDateTo(today);
   }, []);
 
   // Fetch Sales Transactions (Reuses StockTransaction collection with voucherType: sales)
@@ -221,7 +222,7 @@ export default function SalesMarketingVoucherReport() {
     setFilterUserName('all');
     setFilterStatus('all');
     setFilterFsNo('');
-    handlePresetChange('this_month');
+    handlePresetChange('today');
     setPage(1);
   };
 
