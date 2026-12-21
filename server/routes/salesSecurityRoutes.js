@@ -7,6 +7,7 @@ const {
   voidSecurityLogs,
   createZeroingVoucher,
   recordCreditCollection,
+  updateCreditPaymentStatus,
   getCustomerCreditLedger,
 } = require('../controllers/salesSecurityAuditController');
 
@@ -18,6 +19,7 @@ router.post('/logs/void', authorize('developer', 'admin'), voidSecurityLogs);
 router.delete('/logs/:id', authorize('developer', 'admin'), voidSecurityLogs);
 router.post('/zeroing', createZeroingVoucher);
 router.post('/collect-credit', recordCreditCollection);
+router.put('/collect-credit/:voucherId', updateCreditPaymentStatus);
 router.get('/credit-ledger', getCustomerCreditLedger);
 
 module.exports = router;

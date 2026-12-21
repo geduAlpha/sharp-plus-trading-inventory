@@ -60,6 +60,8 @@ import {
   Truck,
   Compass,
   Paperclip,
+  ShieldCheck,
+  Pencil,
 } from 'lucide-react';
 
 const formatETB = (n) =>
@@ -130,15 +132,26 @@ export default function SalesMarketingSubsystem() {
   const [voidPrompt, setVoidPrompt] = useState(null);
   const [voidLoading, setVoidLoading] = useState(false);
 
-  // Credit Collection Modal State
+  // Credit Collection, Payment Status & Authorization Modal State
   const [collectModalOpen, setCollectModalOpen] = useState(false);
   const [collectTargetVoucher, setCollectTargetVoucher] = useState(null);
+  const [collectTab, setCollectTab] = useState('collect'); // 'collect' | 'authorize'
   const [collectAmount, setCollectAmount] = useState('');
   const [collectMethod, setCollectMethod] = useState('Cash');
   const [collectRef, setCollectRef] = useState('');
   const [collectNote, setCollectNote] = useState('');
+  const [collectStatusOverride, setCollectStatusOverride] = useState('auto'); // 'auto' | 'paid' | 'partial' | 'unpaid'
+  const [collectAuthorizeStatus, setCollectAuthorizeStatus] = useState('partial');
+  const [collectEditAmountPaid, setCollectEditAmountPaid] = useState('0');
+  const [collectSettleFull, setCollectSettleFull] = useState(false);
+  const [collectApproveVoucher, setCollectApproveVoucher] = useState(false);
+  const [collectPassword, setCollectPassword] = useState('');
+  const [collectAuthNote, setCollectAuthNote] = useState('');
+  const [editingPaymentId, setEditingPaymentId] = useState(null);
+  const [editingPaymentForm, setEditingPaymentForm] = useState({ amount: '', paymentMethod: 'Cash', reference: '', note: '' });
   const [collectLoading, setCollectLoading] = useState(false);
   const [collectError, setCollectError] = useState('');
+  const [collectSuccess, setCollectSuccess] = useState('');
 
   // Auto-open voucher when redirected from a notification link (?voucher=...)
   const voucherQueryParam = searchParams.get('voucher');
@@ -639,29 +652,188 @@ export default function SalesMarketingSubsystem() {
     }
   };
 
+  const openCreditCollectionModal = (voucher, initialTab = 'collect') => {
+    if (!voucher) return;
+    const grand = Number(voucher.totalRevenue || voucher.grandTotal || voucher.totalAmount || 0);
+    const paid = Number(voucher.amountPaid || 0);
+    const unpaid = Math.max(0, Math.round((grand - paid) * 100) / 100);
+    const curPayStatus = voucher.paymentStatus || (unpaid <= 0.01 && grand > 0 ? 'paid' : (paid > 0 ? 'partial' : 'unpaid'));
+
+    setCollectTargetVoucher(voucher);
+    setCollectTab(unpaid <= 0.01 && initialTab === 'collect' ? 'authorize' : initialTab);
+    setCollectAmount(unpaid > 0 ? String(unpaid) : '');
+    setCollectMethod('Cash');
+    setCollectRef('');
+    setCollectNote('');
+    setCollectStatusOverride('auto');
+    setCollectAuthorizeStatus(curPayStatus);
+    setCollectEditAmountPaid(String(paid));
+    setCollectSettleFull(false);
+    setCollectApproveVoucher(['pending', 'checked'].includes(voucher.status));
+    setCollectPassword('');
+    setCollectAuthNote(voucher.paymentAuthorizationNote || '');
+    setEditingPaymentId(null);
+    setCollectError('');
+    setCollectSuccess('');
+    setCollectModalOpen(true);
+  };
+
   // Submit Credit Collection
   const handleSubmitCollection = async (e) => {
     e.preventDefault();
     if (!collectTargetVoucher || !collectAmount) return;
+
+    if (collectStatusOverride !== 'auto' || collectApproveVoucher) {
+      const priv = checkActionPrivilege('approve', collectTargetVoucher, 'creditSales');
+      if (!priv.allowed && !can('creditSales', 'edit')) {
+        setPrivWarning(priv);
+        return;
+      }
+    }
+
     setCollectLoading(true);
     setCollectError('');
+    setCollectSuccess('');
     try {
-      await api.post('/sales-security/collect-credit', {
+      const res = await api.post('/sales-security/collect-credit', {
         voucherId: collectTargetVoucher._id,
         amount: Number(collectAmount),
         paymentMethod: collectMethod,
         reference: collectRef,
         note: collectNote,
+        ...(collectStatusOverride !== 'auto' ? { paymentStatus: collectStatusOverride, authorizeApproval: true } : {}),
+        ...(collectApproveVoucher ? { approveVoucher: true, authorizeApproval: true } : {}),
+        ...(collectPassword ? { password: collectPassword } : {}),
       });
-      setCollectModalOpen(false);
-      setCollectTargetVoucher(null);
-      setCollectAmount('');
+      const updated = res.data?.voucher;
+      if (updated) {
+        setCollectTargetVoucher(updated);
+        setCollectEditAmountPaid(String(updated.amountPaid || 0));
+        setCollectAuthorizeStatus(updated.paymentStatus || 'partial');
+        const g = Number(updated.totalRevenue || updated.grandTotal || updated.totalAmount || 0);
+        const rem = Math.max(0, Math.round((g - (updated.amountPaid || 0)) * 100) / 100);
+        setCollectAmount(rem > 0 ? String(rem) : '');
+      }
+      setCollectSuccess(res.data?.message || 'Credit collection recorded.');
       setCollectRef('');
       setCollectNote('');
+      setCollectPassword('');
       fetchTransactions();
       fetchAuxiliaryData();
     } catch (err) {
       setCollectError(err.response?.data?.message || 'Failed to record credit collection.');
+    } finally {
+      setCollectLoading(false);
+    }
+  };
+
+  // Edit / Authorize Credit Payment Status & Voucher Approval
+  const handleAuthorizeCreditPayment = async (e) => {
+    e.preventDefault();
+    if (!collectTargetVoucher) return;
+
+    const priv = checkActionPrivilege('approve', collectTargetVoucher, 'creditSales');
+    if (!priv.allowed && !can('creditSales', 'edit')) {
+      setPrivWarning(priv);
+      return;
+    }
+
+    setCollectLoading(true);
+    setCollectError('');
+    setCollectSuccess('');
+    try {
+      const res = await api.put(`/sales-security/collect-credit/${collectTargetVoucher._id}`, {
+        paymentStatus: collectAuthorizeStatus,
+        amountPaid: collectSettleFull ? undefined : Number(collectEditAmountPaid || 0),
+        settleFullBalance: collectSettleFull,
+        authorizationNote: collectAuthNote,
+        approveVoucher: collectApproveVoucher,
+        ...(collectPassword ? { password: collectPassword } : {}),
+      });
+      const updated = res.data?.voucher;
+      if (updated) {
+        setCollectTargetVoucher(updated);
+        setCollectEditAmountPaid(String(updated.amountPaid || 0));
+        setCollectAuthorizeStatus(updated.paymentStatus || 'unpaid');
+        setCollectApproveVoucher(['pending', 'checked'].includes(updated.status));
+        if (selectedVoucher && String(selectedVoucher._id) === String(updated._id)) {
+          setSelectedVoucher(updated);
+        }
+      }
+      setCollectSettleFull(false);
+      setCollectPassword('');
+      setCollectSuccess(res.data?.message || 'Credit payment status authorized.');
+      fetchTransactions();
+      fetchAuxiliaryData();
+    } catch (err) {
+      setCollectError(err.response?.data?.message || 'Failed to authorize credit payment status.');
+    } finally {
+      setCollectLoading(false);
+    }
+  };
+
+  // Edit or Delete Individual Payment Line
+  const handleSavePaymentEntry = async (paymentId) => {
+    if (!collectTargetVoucher || !paymentId) return;
+    const priv = checkActionPrivilege('approve', collectTargetVoucher, 'creditSales');
+    if (!priv.allowed && !can('creditSales', 'edit')) {
+      setPrivWarning(priv);
+      return;
+    }
+    setCollectLoading(true);
+    setCollectError('');
+    setCollectSuccess('');
+    try {
+      const res = await api.put(`/sales-security/collect-credit/${collectTargetVoucher._id}`, {
+        editPaymentId: paymentId,
+        editAmount: Number(editingPaymentForm.amount),
+        editPaymentMethod: editingPaymentForm.paymentMethod,
+        editReference: editingPaymentForm.reference,
+        editNote: editingPaymentForm.note,
+      });
+      const updated = res.data?.voucher;
+      if (updated) {
+        setCollectTargetVoucher(updated);
+        setCollectEditAmountPaid(String(updated.amountPaid || 0));
+        setCollectAuthorizeStatus(updated.paymentStatus || 'unpaid');
+      }
+      setEditingPaymentId(null);
+      setCollectSuccess('Payment entry updated and balance recalculated.');
+      fetchTransactions();
+      fetchAuxiliaryData();
+    } catch (err) {
+      setCollectError(err.response?.data?.message || 'Failed to update payment entry.');
+    } finally {
+      setCollectLoading(false);
+    }
+  };
+
+  const handleDeletePaymentEntry = async (paymentId) => {
+    if (!collectTargetVoucher || !paymentId) return;
+    const priv = checkActionPrivilege('approve', collectTargetVoucher, 'creditSales');
+    if (!priv.allowed && !can('creditSales', 'edit')) {
+      setPrivWarning(priv);
+      return;
+    }
+    if (!window.confirm('Remove this collection payment entry and recalculate unpaid balance?')) return;
+    setCollectLoading(true);
+    setCollectError('');
+    setCollectSuccess('');
+    try {
+      const res = await api.put(`/sales-security/collect-credit/${collectTargetVoucher._id}`, {
+        deletePaymentId: paymentId,
+      });
+      const updated = res.data?.voucher;
+      if (updated) {
+        setCollectTargetVoucher(updated);
+        setCollectEditAmountPaid(String(updated.amountPaid || 0));
+        setCollectAuthorizeStatus(updated.paymentStatus || 'unpaid');
+      }
+      setCollectSuccess('Payment entry removed and balance recalculated.');
+      fetchTransactions();
+      fetchAuxiliaryData();
+    } catch (err) {
+      setCollectError(err.response?.data?.message || 'Failed to remove payment entry.');
     } finally {
       setCollectLoading(false);
     }
@@ -1163,7 +1335,7 @@ export default function SalesMarketingSubsystem() {
                     const dev = row.deviceName || 'DESKTOP-FH4JJQV';
                     const customer = row.customerName || row.customer?.name || 'Walk-in Customer';
                     const subtotal = Number(row.subTotal || row.taxableAmount || (row.totalAmount - (row.vatAmount || 0)) || 0);
-                    const grand = Number(row.totalRevenue || row.grandTotal || row.totalAmount || 0);
+                    const grand = Number(row.totalRevenue || row.totalAmount || 0);
                     const vat = Number(row.vatAmount || 0);
                     const isVoidRow = row.status === 'voided' || row.isVoided || Boolean(row.deletedAt);
                     const isRowSelected = selectedVoucherIds.has(String(row._id));
@@ -1298,44 +1470,30 @@ export default function SalesMarketingSubsystem() {
                         {/* Credit Collection Action */}
                         {activeTab === 'credit-sales' && (
                           <td className="py-2 px-3 text-center no-underline" style={{ textDecoration: 'none' }} onClick={(e) => e.stopPropagation()}>
-                            {(() => {
-                              const paid = Number(row.amountPaid || 0);
-                              const unpaidBalance = Math.max(0, Number((grand - paid).toFixed(2)));
-                              const effectiveStatus = unpaidBalance <= 0.01 ? 'paid' : (paid > 0 ? 'partial' : (row.paymentStatus || 'unpaid'));
+                            {isVoidRow ? (
+                              <span
+                                className="inline-flex items-center px-2 py-1 rounded bg-slate-100 text-slate-400 border border-slate-200 text-[10px] font-semibold cursor-not-allowed"
+                                title="Canceled / Voided voucher — collections locked"
+                              >
+                                Canceled ({row.paymentStatus || 'unpaid'})
+                              </span>
+                            ) : (() => {
+                              const st = row.paymentStatus || 'unpaid';
+                              const unpaidAmt = Math.max(0, grand - (Number(row.amountPaid) || 0));
+                              const btnCls =
+                                st === 'paid'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                                  : st === 'partial'
+                                    ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                                    : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100';
                               return (
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    setCollectError('');
-                                    setCollectTargetVoucher(row);
-                                    setCollectAmount(unpaidBalance > 0.01 ? unpaidBalance.toFixed(2) : '');
-                                    setCollectModalOpen(true);
-                                  }}
-                                  className={`px-2.5 py-1 rounded-lg border text-[10px] font-bold transition leading-tight inline-flex flex-col items-center cursor-pointer ${
-                                    isVoidRow
-                                      ? 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
-                                      : effectiveStatus === 'paid'
-                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                                        : effectiveStatus === 'partial'
-                                          ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
-                                          : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
-                                  }`}
-                                  title={
-                                    unpaidBalance > 0.01
-                                      ? `Click to collect credit — Unpaid Balance: ${formatETB(unpaidBalance)}`
-                                      : 'Credit fully paid — click to view collection history'
-                                  }
+                                  onClick={() => openCreditCollectionModal(row, 'collect')}
+                                  className={`px-2 py-1 rounded border text-[10px] font-bold transition ${btnCls}`}
+                                  title={`Unpaid: ${formatETB(unpaidAmt)} — Click to collect, edit status, or authorize payment`}
                                 >
-                                  <span>Collect ({effectiveStatus})</span>
-                                  {unpaidBalance > 0.01 ? (
-                                    <span className="text-[9px] font-mono font-extrabold text-rose-700 mt-0.5">
-                                      Unpaid: {formatETB(unpaidBalance)}
-                                    </span>
-                                  ) : (
-                                    <span className="text-[9px] font-mono font-bold text-emerald-700 mt-0.5">
-                                      Unpaid: ETB 0.00
-                                    </span>
-                                  )}
+                                  {st === 'paid' ? 'Paid (Edit / Auth)' : `Collect (${st})`}
                                 </button>
                               );
                             })()}
@@ -1872,146 +2030,154 @@ export default function SalesMarketingSubsystem() {
         </Modal>
       )}
 
-      {/* Modal: Credit Collection */}
+      {/* Modal: Credit Collection, Payment Status & Authorization */}
       {collectModalOpen && collectTargetVoucher && (() => {
-        const voucherTotal = Number(collectTargetVoucher.totalRevenue || collectTargetVoucher.grandTotal || collectTargetVoucher.totalAmount || 0);
-        const paidSoFar = Number(collectTargetVoucher.amountPaid || 0);
-        const unpaidBalance = Math.max(0, Number((voucherTotal - paidSoFar).toFixed(2)));
-        const isVoidedVoucher = collectTargetVoucher.status === 'voided' || collectTargetVoucher.isVoided || Boolean(collectTargetVoucher.deletedAt);
-        const isFullyPaid = unpaidBalance <= 0.01;
-        const effectivePayStatus = isFullyPaid ? 'paid' : (paidSoFar > 0 ? 'partial' : (collectTargetVoucher.paymentStatus || 'unpaid'));
-        const enteredAmount = Math.max(0, Number(collectAmount) || 0);
-        const remainingAfter = Math.max(0, Number((unpaidBalance - enteredAmount).toFixed(2)));
-        const custName = (collectTargetVoucher.customerName || collectTargetVoucher.customer?.name || 'Walk-in Customer').trim();
-        const customerLedgerEntry = creditLedger.find(
-          (l) => String(l.customerName || '').trim().toLowerCase() === custName.toLowerCase()
-        );
-        const paymentHistory = Array.isArray(collectTargetVoucher.collectionPayments)
-          ? collectTargetVoucher.collectionPayments
-          : [];
+        const modalGrand = Number(collectTargetVoucher.totalRevenue || collectTargetVoucher.grandTotal || collectTargetVoucher.totalAmount || 0);
+        const modalPaid = Number(collectTargetVoucher.amountPaid || 0);
+        const modalUnpaid = Math.max(0, Math.round((modalGrand - modalPaid) * 100) / 100);
+        const curStatus = collectTargetVoucher.paymentStatus || (modalUnpaid <= 0.01 && modalGrand > 0 ? 'paid' : (modalPaid > 0 ? 'partial' : 'unpaid'));
+        const canAuthorizePayment =
+          user?.role === 'developer' ||
+          user?.role === 'admin' ||
+          can('creditSales', 'edit') ||
+          can('creditSales', 'approve') ||
+          can('approveGoods');
+        const historyList = Array.isArray(collectTargetVoucher.collectionPayments) ? collectTargetVoucher.collectionPayments : [];
 
         return (
           <Modal
             open={collectModalOpen}
             onClose={() => setCollectModalOpen(false)}
-            title={`Credit Collection & Unpaid Balance — ${collectTargetVoucher.voucherNo}`}
-            width="max-w-lg"
+            title={`Credit Collection & Payment Authorization — ${collectTargetVoucher.voucherNo}`}
+            width="max-w-2xl"
           >
-            <form onSubmit={handleSubmitCollection} className="space-y-3 text-xs">
+            <div className="space-y-4 text-xs">
               {collectError && (
-                <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+                <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
                   {collectError}
                 </div>
               )}
-
-              {isVoidedVoucher && (
-                <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-semibold text-xs">
-                  This credit sales voucher is Canceled / Voided. Unpaid balance is shown for reference only; new collections cannot be recorded.
+              {collectSuccess && (
+                <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
+                  {collectSuccess}
                 </div>
               )}
 
-              {/* Customer & Credit Balance Breakdown */}
-              <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 space-y-2.5">
-                <div className="flex items-start justify-between gap-2">
+              {/* Financial & Status Summary Header */}
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Customer</span>
-                    <p className="font-bold text-slate-900 text-sm">{custName}</p>
-                    {customerLedgerEntry && (
-                      <p className="text-[11px] text-slate-600 mt-0.5">
-                        Customer Total Unpaid Credit ({customerLedgerEntry.totalInvoices} active):{' '}
-                        <strong className="font-mono text-rose-700">{formatETB(customerLedgerEntry.outstandingBalance)}</strong>
-                      </p>
-                    )}
+                    <span className="font-bold text-slate-900 text-sm">{collectTargetVoucher.customerName || 'Walk-in Customer'}</span>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    {isVoidedVoucher && (
-                      <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-700 font-black uppercase text-[10px]">
-                        Canceled
-                      </span>
-                    )}
-                    <span className={`px-2 py-0.5 rounded font-black uppercase text-[10px] ${
-                      effectivePayStatus === 'paid'
-                        ? 'bg-emerald-100 text-emerald-700'
-                        : effectivePayStatus === 'partial'
-                          ? 'bg-amber-100 text-amber-800'
-                          : 'bg-rose-100 text-rose-700'
+                  <div className="flex items-center gap-2">
+                    <WorkflowBadge status={collectTargetVoucher.status || 'pending'} />
+                    <span className={`px-2.5 py-1 rounded-full text-[10.5px] font-black uppercase tracking-wider border ${
+                      curStatus === 'paid'
+                        ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                        : curStatus === 'partial'
+                          ? 'bg-amber-100 text-amber-800 border-amber-300'
+                          : 'bg-rose-100 text-rose-800 border-rose-300'
                     }`}>
-                      {effectivePayStatus}
+                      Payment: {curStatus}
                     </span>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200">
-                  <div className="rounded-lg bg-white border border-slate-200 p-2">
-                    <span className="text-[10px] font-bold uppercase text-slate-400 block">Credit Total</span>
-                    <span className="font-mono font-bold text-slate-900 text-xs">{formatETB(voucherTotal)}</span>
+                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200 font-mono">
+                  <div className="bg-white rounded-lg p-2 border border-slate-200">
+                    <span className="text-[10px] font-sans font-bold uppercase text-slate-400 block">Grand Total</span>
+                    <span className="font-bold text-slate-900 text-xs">{formatETB(modalGrand)}</span>
                   </div>
-                  <div className="rounded-lg bg-white border border-slate-200 p-2">
-                    <span className="text-[10px] font-bold uppercase text-emerald-600 block">Paid So Far</span>
-                    <span className="font-mono font-bold text-emerald-700 text-xs">{formatETB(paidSoFar)}</span>
+                  <div className="bg-white rounded-lg p-2 border border-slate-200">
+                    <span className="text-[10px] font-sans font-bold uppercase text-slate-400 block">Amount Paid</span>
+                    <span className="font-bold text-emerald-700 text-xs">{formatETB(modalPaid)}</span>
                   </div>
-                  <div className={`rounded-lg border p-2 ${
-                    isFullyPaid
-                      ? 'bg-emerald-50 border-emerald-200'
-                      : 'bg-rose-50 border-rose-200'
-                  }`}>
-                    <span className={`text-[10px] font-bold uppercase block ${isFullyPaid ? 'text-emerald-700' : 'text-rose-700'}`}>
-                      Unpaid Balance
-                    </span>
-                    <span className={`font-mono font-black text-sm ${isFullyPaid ? 'text-emerald-700' : 'text-rose-700'}`}>
-                      {formatETB(unpaidBalance)}
-                    </span>
+                  <div className="bg-white rounded-lg p-2 border border-rose-200">
+                    <span className="text-[10px] font-sans font-bold uppercase text-rose-500 block">Unpaid Balance</span>
+                    <span className="font-black text-rose-700 text-xs">{formatETB(modalUnpaid)}</span>
                   </div>
                 </div>
+
+                {collectTargetVoucher.paymentAuthorizedBy && (
+                  <p className="text-[11px] text-slate-500">
+                    Last Payment Authorization: <strong className="text-slate-800">{collectTargetVoucher.paymentAuthorizedBy}</strong>
+                    {collectTargetVoucher.paymentAuthorizedAt && ` · ${new Date(collectTargetVoucher.paymentAuthorizedAt).toLocaleString()}`}
+                  </p>
+                )}
               </div>
 
-              {!isVoidedVoucher && !isFullyPaid && (
-                <>
+              {/* Mode Switcher */}
+              <div className="flex rounded-xl bg-slate-100 p-1 gap-1">
+                <button
+                  type="button"
+                  onClick={() => setCollectTab('collect')}
+                  className={`flex-1 py-1.5 px-3 rounded-lg font-bold text-xs transition ${
+                    collectTab === 'collect'
+                      ? 'bg-white text-blue-700 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Record Collection
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCollectTab('authorize')}
+                  className={`flex-1 py-1.5 px-3 rounded-lg font-bold text-xs transition inline-flex items-center justify-center gap-1.5 ${
+                    collectTab === 'authorize'
+                      ? 'bg-white text-emerald-700 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <ShieldCheck size={14} />
+                  <span>Status, Edit &amp; Authorize ({historyList.length})</span>
+                </button>
+              </div>
+
+              {collectTab === 'collect' ? (
+                <form onSubmit={handleSubmitCollection} className="space-y-3">
                   <div>
                     <div className="flex items-center justify-between mb-1">
-                      <label className="block text-slate-500 font-bold">Collection Amount (ETB) *</label>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setCollectAmount((unpaidBalance / 2).toFixed(2))}
-                          className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[10px]"
-                        >
-                          50%
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setCollectAmount(unpaidBalance.toFixed(2))}
-                          className="px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[10px]"
-                        >
-                          Full Unpaid
-                        </button>
-                      </div>
+                      <label className="block text-slate-600 font-bold">Collection Amount (ETB) *</label>
+                      {modalUnpaid > 0 && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCollectAmount(String(modalUnpaid));
+                              setCollectStatusOverride('paid');
+                            }}
+                            className="px-2 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-[10px]"
+                          >
+                            Full Balance ({formatETB(modalUnpaid)})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCollectAmount(String(Math.round((modalUnpaid / 2) * 100) / 100));
+                              setCollectStatusOverride('partial');
+                            }}
+                            className="px-2 py-0.5 rounded bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 font-bold text-[10px]"
+                          >
+                            50% Partial
+                          </button>
+                        </div>
+                      )}
                     </div>
                     <input
                       type="number"
                       step="0.01"
-                      min="0.01"
                       required
                       value={collectAmount}
                       onChange={(e) => setCollectAmount(e.target.value)}
+                      placeholder="0.00"
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono font-bold text-sm outline-none focus:border-blue-500"
                     />
-                    <div className="flex items-center justify-between text-[11px] mt-1 px-0.5">
-                      <span className="text-slate-500">
-                        Remaining Unpaid After Collection:{' '}
-                        <strong className={`font-mono ${remainingAfter <= 0.01 ? 'text-emerald-700' : 'text-amber-700'}`}>
-                          {formatETB(remainingAfter)}
-                        </strong>
-                      </span>
-                      {enteredAmount > unpaidBalance + 0.01 && (
-                        <span className="text-amber-700 font-semibold">Exceeds unpaid balance</span>
-                      )}
-                    </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-2 gap-2.5">
                     <div>
-                      <label className="block text-slate-500 font-bold mb-1">Payment Method</label>
+                      <label className="block text-slate-600 font-bold mb-1">Payment Method</label>
                       <SearchableSelect
                         value={collectMethod}
                         onChange={(e) => setCollectMethod(e.target.value)}
@@ -2024,21 +2190,35 @@ export default function SalesMarketingSubsystem() {
                         <option value="Check">Cheque Deposit</option>
                       </SearchableSelect>
                     </div>
-
                     <div>
-                      <label className="block text-slate-500 font-bold mb-1">Receipt / Reference #</label>
-                      <input
-                        type="text"
-                        value={collectRef}
-                        onChange={(e) => setCollectRef(e.target.value)}
-                        placeholder="Optional Bank Ref / Receipt #"
-                        className="w-full px-3 py-2 rounded-xl border border-slate-200"
-                      />
+                      <label className="block text-slate-600 font-bold mb-1">Payment Status Authorization</label>
+                      <select
+                        value={collectStatusOverride}
+                        disabled={!canAuthorizePayment}
+                        onChange={(e) => setCollectStatusOverride(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 font-semibold bg-white disabled:bg-slate-100"
+                      >
+                        <option value="auto">Auto (By Balance)</option>
+                        <option value="paid">Authorize as PAID</option>
+                        <option value="partial">Authorize as PARTIAL</option>
+                        <option value="unpaid">Keep UNPAID</option>
+                      </select>
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-slate-500 font-bold mb-1">Note</label>
+                    <label className="block text-slate-600 font-bold mb-1">Receipt / Reference #</label>
+                    <input
+                      type="text"
+                      value={collectRef}
+                      onChange={(e) => setCollectRef(e.target.value)}
+                      placeholder="Optional Bank Ref / Receipt #"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-600 font-bold mb-1">Note</label>
                     <textarea
                       value={collectNote}
                       onChange={(e) => setCollectNote(e.target.value)}
@@ -2047,60 +2227,317 @@ export default function SalesMarketingSubsystem() {
                       className="w-full px-3 py-2 rounded-xl border border-slate-200"
                     />
                   </div>
-                </>
-              )}
 
-              {!isVoidedVoucher && isFullyPaid && (
-                <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold text-xs">
-                  This credit sales voucher is fully paid (Unpaid Balance: ETB 0.00).
-                </div>
-              )}
+                  {['pending', 'checked'].includes(collectTargetVoucher.status) && canAuthorizePayment && (
+                    <label className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={collectApproveVoucher}
+                        onChange={(e) => setCollectApproveVoucher(e.target.checked)}
+                        className="rounded border-emerald-300 text-emerald-600"
+                      />
+                      <span className="font-semibold">Authorize &amp; Approve Voucher with this payment</span>
+                    </label>
+                  )}
 
-              {/* Prior Collection Payments History */}
-              {paymentHistory.length > 0 && (
-                <div className="rounded-xl border border-slate-200 overflow-hidden">
-                  <div className="bg-slate-100/80 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-600">
-                    Collection Payment History ({paymentHistory.length})
+                  {(collectStatusOverride !== 'auto' || collectApproveVoucher) && user?.role !== 'developer' && (
+                    <div>
+                      <label className="block text-slate-600 font-bold mb-1">Approver Password</label>
+                      <input
+                        type="password"
+                        value={collectPassword}
+                        onChange={(e) => setCollectPassword(e.target.value)}
+                        placeholder="Enter password to authorize..."
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                      />
+                    </div>
+                  )}
+
+                  <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => setCollectModalOpen(false)}
+                      className="px-3 py-1.5 rounded-lg border border-slate-200 font-semibold text-slate-600"
+                    >
+                      Close
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={collectLoading}
+                      className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold"
+                    >
+                      {collectLoading ? 'Saving...' : 'Record Collection'}
+                    </button>
                   </div>
-                  <div className="max-h-36 overflow-y-auto divide-y divide-slate-100 bg-white">
-                    {paymentHistory.map((p, idx) => (
-                      <div key={p._id || idx} className="px-3 py-2 flex items-center justify-between gap-2 text-[11px]">
-                        <div>
-                          <span className="font-bold text-slate-800">{p.paymentMethod || 'Cash'}</span>
-                          {p.reference && <span className="ml-1.5 font-mono text-[10px] text-slate-500">[{p.reference}]</span>}
-                          <span className="block text-[10px] text-slate-400">
-                            {p.date ? formatDateTime(p.date) : '—'} · {p.receivedBy || 'Cashier'}
-                            {p.note ? ` · ${p.note}` : ''}
-                          </span>
-                        </div>
-                        <span className="font-mono font-bold text-emerald-700 whitespace-nowrap">
-                          {formatETB(p.amount)}
+                </form>
+              ) : (
+                <div className="space-y-4">
+                  {/* Direct Status Edit & Authorization Form */}
+                  <form onSubmit={handleAuthorizeCreditPayment} className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h4 className="font-bold text-slate-800 flex items-center gap-1.5">
+                        <ShieldCheck size={15} className="text-emerald-600" />
+                        <span>Edit &amp; Authorize Payment Status for Approval</span>
+                      </h4>
+                      {!canAuthorizePayment && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                          <Lock size={10} /> Approval / Edit Privilege Required
                         </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2">
+                      {[
+                        { key: 'unpaid', label: 'Unpaid', activeCls: 'bg-rose-600 text-white border-rose-600' },
+                        { key: 'partial', label: 'Partial', activeCls: 'bg-amber-500 text-white border-amber-500' },
+                        { key: 'paid', label: 'Paid', activeCls: 'bg-emerald-600 text-white border-emerald-600' },
+                      ].map((opt) => (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          disabled={!canAuthorizePayment}
+                          onClick={() => {
+                            setCollectAuthorizeStatus(opt.key);
+                            if (opt.key === 'paid' && modalUnpaid > 0) {
+                              setCollectSettleFull(true);
+                              setCollectEditAmountPaid(String(modalGrand));
+                            } else {
+                              setCollectSettleFull(false);
+                              if (opt.key === 'unpaid') setCollectEditAmountPaid('0');
+                            }
+                          }}
+                          className={`py-2 rounded-xl border font-bold text-xs transition ${
+                            collectAuthorizeStatus === opt.key
+                              ? opt.activeCls
+                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                          } disabled:opacity-60`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-slate-600 font-bold mb-1">Authorized Amount Paid (ETB)</label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          disabled={!canAuthorizePayment || collectSettleFull}
+                          value={collectEditAmountPaid}
+                          onChange={(e) => {
+                            setCollectSettleFull(false);
+                            setCollectEditAmountPaid(e.target.value);
+                          }}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono font-bold bg-white disabled:bg-slate-100"
+                        />
                       </div>
-                    ))}
+                      <div>
+                        <label className="block text-slate-600 font-bold mb-1">Authorization Note</label>
+                        <input
+                          type="text"
+                          disabled={!canAuthorizePayment}
+                          value={collectAuthNote}
+                          onChange={(e) => setCollectAuthNote(e.target.value)}
+                          placeholder="Reason / approval reference..."
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 disabled:bg-slate-100"
+                        />
+                      </div>
+                    </div>
+
+                    {collectAuthorizeStatus === 'paid' && modalUnpaid > 0.01 && (
+                      <label className="flex items-center gap-2 text-slate-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={collectSettleFull}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setCollectSettleFull(checked);
+                            setCollectEditAmountPaid(checked ? String(modalGrand) : String(modalPaid));
+                          }}
+                          className="rounded border-slate-300 text-emerald-600"
+                        />
+                        <span>Record settlement entry for remaining unpaid balance ({formatETB(modalUnpaid)})</span>
+                      </label>
+                    )}
+
+                    {['pending', 'checked'].includes(collectTargetVoucher.status) && canAuthorizePayment && (
+                      <label className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={collectApproveVoucher}
+                          onChange={(e) => setCollectApproveVoucher(e.target.checked)}
+                          className="rounded border-emerald-300 text-emerald-600"
+                        />
+                        <span className="font-semibold">Approve Voucher status ({collectTargetVoucher.status} → approved)</span>
+                      </label>
+                    )}
+
+                    {user?.role !== 'developer' && (
+                      <div>
+                        <label className="block text-slate-600 font-bold mb-1">
+                          Authorization Password {collectApproveVoucher ? '*' : '(optional unless approving voucher)'}
+                        </label>
+                        <input
+                          type="password"
+                          required={collectApproveVoucher}
+                          value={collectPassword}
+                          onChange={(e) => setCollectPassword(e.target.value)}
+                          placeholder="Enter your password to authorize..."
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                        />
+                      </div>
+                    )}
+
+                    <div className="flex justify-end gap-2 pt-1">
+                      <button
+                        type="submit"
+                        disabled={collectLoading || !canAuthorizePayment}
+                        className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold inline-flex items-center gap-1.5"
+                      >
+                        <ShieldCheck size={14} />
+                        <span>{collectLoading ? 'Authorizing...' : 'Authorize Payment Status'}</span>
+                      </button>
+                    </div>
+                  </form>
+
+                  {/* Collection Payments History (Editable) */}
+                  <div className="space-y-2">
+                    <h4 className="font-bold text-slate-700">Collection Payment History ({historyList.length})</h4>
+                    {historyList.length === 0 ? (
+                      <p className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-400 italic text-center">
+                        No individual payment entries recorded yet.
+                      </p>
+                    ) : (
+                      <div className="border border-slate-200 rounded-xl overflow-hidden divide-y divide-slate-100">
+                        {historyList.map((entry, idx) => {
+                          const isEditing = editingPaymentId && String(editingPaymentId) === String(entry._id);
+                          return (
+                            <div key={entry._id || idx} className="p-2.5 bg-white">
+                              {isEditing ? (
+                                <div className="space-y-2">
+                                  <div className="grid grid-cols-3 gap-2">
+                                    <input
+                                      type="number"
+                                      step="0.01"
+                                      value={editingPaymentForm.amount}
+                                      onChange={(e) => setEditingPaymentForm({ ...editingPaymentForm, amount: e.target.value })}
+                                      className="px-2 py-1 rounded border border-slate-300 font-mono font-bold"
+                                      placeholder="Amount"
+                                    />
+                                    <select
+                                      value={editingPaymentForm.paymentMethod}
+                                      onChange={(e) => setEditingPaymentForm({ ...editingPaymentForm, paymentMethod: e.target.value })}
+                                      className="px-2 py-1 rounded border border-slate-300 bg-white"
+                                    >
+                                      <option value="Cash">Cash</option>
+                                      <option value="Telebirr">Telebirr</option>
+                                      <option value="CBE Birr">CBE Birr</option>
+                                      <option value="Bank Transfer">Bank Transfer</option>
+                                      <option value="Check">Check</option>
+                                    </select>
+                                    <input
+                                      type="text"
+                                      value={editingPaymentForm.reference}
+                                      onChange={(e) => setEditingPaymentForm({ ...editingPaymentForm, reference: e.target.value })}
+                                      className="px-2 py-1 rounded border border-slate-300"
+                                      placeholder="Reference #"
+                                    />
+                                  </div>
+                                  <div className="flex items-center justify-between gap-2">
+                                    <input
+                                      type="text"
+                                      value={editingPaymentForm.note}
+                                      onChange={(e) => setEditingPaymentForm({ ...editingPaymentForm, note: e.target.value })}
+                                      className="flex-1 px-2 py-1 rounded border border-slate-300"
+                                      placeholder="Note..."
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSavePaymentEntry(entry._id)}
+                                      className="px-2.5 py-1 rounded bg-blue-600 text-white font-bold"
+                                    >
+                                      Save
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingPaymentId(null)}
+                                      className="px-2.5 py-1 rounded border border-slate-200 text-slate-600"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <div className="flex items-center justify-between gap-2">
+                                  <div>
+                                    <div className="flex items-center gap-2">
+                                      <span className="font-mono font-bold text-slate-900">{formatETB(entry.amount)}</span>
+                                      <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[10px]">
+                                        {entry.paymentMethod || 'Cash'}
+                                      </span>
+                                      {entry.reference && (
+                                        <span className="font-mono text-[10px] text-slate-500">Ref: {entry.reference}</span>
+                                      )}
+                                      {entry.authorizedBy && (
+                                        <span className="text-[10px] text-emerald-700 font-semibold">✓ Auth: {entry.authorizedBy}</span>
+                                      )}
+                                    </div>
+                                    <p className="text-[10px] text-slate-400 mt-0.5">
+                                      {entry.date ? new Date(entry.date).toLocaleString() : '—'} · By {entry.receivedBy || 'Cashier'}
+                                      {entry.note ? ` · ${entry.note}` : ''}
+                                    </p>
+                                  </div>
+                                  {canAuthorizePayment && entry._id && (
+                                    <div className="flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setEditingPaymentId(entry._id);
+                                          setEditingPaymentForm({
+                                            amount: String(entry.amount || ''),
+                                            paymentMethod: entry.paymentMethod || 'Cash',
+                                            reference: entry.reference || '',
+                                            note: entry.note || '',
+                                          });
+                                        }}
+                                        className="p-1 rounded hover:bg-blue-50 text-blue-600"
+                                        title="Edit payment entry"
+                                      >
+                                        <Pencil size={13} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeletePaymentEntry(entry._id)}
+                                        className="p-1 rounded hover:bg-rose-50 text-rose-600"
+                                        title="Remove payment entry"
+                                      >
+                                        <Trash2 size={13} />
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex justify-end pt-2 border-t border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => setCollectModalOpen(false)}
+                      className="px-4 py-1.5 rounded-lg border border-slate-200 font-semibold text-slate-600"
+                    >
+                      Close
+                    </button>
                   </div>
                 </div>
               )}
-
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setCollectModalOpen(false)}
-                  className="px-3 py-1.5 rounded-lg border border-slate-200 font-semibold text-slate-600"
-                >
-                  Close
-                </button>
-                {!isVoidedVoucher && !isFullyPaid && (
-                  <button
-                    type="submit"
-                    disabled={collectLoading}
-                    className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold"
-                  >
-                    {collectLoading ? 'Saving...' : 'Record Collection'}
-                  </button>
-                )}
-              </div>
-            </form>
+            </div>
           </Modal>
         );
       })()}
@@ -2565,26 +3002,46 @@ export default function SalesMarketingSubsystem() {
               )}
             </div>
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setDetailModalOpen(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setDetailModalOpen(false);
-                  setSelectedForPrint(selectedVoucher);
-                  setThermalModalOpen(true);
-                }}
-                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-xs font-bold text-white flex items-center gap-1.5 shadow-sm"
-              >
-                <Printer size={14} />
-                <span>Print Fiscal Bill</span>
-              </button>
+            <div className="flex flex-wrap justify-between items-center gap-2 pt-2 border-t border-slate-100">
+              <div className="flex flex-wrap gap-2">
+                {(selectedVoucher.voucherType === 'credit_sale' || selectedVoucher.voucherType === 'credit_sales') &&
+                  selectedVoucher.status !== 'voided' &&
+                  !selectedVoucher.isVoided &&
+                  !selectedVoucher.deletedAt && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDetailModalOpen(false);
+                        openCreditCollectionModal(selectedVoucher, 'authorize');
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold text-emerald-800 flex items-center gap-1.5"
+                    >
+                      <ShieldCheck size={14} />
+                      <span>Payment Status / Collect / Authorize</span>
+                    </button>
+                )}
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDetailModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDetailModalOpen(false);
+                    setSelectedForPrint(selectedVoucher);
+                    setThermalModalOpen(true);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-xs font-bold text-white flex items-center gap-1.5 shadow-sm"
+                >
+                  <Printer size={14} />
+                  <span>Print Fiscal Bill</span>
+                </button>
+              </div>
             </div>
           </div>
         </Modal>

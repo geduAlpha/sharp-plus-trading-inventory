@@ -224,8 +224,13 @@ const stockTransactionSchema = new mongoose.Schema(
         paymentMethod: { type: String, default: 'Cash' },
         note:          { type: String, default: '' },
         reference:     { type: String, default: '' },
+        authorizedBy:  { type: String, default: '' },
+        authorizedAt:  { type: Date, default: null },
       },
     ],
+    paymentAuthorizedBy:   { type: String, default: '' },
+    paymentAuthorizedAt:   { type: Date, default: null },
+    paymentAuthorizationNote: { type: String, default: '' },
     // Recycle bin fields
     deletedAt:   { type: Date, default: null },
     deletedBy:   { type: String, default: null },

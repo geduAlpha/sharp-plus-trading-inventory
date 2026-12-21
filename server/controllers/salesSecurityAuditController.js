@@ -1,8 +1,11 @@
 const asyncHandler = require('express-async-handler');
+const bcrypt = require('bcryptjs');
 const AuditLog = require('../models/AuditLog');
 const StockTransaction = require('../models/StockTransaction');
 const Customer = require('../models/Customer');
 const RawMaterial = require('../models/RawMaterial');
+const User = require('../models/User');
+const SalesRecord = require('../models/SalesRecord');
 const { updateStockBalance } = require('../utils/stockBalanceHelper');
 const { dispatchWebhookEvent } = require('../utils/webhookDispatcher');
 const { hasPermission } = require('../middleware/authMiddleware');
@@ -235,11 +238,43 @@ const createZeroingVoucher = asyncHandler(async (req, res) => {
   });
 });
 
+// Helper: verify user's password when password-based authorization is supplied/required
+const verifyAuthPassword = async (userId, password) => {
+  const userDoc = await User.findById(userId).select('+password');
+  if (!userDoc || !password) return null;
+  let ok = await bcrypt.compare(password, userDoc.password);
+  if (!ok && typeof password === 'string' && password.trim() !== password) {
+    ok = await bcrypt.compare(password.trim(), userDoc.password);
+  }
+  return ok ? userDoc : null;
+};
+
+const canEditOrAuthorizeCreditPayment = async (user) => {
+  if (!user) return false;
+  if (user.role === 'developer' || user.role === 'admin') return true;
+  const [canEdit, canApproveCredit, canApproveGoods] = await Promise.all([
+    hasPermission(user, 'creditSales', 'edit'),
+    hasPermission(user, 'creditSales', 'approve'),
+    hasPermission(user, 'approveGoods'),
+  ]);
+  return Boolean(canEdit || canApproveCredit || canApproveGoods);
+};
+
 // @desc    Record customer collection / payment on Credit Sales Voucher
 // @route   POST /api/sales-security/collect-credit
 // @access  Private
 const recordCreditCollection = asyncHandler(async (req, res) => {
-  const { voucherId, amount, paymentMethod = 'Cash', reference = '', note = '' } = req.body;
+  const {
+    voucherId,
+    amount,
+    paymentMethod = 'Cash',
+    reference = '',
+    note = '',
+    paymentStatus: requestedStatus,
+    authorizeApproval = false,
+    approveVoucher = false,
+    password = '',
+  } = req.body;
 
   const paymentAmount = Number(amount);
   if (!voucherId || isNaN(paymentAmount) || paymentAmount <= 0) {
@@ -248,32 +283,51 @@ const recordCreditCollection = asyncHandler(async (req, res) => {
   }
 
   const voucher = await StockTransaction.findById(voucherId);
-  if (!voucher) {
+  if (!voucher || voucher.deletedAt) {
     res.status(404);
     throw new Error('Credit sales voucher not found.');
   }
 
   if (voucher.status === 'voided' || voucher.isVoided) {
     res.status(400);
-    throw new Error('Cannot record a collection on a canceled / voided credit sales voucher.');
+    throw new Error('Cannot record collections on a canceled/voided credit voucher.');
+  }
+
+  if ((requestedStatus || authorizeApproval || approveVoucher) && !(await canEditOrAuthorizeCreditPayment(req.user))) {
+    res.status(403);
+    throw new Error('Access Denied: You do not have privilege to authorize or override credit payment status.');
+  }
+
+  if (password) {
+    const authUser = await verifyAuthPassword(req.user._id, password);
+    if (!authUser) {
+      res.status(401);
+      throw new Error('Authorization failed: Incorrect password.');
+    }
   }
 
   const grandTotal = Number(voucher.totalRevenue || voucher.grandTotal || voucher.totalAmount || 0);
   const currentPaid = Number(voucher.amountPaid || 0);
-  const currentUnpaid = Math.max(0, grandTotal - currentPaid);
-  if (currentUnpaid <= 0.01) {
-    res.status(400);
-    throw new Error('This credit sales voucher is already fully paid (Unpaid Balance: ETB 0.00).');
-  }
+  const newPaidTotal = Math.round((currentPaid + paymentAmount) * 100) / 100;
+  const remainingBalance = Math.max(0, Math.round((grandTotal - newPaidTotal) * 100) / 100);
 
-  const newPaidTotal = currentPaid + paymentAmount;
-  const remainingBalance = Math.max(0, grandTotal - newPaidTotal);
+  const validStatuses = ['paid', 'partial', 'unpaid'];
+  const autoStatus = remainingBalance <= 0.01 ? 'paid' : (newPaidTotal > 0 ? 'partial' : 'unpaid');
+  const finalStatus = requestedStatus && validStatuses.includes(requestedStatus) ? requestedStatus : autoStatus;
 
   voucher.amountPaid = newPaidTotal;
-  if (remainingBalance <= 0.01) {
-    voucher.paymentStatus = 'paid';
-  } else {
-    voucher.paymentStatus = 'partial';
+  voucher.paymentStatus = finalStatus;
+
+  if (authorizeApproval || approveVoucher || requestedStatus) {
+    voucher.paymentAuthorizedBy = req.user?.name || 'Authorized User';
+    voucher.paymentAuthorizedAt = new Date();
+    if (note) voucher.paymentAuthorizationNote = note;
+  }
+
+  if (approveVoucher && ['pending', 'checked'].includes(voucher.status)) {
+    voucher.status = 'approved';
+    voucher.approvedBy = req.user._id;
+    voucher.approvedAt = new Date();
   }
 
   // Append payment receipt
@@ -287,9 +341,27 @@ const recordCreditCollection = asyncHandler(async (req, res) => {
     paymentMethod,
     note,
     reference: reference || `COL-${new Date().getTime().toString().slice(-6)}`,
+    ...(authorizeApproval || approveVoucher ? { authorizedBy: req.user?.name || 'Authorized User', authorizedAt: new Date() } : {}),
+  });
+
+  voucher.trail = voucher.trail || [];
+  voucher.trail.push({
+    action: authorizeApproval || approveVoucher ? 'payment_authorized' : 'payment',
+    by: req.user._id,
+    byName: req.user?.name || 'System',
+    byRole: req.user?.role || 'user',
+    at: new Date(),
+    note: `Collected ETB ${paymentAmount.toFixed(2)} via ${paymentMethod}. Status: ${finalStatus}. Total Paid: ETB ${newPaidTotal.toFixed(2)} / ${grandTotal.toFixed(2)}${approveVoucher ? ' (Voucher Approved)' : ''}`,
   });
 
   await voucher.save();
+
+  try {
+    await SalesRecord.updateOne(
+      { stockTransaction: voucher._id },
+      { $set: { paymentStatus: voucher.paymentStatus, amountPaid: voucher.amountPaid } }
+    );
+  } catch { /* non-blocking sync */ }
 
   // Audit Log Entry
   await AuditLog.create({
@@ -306,14 +378,197 @@ const recordCreditCollection = asyncHandler(async (req, res) => {
       paymentAmount,
       totalPaid: newPaidTotal,
       remainingBalance,
+      paymentStatus: finalStatus,
       paymentMethod,
       reference,
+      authorized: Boolean(authorizeApproval || approveVoucher),
     },
     ip: req.ip || '',
   }).catch(() => {});
 
   res.json({
-    message: `Collection of ETB ${paymentAmount.toLocaleString()} recorded for ${voucher.voucherNo}.`,
+    message: `Collection of ETB ${paymentAmount.toLocaleString()} recorded (${finalStatus.toUpperCase()}) for ${voucher.voucherNo}.`,
+    voucher,
+    remainingBalance,
+  });
+});
+
+// @desc    Edit or authorize credit payment status (paid / partial / unpaid) & collection history for approval
+// @route   PUT /api/sales-security/collect-credit/:voucherId
+// @access  Private (Authorized Edit / Approve users)
+const updateCreditPaymentStatus = asyncHandler(async (req, res) => {
+  const { voucherId } = req.params;
+  const {
+    paymentStatus: requestedStatus,
+    amountPaid: requestedAmountPaid,
+    settleFullBalance = false,
+    editPaymentId,
+    deletePaymentId,
+    editAmount,
+    editPaymentMethod,
+    editReference,
+    editNote,
+    authorizationNote = '',
+    approveVoucher = false,
+    password = '',
+  } = req.body;
+
+  if (!(await canEditOrAuthorizeCreditPayment(req.user))) {
+    res.status(403);
+    throw new Error('Access Denied: Your role does not have privilege to edit or authorize credit payment status.');
+  }
+
+  const voucher = await StockTransaction.findById(voucherId);
+  if (!voucher || voucher.deletedAt) {
+    res.status(404);
+    throw new Error('Credit sales voucher not found.');
+  }
+
+  if (voucher.status === 'voided' || voucher.isVoided) {
+    res.status(400);
+    throw new Error('Cannot edit or authorize payments on a canceled/voided credit voucher.');
+  }
+
+  if (password) {
+    const authUser = await verifyAuthPassword(req.user._id, password);
+    if (!authUser) {
+      res.status(401);
+      throw new Error('Authorization failed: Incorrect password.');
+    }
+  } else if (approveVoucher && req.user?.role !== 'developer') {
+    res.status(400);
+    throw new Error('Your password is required to authorize & approve this credit voucher.');
+  }
+
+  const grandTotal = Number(voucher.totalRevenue || voucher.grandTotal || voucher.totalAmount || 0);
+  if (!Array.isArray(voucher.collectionPayments)) {
+    voucher.collectionPayments = [];
+  }
+
+  let paymentsModified = false;
+
+  if (deletePaymentId) {
+    const prevLen = voucher.collectionPayments.length;
+    voucher.collectionPayments = voucher.collectionPayments.filter(
+      (p) => String(p._id) !== String(deletePaymentId)
+    );
+    if (voucher.collectionPayments.length !== prevLen) {
+      paymentsModified = true;
+    }
+  }
+
+  if (editPaymentId) {
+    const targetPay = voucher.collectionPayments.find(
+      (p) => String(p._id) === String(editPaymentId)
+    );
+    if (!targetPay) {
+      res.status(404);
+      throw new Error('Collection payment entry not found.');
+    }
+    const nextAmt = Number(editAmount);
+    if (isNaN(nextAmt) || nextAmt <= 0) {
+      res.status(400);
+      throw new Error('Edited payment amount must be greater than zero.');
+    }
+    targetPay.amount = nextAmt;
+    if (editPaymentMethod !== undefined) targetPay.paymentMethod = editPaymentMethod;
+    if (editReference !== undefined) targetPay.reference = editReference;
+    if (editNote !== undefined) targetPay.note = editNote;
+    targetPay.authorizedBy = req.user?.name || 'Authorized User';
+    targetPay.authorizedAt = new Date();
+    paymentsModified = true;
+  }
+
+  let nextAmountPaid = Number(voucher.amountPaid || 0);
+  if (settleFullBalance) {
+    const gap = Math.max(0, Math.round((grandTotal - nextAmountPaid) * 100) / 100);
+    if (gap > 0.01) {
+      voucher.collectionPayments.push({
+        amount: gap,
+        date: new Date(),
+        receivedBy: req.user?.name || 'Authorized User',
+        paymentMethod: 'Cash',
+        note: authorizationNote || 'Full balance settlement authorized',
+        reference: `AUTH-${new Date().getTime().toString().slice(-6)}`,
+        authorizedBy: req.user?.name || 'Authorized User',
+        authorizedAt: new Date(),
+      });
+    }
+    nextAmountPaid = grandTotal;
+  } else if (requestedAmountPaid !== undefined && requestedAmountPaid !== null && requestedAmountPaid !== '') {
+    const parsedPaid = Number(requestedAmountPaid);
+    if (isNaN(parsedPaid) || parsedPaid < 0) {
+      res.status(400);
+      throw new Error('Amount paid must be zero or greater.');
+    }
+    nextAmountPaid = Math.round(parsedPaid * 100) / 100;
+  } else if (paymentsModified) {
+    nextAmountPaid = Math.round(
+      voucher.collectionPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0) * 100
+    ) / 100;
+  }
+
+  const remainingBalance = Math.max(0, Math.round((grandTotal - nextAmountPaid) * 100) / 100);
+  const validStatuses = ['paid', 'partial', 'unpaid'];
+  const autoStatus = remainingBalance <= 0.01 && grandTotal > 0 ? 'paid' : (nextAmountPaid > 0 ? 'partial' : 'unpaid');
+  const nextStatus = requestedStatus && validStatuses.includes(requestedStatus) ? requestedStatus : autoStatus;
+
+  voucher.amountPaid = nextAmountPaid;
+  voucher.paymentStatus = nextStatus;
+  voucher.paymentAuthorizedBy = req.user?.name || 'Authorized User';
+  voucher.paymentAuthorizedAt = new Date();
+  voucher.paymentAuthorizationNote = authorizationNote || '';
+
+  let voucherApprovedNow = false;
+  if (approveVoucher && ['pending', 'checked'].includes(voucher.status)) {
+    voucher.status = 'approved';
+    voucher.approvedBy = req.user._id;
+    voucher.approvedAt = new Date();
+    voucherApprovedNow = true;
+  }
+
+  voucher.trail = voucher.trail || [];
+  voucher.trail.push({
+    action: voucherApprovedNow ? 'approved' : 'payment_authorized',
+    by: req.user._id,
+    byName: req.user?.name || 'System',
+    byRole: req.user?.role || 'user',
+    at: new Date(),
+    note: `Credit payment status authorized as "${nextStatus.toUpperCase()}" (Paid: ETB ${nextAmountPaid.toFixed(2)}, Unpaid: ETB ${remainingBalance.toFixed(2)})${authorizationNote ? ` — ${authorizationNote}` : ''}${voucherApprovedNow ? ' [Voucher Approved]' : ''}`,
+  });
+
+  await voucher.save();
+
+  try {
+    await SalesRecord.updateOne(
+      { stockTransaction: voucher._id },
+      { $set: { paymentStatus: voucher.paymentStatus, amountPaid: voucher.amountPaid } }
+    );
+  } catch { /* non-blocking sync */ }
+
+  await AuditLog.create({
+    user: req.user?._id,
+    userName: req.user?.name || 'System',
+    userRole: req.user?.role || 'user',
+    action: 'CREDIT_COLLECTION',
+    module: 'salesMarketing',
+    resourceId: voucher._id.toString(),
+    resourceName: voucher.voucherNo,
+    details: {
+      voucherNo: voucher.voucherNo,
+      customerName: voucher.customerName,
+      totalPaid: nextAmountPaid,
+      remainingBalance,
+      paymentStatus: nextStatus,
+      authorizationNote,
+      voucherApprovedNow,
+      paymentsModified,
+    },
+    ip: req.ip || '',
+  }).catch(() => {});
+
+  res.json({
+    message: `Credit payment status updated to ${nextStatus.toUpperCase()} for ${voucher.voucherNo}.${voucherApprovedNow ? ' Voucher approved.' : ''}`,
     voucher,
     remainingBalance,
   });
@@ -359,7 +614,7 @@ const getCustomerCreditLedger = asyncHandler(async (req, res) => {
     }
 
     const entry = customerMap.get(cName);
-    const invoiceTotal = Number(v.totalRevenue || v.grandTotal || v.totalAmount || 0);
+    const invoiceTotal = Number(v.totalRevenue || v.totalAmount || 0);
     const paid = Number(v.amountPaid || 0);
     const balance = Math.max(0, invoiceTotal - paid);
 
@@ -391,6 +646,7 @@ module.exports = {
   voidSecurityLogs,
   createZeroingVoucher,
   recordCreditCollection,
+  updateCreditPaymentStatus,
   getCustomerCreditLedger,
 };
 
