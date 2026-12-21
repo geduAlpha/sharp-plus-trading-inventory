@@ -94,7 +94,7 @@ const getCustomers = asyncHandler(async (req, res) => {
       { paymentType: 'credit' },
     ],
   })
-    .select('customerName totalRevenue totalAmount amountPaid dueDate')
+    .select('customerName totalRevenue grandTotal totalAmount amountPaid dueDate')
     .lean();
 
   const now = new Date();
@@ -102,7 +102,7 @@ const getCustomers = asyncHandler(async (req, res) => {
   for (const cr of unpaidCredits) {
     const key = String(cr.customerName || '').trim().toLowerCase();
     if (!key) continue;
-    const total = Number(cr.totalRevenue || cr.totalAmount || 0);
+    const total = Number(cr.totalRevenue || cr.grandTotal || cr.totalAmount || 0);
     const paid = Number(cr.amountPaid || 0);
     const balance = Math.max(0, total - paid);
     if (balance <= 0.01) continue;

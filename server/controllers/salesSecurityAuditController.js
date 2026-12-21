@@ -253,8 +253,19 @@ const recordCreditCollection = asyncHandler(async (req, res) => {
     throw new Error('Credit sales voucher not found.');
   }
 
-  const grandTotal = Number(voucher.totalRevenue || voucher.totalAmount || 0);
+  if (voucher.status === 'voided' || voucher.isVoided) {
+    res.status(400);
+    throw new Error('Cannot record a collection on a canceled / voided credit sales voucher.');
+  }
+
+  const grandTotal = Number(voucher.totalRevenue || voucher.grandTotal || voucher.totalAmount || 0);
   const currentPaid = Number(voucher.amountPaid || 0);
+  const currentUnpaid = Math.max(0, grandTotal - currentPaid);
+  if (currentUnpaid <= 0.01) {
+    res.status(400);
+    throw new Error('This credit sales voucher is already fully paid (Unpaid Balance: ETB 0.00).');
+  }
+
   const newPaidTotal = currentPaid + paymentAmount;
   const remainingBalance = Math.max(0, grandTotal - newPaidTotal);
 
@@ -348,7 +359,7 @@ const getCustomerCreditLedger = asyncHandler(async (req, res) => {
     }
 
     const entry = customerMap.get(cName);
-    const invoiceTotal = Number(v.totalRevenue || v.totalAmount || 0);
+    const invoiceTotal = Number(v.totalRevenue || v.grandTotal || v.totalAmount || 0);
     const paid = Number(v.amountPaid || 0);
     const balance = Math.max(0, invoiceTotal - paid);
 
