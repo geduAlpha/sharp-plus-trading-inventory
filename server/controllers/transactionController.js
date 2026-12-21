@@ -424,6 +424,23 @@ const createTransaction = asyncHandler(async (req, res) => {
   const assignedTaxRate = typeof req.body.taxRate === 'number' ? Number(req.body.taxRate) : 15;
   const isTaxInclusive = req.body.isVatInclusive !== false;
 
+  const productPriceByCode = new Map();
+  const productPriceByName = new Map();
+  if (isSalesVoucher) {
+    try {
+      const Product = require('../models/Product');
+      const prods = await Product.find({ deletedAt: null, sellingPrice: { $gt: 0 } })
+        .select('code name sellingPrice')
+        .lean();
+      for (const p of prods) {
+        const sp = Number(p.sellingPrice) || 0;
+        if (sp <= 0) continue;
+        if (p.code) productPriceByCode.set(String(p.code).trim().toLowerCase(), sp);
+        if (p.name) productPriceByName.set(String(p.name).trim().toLowerCase(), sp);
+      }
+    } catch { /* ignore */ }
+  }
+
   const resolvedItems = [];
   for (const item of items) {
     const mat = await RawMaterial.findById(item.material);
@@ -431,13 +448,21 @@ const createTransaction = asyncHandler(async (req, res) => {
       res.status(404);
       throw new Error(`Material not found: ${item.material}`);
     }
-    const unitCost = Number(item.unitCost) || mat.unitCost || 0;
+    const unitCost = isSalesVoucher
+      ? (Number(mat.unitCost) > 0 ? Number(mat.unitCost) : (Number(item.unitCost) || 0))
+      : (Number(item.unitCost) || mat.unitCost || 0);
     const discount = Number(item.discount) || 0;
     const additionalCharge = Number(item.additionalCharge) || 0;
     const serialNumber = (item.serialNumber || '').trim();
     const category = (item.category || mat.category || '').trim();
     const itemLocation = (item.storeLocation || mat.storeLocation || assignedStoreLocation || '').trim();
-    const sellingPrice = Number(item.sellingPrice) || unitCost;
+    const matCodeKey = String(mat.code || '').trim().toLowerCase();
+    const matNameKey = String(mat.name || '').trim().toLowerCase();
+    const linkedProductPrice = productPriceByCode.get(matCodeKey) || productPriceByName.get(matNameKey) || 0;
+    const catalogSellingPrice = Number(mat.sellingPrice) > 0 ? Number(mat.sellingPrice) : linkedProductPrice;
+    const sellingPrice = Number(item.sellingPrice) > 0
+      ? Number(item.sellingPrice)
+      : (catalogSellingPrice > 0 ? catalogSellingPrice : unitCost);
     const rawCost = unitCost * Number(item.quantity);
     const lineTotal = Math.max(0, rawCost - discount + additionalCharge);
     const totalCost = lineTotal;
@@ -2098,7 +2123,12 @@ const checkSalesStock = asyncHandler(async (req, res) => {
       const isSufficient = available >= qty;
 
       const totalCost = Math.round((mat.unitCost || 0) * qty * 100) / 100;
-      const lineRev = revenue > 0 ? revenue : (unitPrice > 0 ? unitPrice * qty : 0);
+      const catalogSellingPrice = Number(mat.sellingPrice) > 0
+        ? Number(mat.sellingPrice)
+        : (Number(match.product?.sellingPrice) > 0 ? Number(match.product.sellingPrice) : 0);
+      const lineRev = revenue > 0
+        ? revenue
+        : (unitPrice > 0 ? unitPrice * qty : (catalogSellingPrice > 0 ? catalogSellingPrice * qty : 0));
       const grossProfit = Math.round((lineRev - totalCost) * 100) / 100;
       const profitMargin = lineRev > 0 ? Math.round(((lineRev - totalCost) / lineRev) * 1000) / 10 : 0;
 
@@ -2117,6 +2147,7 @@ const checkSalesStock = asyncHandler(async (req, res) => {
         matchedItemName: mat.name,
         unit: mat.unit || 'pcs',
         unitCost: mat.unitCost || 0,
+        sellingPrice: catalogSellingPrice,
         totalCost,
         revenue: lineRev,
         grossProfit,
@@ -2464,9 +2495,13 @@ const importSales = asyncHandler(async (req, res) => {
         const ingCost = (material.unitCost || 0) * qty;
         const { before: available, after: remaining } = deductRunningStock(material, qty);
 
+        const catalogSellingPrice = Number(material.sellingPrice) > 0
+          ? Number(material.sellingPrice)
+          : (Number(match.product?.sellingPrice) > 0 ? Number(match.product.sellingPrice) : 0);
         let lineRev = rev;
         if (lineRev <= 0) {
           if (price > 0) lineRev = price * qty;
+          else if (catalogSellingPrice > 0) lineRev = catalogSellingPrice * qty;
           else if (material.unitCost > 0) lineRev = material.unitCost * 1.35 * qty;
         }
         const lineSellingPrice = qty > 0 ? (lineRev / qty) : 0;
@@ -2571,7 +2606,7 @@ const importSales = asyncHandler(async (req, res) => {
       const lineRevenue = Math.round((info.revenue || 0) * 100) / 100;
       const lineSellPrice = info.sellingPrice > 0
         ? info.sellingPrice
-        : (safeQty > 0 && lineRevenue > 0 ? lineRevenue / safeQty : (mat.unitCost || 0));
+        : (safeQty > 0 && lineRevenue > 0 ? lineRevenue / safeQty : (Number(mat.sellingPrice) || Number(mat.unitCost) || 0));
       const lineSubTotal = effectiveTaxRate > 0
         ? Number((lineRevenue / (1 + effectiveTaxRate / 100)).toFixed(2))
         : lineRevenue;

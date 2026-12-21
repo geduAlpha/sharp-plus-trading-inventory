@@ -18,8 +18,18 @@ const applyStock = async (purchase, performedBy) => {
   for (const item of purchase.items) {
     const material = await RawMaterial.findById(item.material);
     if (!material) continue;
-    material.currentStock += item.quantity;
-    material.unitCost = item.unitCost;
+    const prevStock = Math.max(0, Number(material.currentStock) || 0);
+    const prevCost = Math.max(0, Number(material.unitCost) || 0);
+    const inQty = Number(item.quantity) || 0;
+    const inCost = Number(item.unitCost) || 0;
+    if (inCost > 0) {
+      if (prevStock > 0 && prevCost > 0 && inQty > 0) {
+        material.unitCost = Math.round((((prevStock * prevCost) + (inQty * inCost)) / (prevStock + inQty)) * 10000) / 10000;
+      } else {
+        material.unitCost = Math.round(inCost * 10000) / 10000;
+      }
+    }
+    material.currentStock += inQty;
     await material.save();
     await StockTransaction.create({
       voucherType: 'cash_grv',

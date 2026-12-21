@@ -1777,15 +1777,35 @@ export default function SalesForm({ voucherType: initialVoucherType = 'cash_sale
               {/* Value / Unit Price */}
               <div className="grid grid-cols-12 items-center gap-2">
                 <label className="col-span-4 font-semibold text-slate-700">U-Price</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={draftValue}
-                  onChange={(e) => setDraftValue(e.target.value)}
-                  placeholder="0.00"
-                  className="col-span-8 h-8 rounded border border-slate-300 px-2.5 text-xs font-mono font-bold text-right text-slate-900 outline-none focus:border-blue-500"
-                />
+                <div className="col-span-8 space-y-1">
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={draftValue}
+                    onChange={(e) => setDraftValue(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full h-8 rounded border border-slate-300 px-2.5 text-xs font-mono font-bold text-right text-slate-900 outline-none focus:border-blue-500"
+                  />
+                  {selectedArticleObj && (
+                    <div className="flex items-center justify-between text-[10px] px-1 text-slate-500">
+                      <span>
+                        Item Price:{' '}
+                        <b className="font-mono text-emerald-700">
+                          {Number(selectedArticleObj.sellingPrice || 0) > 0
+                            ? formatNum(selectedArticleObj.sellingPrice, 2)
+                            : '—'}
+                        </b>
+                      </span>
+                      <span>
+                        GRV WAC:{' '}
+                        <b className="font-mono text-blue-700">
+                          {formatNum(selectedArticleObj.unitCost || 0, 2)}
+                        </b>
+                      </span>
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* Purpose */}

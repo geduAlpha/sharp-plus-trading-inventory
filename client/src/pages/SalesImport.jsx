@@ -270,6 +270,7 @@ export default function SalesImport() {
   const [manualLoading, setManualLoading] = useState(false);
   const [manualError,   setManualError]   = useState('');
   const [products,      setProducts]      = useState([]);
+  const [materials,     setMaterials]     = useState([]);
 
   // Result filters
   const [soldSearch,    setSoldSearch]    = useState('');
@@ -297,11 +298,15 @@ export default function SalesImport() {
     }
   }, []);
 
-  // Load products, stores & imported tasks on mount
+  // Load products, materials, stores & imported tasks on mount
   useEffect(() => {
     api.get('/products')
       .then(r => setProducts(Array.isArray(r.data) ? r.data : []))
       .catch(() => setProducts([]));
+
+    api.get('/materials')
+      .then(r => setMaterials(Array.isArray(r.data?.materials || r.data) ? (r.data?.materials || r.data) : []))
+      .catch(() => setMaterials([]));
 
     api.get('/inventory-count/stores')
       .then(r => {
@@ -374,16 +379,23 @@ export default function SalesImport() {
       if (r._id !== id) return r;
       const updated = { ...r, [field]: value };
 
-      // When name is typed/selected from datalist, try to find matching product
+      // When name is typed/selected from datalist, try to find matching product or material
       if (field === 'name') {
+        const needle = value.toLowerCase();
         const prod = products.find(p =>
-          p.name.toLowerCase() === value.toLowerCase() ||
-          (p.code && p.code.toLowerCase() === value.toLowerCase())
+          p.name.toLowerCase() === needle ||
+          (p.code && p.code.toLowerCase() === needle)
         );
-        if (prod) {
-          updated.code    = prod.code || updated.code;
-          updated.avgAmt  = prod.sellingPrice || 0;
-          updated.totalAmt = (prod.sellingPrice || 0) * (parseFloat(updated.qty) || 1);
+        const mat = materials.find(m =>
+          m.name.toLowerCase() === needle ||
+          (m.code && m.code.toLowerCase() === needle)
+        );
+        const matched = prod || mat;
+        if (matched) {
+          const sp = Number(prod?.sellingPrice) || Number(mat?.sellingPrice) || 0;
+          updated.code    = matched.code || updated.code;
+          updated.avgAmt  = sp;
+          updated.totalAmt = sp * (parseFloat(updated.qty) || 1);
         }
       }
 
@@ -396,7 +408,7 @@ export default function SalesImport() {
     }));
   };
 
-  // Lookup product by code on blur of the code field — fills name + price
+  // Lookup product or material by code on blur of the code field — fills name + price
   const handleCodeBlur = (id, codeValue) => {
     if (!codeValue) return;
     const norm = codeValue.trim().replace(/-+$/, '').toLowerCase();
@@ -404,16 +416,22 @@ export default function SalesImport() {
       const pc = (p.code || '').replace(/-+$/, '').toLowerCase();
       return pc === norm;
     });
-    if (prod) {
+    const mat = materials.find(m => {
+      const mc = (m.code || '').replace(/-+$/, '').toLowerCase();
+      return mc === norm;
+    });
+    const matched = prod || mat;
+    if (matched) {
+      const sp = Number(prod?.sellingPrice) || Number(mat?.sellingPrice) || 0;
       setManualRows(rows => rows.map(r => {
         if (r._id !== id) return r;
         const qty = parseFloat(r.qty) || 1;
         return {
           ...r,
-          code:     prod.code || codeValue,
-          name:     r.name || prod.name,
-          avgAmt:   prod.sellingPrice || 0,
-          totalAmt: (prod.sellingPrice || 0) * qty,
+          code:     matched.code || codeValue,
+          name:     r.name || matched.name,
+          avgAmt:   sp,
+          totalAmt: sp * qty,
         };
       }));
     }
@@ -1112,7 +1130,8 @@ export default function SalesImport() {
                     const stockBal = stock?.stockBalance ?? stock?.remainingStock;
                     const unitCost = stock?.unitCost || 0;
                     const lineCost = stock?.totalCost ?? (unitCost ? (row.qty || 0) * unitCost : 0);
-                    const lineRev = row.totalAmt || (row.qty * row.avgAmt) || 0;
+                    const effAvgPrice = row.avgAmt > 0 ? row.avgAmt : (stock?.sellingPrice || 0);
+                    const lineRev = row.totalAmt > 0 ? row.totalAmt : ((row.qty || 0) * effAvgPrice);
                     const lineProfit = lineRev - lineCost;
                     const margin = lineRev > 0 ? ((lineProfit / lineRev) * 100).toFixed(1) : '0.0';
 
@@ -1206,8 +1225,8 @@ export default function SalesImport() {
                         <td className="px-3 py-1.5 text-right tabular font-mono text-amber-900 font-medium">
                           {lineCost > 0 ? lineCost.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}
                         </td>
-                        <td className="px-3 py-1.5 text-right tabular text-ink-600">{row.avgAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                        <td className="px-3 py-1.5 text-right tabular font-bold text-blue-700">{row.totalAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                        <td className="px-3 py-1.5 text-right tabular text-ink-600">{effAvgPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                        <td className="px-3 py-1.5 text-right tabular font-bold text-blue-700">{lineRev.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                         <td className="px-3 py-1.5 text-right tabular font-mono font-bold">
                           {unitCost > 0 ? (
                             <span className={lineProfit >= 0 ? 'text-emerald-700' : 'text-rose-700'}>
@@ -1242,11 +1261,21 @@ export default function SalesImport() {
                     </td>
                     <td className="px-3 py-2 text-right text-ink-400">—</td>
                     <td className="px-3 py-2 text-right tabular text-blue-900 font-bold">
-                      ETB {parsed.rows.reduce((s, r) => s + (r.totalAmt || 0), 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      ETB {parsed.rows.reduce((s, r, idx) => {
+                        const stock = stockCheckData?.lines?.[idx]?.stock;
+                        const avgP = r.avgAmt > 0 ? r.avgAmt : (stock?.sellingPrice || 0);
+                        const rev = r.totalAmt > 0 ? r.totalAmt : ((r.qty || 0) * avgP);
+                        return s + rev;
+                      }, 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </td>
                     <td className="px-3 py-2 text-right tabular text-emerald-800 font-bold">
                       {(() => {
-                        const totRev = parsed.rows.reduce((s, r) => s + (r.totalAmt || 0), 0);
+                        const totRev = parsed.rows.reduce((s, r, idx) => {
+                          const stock = stockCheckData?.lines?.[idx]?.stock;
+                          const avgP = r.avgAmt > 0 ? r.avgAmt : (stock?.sellingPrice || 0);
+                          const rev = r.totalAmt > 0 ? r.totalAmt : ((r.qty || 0) * avgP);
+                          return s + rev;
+                        }, 0);
                         const totCost = parsed.rows.reduce((s, r, idx) => {
                           const stock = stockCheckData?.lines?.[idx]?.stock;
                           const c = stock?.totalCost ?? (stock?.unitCost ? r.qty * stock.unitCost : 0);

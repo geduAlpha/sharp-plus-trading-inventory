@@ -1,6 +1,7 @@
 const asyncHandler = require('express-async-handler');
 const XLSX = require('xlsx');
 const RawMaterial = require('../models/RawMaterial');
+const Product = require('../models/Product');
 const { invalidateDashboardCache } = require('./dashboardController');
 const tg = require('../utils/telegramNotifier');
 const { getStoreStock, normalizeStore } = require('../utils/stockBalanceHelper');
@@ -41,7 +42,21 @@ const getMaterials = asyncHandler(async (req, res) => {
     ];
   }
 
-  let materials = await RawMaterial.find(filter).sort({ name: 1 }).lean();
+  let [materials, products] = await Promise.all([
+    RawMaterial.find(filter).sort({ name: 1 }).lean(),
+    Product.find({ deletedAt: null, sellingPrice: { $gt: 0 } })
+      .select('code name sellingPrice')
+      .lean(),
+  ]);
+
+  const productPriceByCode = new Map();
+  const productPriceByName = new Map();
+  for (const p of products) {
+    const sp = Number(p.sellingPrice) || 0;
+    if (sp <= 0) continue;
+    if (p.code) productPriceByCode.set(String(p.code).trim().toLowerCase(), sp);
+    if (p.name) productPriceByName.set(String(p.name).trim().toLowerCase(), sp);
+  }
 
   materials = materials.map((m) => {
     const storeBalances = (Array.isArray(m.storeBalances) && m.storeBalances.length > 0)
@@ -64,8 +79,16 @@ const getMaterials = asyncHandler(async (req, res) => {
       itemStatus = 'over_stock';
     }
 
+    const codeKey = String(m.code || '').trim().toLowerCase();
+    const nameKey = String(m.name || '').trim().toLowerCase();
+    const resolvedSellingPrice =
+      Number(m.sellingPrice) > 0
+        ? Number(m.sellingPrice)
+        : (productPriceByCode.get(codeKey) || productPriceByName.get(nameKey) || 0);
+
     return {
       ...m,
+      sellingPrice: resolvedSellingPrice,
       storeBalances,
       storeStock: effectiveStock,
       status: itemStatus,
@@ -155,6 +178,7 @@ const createMaterial = asyncHandler(async (req, res) => {
     maxStock,
     reorderLevel,
     unitCost,
+    sellingPrice,
     storeLocation,
     storeBalances,
     isActive,
@@ -225,6 +249,12 @@ const createMaterial = asyncHandler(async (req, res) => {
     throw new Error('Unit cost cannot be negative.');
   }
 
+  const sellPrice = Number(sellingPrice) || 0;
+  if (sellPrice < 0) {
+    res.status(400);
+    throw new Error('Selling price cannot be negative.');
+  }
+
   // 1. Auto-generate code if empty
   if (!code) {
     const prefix = itemType === 'Finished Product' ? 'FP' : itemType === 'Trading Item' ? 'TI' : 'RM';
@@ -262,6 +292,7 @@ const createMaterial = asyncHandler(async (req, res) => {
       existingByCode.maxStock = max;
       existingByCode.reorderLevel = reorder;
       existingByCode.unitCost = cost;
+      if (sellingPrice !== undefined) existingByCode.sellingPrice = sellPrice;
       if (req.body.currentStock !== undefined) {
         existingByCode.currentStock = stock;
         const store = normalizeStore(storeLocation);
@@ -339,6 +370,7 @@ const createMaterial = asyncHandler(async (req, res) => {
     maxStock: max,
     reorderLevel: reorder,
     unitCost: cost,
+    sellingPrice: sellPrice,
     storeLocation: storeLocation || 'Main Store',
     storeBalances,
     isActive: isActive !== undefined ? Boolean(isActive) : true,
@@ -371,6 +403,7 @@ const updateMaterial = asyncHandler(async (req, res) => {
     maxStock,
     reorderLevel,
     unitCost,
+    sellingPrice,
     storeLocation,
     isActive,
   } = req.body;
@@ -459,6 +492,11 @@ const updateMaterial = asyncHandler(async (req, res) => {
     throw new Error('Unit cost cannot be negative.');
   }
 
+  if (sellingPrice !== undefined && Number(sellingPrice) < 0) {
+    res.status(400);
+    throw new Error('Selling price cannot be negative.');
+  }
+
   const material = await RawMaterial.findByIdAndUpdate(id, req.body, {
     new: true,
     runValidators: true,
@@ -470,6 +508,7 @@ const updateMaterial = asyncHandler(async (req, res) => {
     { key: 'itemType', label: 'Item Type' },
     { key: 'unit', label: 'Unit' },
     { key: 'unitCost', label: 'Unit Cost', format: (v) => `ETB ${Number(v).toFixed(2)}` },
+    { key: 'sellingPrice', label: 'Selling Price', format: (v) => `ETB ${Number(v || 0).toFixed(2)}` },
     { key: 'currentStock', label: 'Current Stock', format: (v, m) => `${v} ${m?.unit || ''}` },
     { key: 'reorderLevel', label: 'Reorder Level', format: (v, m) => `${v} ${m?.unit || ''}` },
     { key: 'storeLocation', label: 'Store Location' },
@@ -583,6 +622,7 @@ const exportMaterialsExcel = asyncHandler(async (req, res) => {
     'Max Stock': m.maxStock || 0,
     'Reorder Level': m.reorderLevel,
     'Unit Cost (ETB)': m.unitCost || 0,
+    'Selling Price (ETB)': m.sellingPrice || 0,
     'Store Location': m.storeLocation,
     'Status': m.isActive ? (m.currentStock <= m.reorderLevel ? 'Low Stock' : 'In Stock') : 'Inactive',
     'Description': m.description || '',
@@ -590,7 +630,7 @@ const exportMaterialsExcel = asyncHandler(async (req, res) => {
 
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.json_to_sheet(rows);
-  ws['!cols'] = [12, 22, 18, 16, 10, 16, 14, 12, 12, 14, 14, 16, 12, 25].map((w) => ({ wch: w }));
+  ws['!cols'] = [12, 22, 18, 16, 10, 16, 14, 12, 12, 14, 14, 16, 16, 12, 25].map((w) => ({ wch: w }));
   XLSX.utils.book_append_sheet(wb, ws, 'Items');
   const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
 
@@ -656,9 +696,13 @@ const IMPORT_COLUMN_KEYS = {
   unitCost: [
     'unitcost', 'cost', 'unitcostetb', 'unitprice', 'price', 'rate', 'unitrate', 'purchaseprice',
     'costprice', 'buyingprice', 'avgamount', 'avgprice', 'avgcost', 'costetb', 'priceetb', 'rateetb',
-    'unitcostinbirr', 'costbirr', 'unitpriceetb', 'sellingprice', 'valuation', 'unitvalue', 'value',
+    'unitcostinbirr', 'costbirr', 'unitpriceetb', 'valuation', 'unitvalue', 'value',
     'standardcost', 'unit_cost', 'unit_price', 'cost_price', 'purchase_price', 'avg_amount', 'avg_price',
     'costperunit', 'priceperunit', 'itemunitcost', 'standardunitcost', 'avgunitcost'
+  ],
+  sellingPrice: [
+    'sellingprice', 'selling_price', 'saleprice', 'salesprice', 'sellingpriceetb',
+    'retailprice', 'mrp', 'listprice', 'sellingpriceinbirr'
   ],
   storeLocation: ['storelocation', 'store', 'location', 'warehouse', 'branch', 'depot', 'storagelocation', 'site', 'wh'],
   barcode: ['barcode', 'bar_code', 'upc', 'ean', 'serial', 'serialno', 'serialnumber', 'barcode#'],
@@ -898,6 +942,10 @@ const validateMaterialsExcel = asyncHandler(async (req, res) => {
       ? parseNumberClean(getColVal(row, IMPORT_COLUMN_KEYS.unitCost), 0)
       : (dbExisting ? Number(dbExisting.unitCost || 0) : 0);
 
+    const sellingPrice = hasCol(row, IMPORT_COLUMN_KEYS.sellingPrice)
+      ? parseNumberClean(getColVal(row, IMPORT_COLUMN_KEYS.sellingPrice), 0)
+      : (dbExisting ? Number(dbExisting.sellingPrice || 0) : 0);
+
     // Fallback: if unitCost is 0 but row has a total cost / valuation column, compute unit cost = total / stock
     if (unitCost <= 0 && currentStock > 0) {
       const totalVal = getColVal(row, ['totalcost', 'totalvalue', 'totalamount', 'valuation', 'netamount', 'totalprice']);
@@ -952,6 +1000,7 @@ const validateMaterialsExcel = asyncHandler(async (req, res) => {
       maxStock,
       reorderLevel,
       unitCost,
+      sellingPrice,
       storeLocation: storeLocation || 'Main Store',
       isActive: true,
     };
@@ -986,6 +1035,10 @@ const validateMaterialsExcel = asyncHandler(async (req, res) => {
       if (hasCol(row, IMPORT_COLUMN_KEYS.unitCost) && Number(unitCost) !== Number(dbExisting.unitCost || 0)) {
         fieldChanges.push({ field: 'Unit Cost', old: `ETB ${dbExisting.unitCost || 0}`, new: `ETB ${unitCost}` });
         parallelOverrides.unitCost = { old: Number(dbExisting.unitCost || 0), new: Number(unitCost) };
+      }
+      if (hasCol(row, IMPORT_COLUMN_KEYS.sellingPrice) && Number(sellingPrice) !== Number(dbExisting.sellingPrice || 0)) {
+        fieldChanges.push({ field: 'Selling Price', old: `ETB ${dbExisting.sellingPrice || 0}`, new: `ETB ${sellingPrice}` });
+        parallelOverrides.sellingPrice = { old: Number(dbExisting.sellingPrice || 0), new: Number(sellingPrice) };
       }
       if (hasCol(row, IMPORT_COLUMN_KEYS.currentStock) && Number(currentStock) !== Number(dbExisting.currentStock || 0)) {
         fieldChanges.push({ field: 'Stock', old: dbExisting.currentStock || 0, new: currentStock });
@@ -1169,6 +1222,10 @@ const importMaterialsExcel = asyncHandler(async (req, res) => {
         ? parseNumberClean(getColVal(row, IMPORT_COLUMN_KEYS.unitCost), 0)
         : (existing ? Number(existing.unitCost || 0) : 0);
 
+      const sellingPrice = hasCol(row, IMPORT_COLUMN_KEYS.sellingPrice)
+        ? parseNumberClean(getColVal(row, IMPORT_COLUMN_KEYS.sellingPrice), 0)
+        : (existing ? Number(existing.sellingPrice || 0) : 0);
+
       // Fallback: if unitCost is 0 but row has a total cost / valuation column, compute unit cost = total / stock
       if (unitCost <= 0 && currentStock > 0) {
         const totalVal = getColVal(row, ['totalcost', 'totalvalue', 'totalamount', 'valuation', 'netamount', 'totalprice']);
@@ -1244,6 +1301,7 @@ const importMaterialsExcel = asyncHandler(async (req, res) => {
           maxStock,
           reorderLevel,
           unitCost,
+          sellingPrice,
           storeLocation: storeLocation || 'Main Store',
           isActive: true,
         };
@@ -1271,6 +1329,7 @@ const importMaterialsExcel = asyncHandler(async (req, res) => {
         if (hasCol(row, IMPORT_COLUMN_KEYS.itemType) && itemType) targetDoc.itemType = itemType;
         if (hasCol(row, IMPORT_COLUMN_KEYS.unit) && unit) targetDoc.unit = unit;
         if (hasCol(row, IMPORT_COLUMN_KEYS.unitCost)) targetDoc.unitCost = Number(unitCost) || 0;
+        if (hasCol(row, IMPORT_COLUMN_KEYS.sellingPrice)) targetDoc.sellingPrice = Number(sellingPrice) || 0;
         if (hasCol(row, IMPORT_COLUMN_KEYS.reorderLevel)) targetDoc.reorderLevel = Number(reorderLevel) || 10;
         if (hasCol(row, IMPORT_COLUMN_KEYS.minStock)) targetDoc.minStock = Number(minStock) || 0;
         if (hasCol(row, IMPORT_COLUMN_KEYS.maxStock)) targetDoc.maxStock = Number(maxStock) || 0;
@@ -1311,6 +1370,7 @@ const importMaterialsExcel = asyncHandler(async (req, res) => {
                   itemType: targetDoc.itemType,
                   unit: targetDoc.unit,
                   unitCost: targetDoc.unitCost,
+                  sellingPrice: targetDoc.sellingPrice || 0,
                   reorderLevel: targetDoc.reorderLevel,
                   minStock: targetDoc.minStock,
                   maxStock: targetDoc.maxStock,
@@ -1351,6 +1411,7 @@ const importMaterialsExcel = asyncHandler(async (req, res) => {
           maxStock,
           reorderLevel,
           unitCost,
+          sellingPrice,
           storeLocation: storeLocation || 'Main Store',
           isActive: true,
         };

@@ -34,6 +34,7 @@ const emptyForm = {
   maxStock: 0,
   reorderLevel: 10,
   unitCost: '',
+  sellingPrice: '',
   storeLocation: 'Main Store',
   isActive: true,
 };
@@ -279,6 +280,7 @@ const Items = () => {
       maxStock: m.maxStock || 0,
       reorderLevel: m.reorderLevel !== undefined ? m.reorderLevel : 10,
       unitCost: m.unitCost !== undefined ? m.unitCost : '',
+      sellingPrice: m.sellingPrice !== undefined ? m.sellingPrice : '',
       storeLocation: m.storeLocation || 'Main Store',
       isActive: m.isActive !== undefined ? m.isActive : true,
     });
@@ -347,6 +349,7 @@ const Items = () => {
       maxStock: max,
       reorderLevel: Number(form.reorderLevel) >= 0 ? Number(form.reorderLevel) : 10,
       unitCost: Number(form.unitCost) || 0,
+      sellingPrice: Number(form.sellingPrice) || 0,
       storeLocation: (form.storeLocation || 'Main Store').trim(),
       isActive: Boolean(form.isActive),
       overrideIfExists: Boolean(duplicateByCode),
@@ -656,10 +659,19 @@ const Items = () => {
     },
     {
       key: 'unitCost',
-      header: 'Unit Cost',
+      header: 'Unit Cost (WAC)',
       render: (r) => (
         <span className="tabular font-semibold text-ink-800">
           ETB {Number(r.unitCost || 0).toFixed(2)}
+        </span>
+      ),
+    },
+    {
+      key: 'sellingPrice',
+      header: 'Selling Price',
+      render: (r) => (
+        <span className="tabular font-semibold text-emerald-700">
+          {Number(r.sellingPrice || 0) > 0 ? `ETB ${Number(r.sellingPrice).toFixed(2)}` : '—'}
         </span>
       ),
     },
@@ -740,6 +752,7 @@ const Items = () => {
       'Min Stock': m.minStock || 0,
       'Max Stock': m.maxStock || '—',
       'Unit Cost (ETB)': Number(m.unitCost || 0).toFixed(2),
+      'Selling Price (ETB)': Number(m.sellingPrice || 0).toFixed(2),
       'Store Location': m.storeLocation || 'Main Store',
       'Status': m.status || (m.currentStock <= m.reorderLevel ? 'Low Stock' : 'In Stock'),
     }));
@@ -753,6 +766,7 @@ const Items = () => {
     { header: 'In Stock', accessor: 'In Stock', align: 'right' },
     { header: 'Reorder', accessor: 'Reorder Level', align: 'right' },
     { header: 'Unit Cost', accessor: 'Unit Cost (ETB)', align: 'right' },
+    { header: 'Selling Price', accessor: 'Selling Price (ETB)', align: 'right' },
     { header: 'Status', accessor: 'Status', align: 'center' },
   ];
 
@@ -1220,7 +1234,7 @@ const Items = () => {
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold text-ink-700">Unit Cost (ETB)</label>
+                <label className="mb-1 block text-xs font-semibold text-ink-700">Unit Cost / WAC (ETB)</label>
                 <input
                   type="text"
                   inputMode="decimal"
@@ -1231,6 +1245,21 @@ const Items = () => {
                     if (v === '' || /^\d*\.?\d*$/.test(v)) setForm({ ...form, unitCost: v });
                   }}
                   className="w-full rounded-lg border border-ink-200 px-3 py-2 text-sm outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-ink-700">Selling Price (ETB)</label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={form.sellingPrice}
+                  placeholder="0.00"
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (v === '' || /^\d*\.?\d*$/.test(v)) setForm({ ...form, sellingPrice: v });
+                  }}
+                  className="w-full rounded-lg border border-emerald-200 bg-emerald-50/30 px-3 py-2 text-sm outline-none focus:border-emerald-500"
                 />
               </div>
 
@@ -1487,7 +1516,10 @@ const Items = () => {
                   {viewMat.currentStock} <span className="text-sm font-normal text-slate-300">{viewMat.unit}</span>
                 </span>
                 <span className="block text-xs text-slate-300">
-                  Value: ETB {((Number(viewMat.currentStock) || 0) * (Number(viewMat.unitCost) || 0)).toFixed(2)}
+                  Cost Value: ETB {((Number(viewMat.currentStock) || 0) * (Number(viewMat.unitCost) || 0)).toFixed(2)}
+                  {Number(viewMat.sellingPrice || 0) > 0 && (
+                    <> · Selling Price: <strong className="text-emerald-300">ETB {Number(viewMat.sellingPrice).toFixed(2)}</strong></>
+                  )}
                 </span>
               </div>
             </div>

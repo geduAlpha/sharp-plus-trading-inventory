@@ -19,6 +19,7 @@ const Itemschema = new mongoose.Schema(
     maxStock: { type: Number, default: 0 },
     reorderLevel: { type: Number, required: true, default: 10 },
     unitCost: { type: Number, default: 0 },
+    sellingPrice: { type: Number, default: 0 },
     storeLocation: { type: String, trim: true, default: 'Main Store' },
     storeBalances: [
       {

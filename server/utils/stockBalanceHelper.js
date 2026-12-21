@@ -169,21 +169,27 @@ const applyStockMovement = async (items, direction, session = null, options = {}
       mat.storeBalances.push(entry);
     }
 
+    // Capture stock & cost before applying delta so GRV / stock-in computes true WAC
+    const prevStock = Math.max(0, Number(mat.currentStock) || 0);
+    const prevCost = Math.max(0, Number(mat.unitCost) || 0);
+    const inCost = Number(item.unitCost) || 0;
+
     // Update store balance and currentStock
     entry.balance = Math.round((entry.balance + delta) * 10000) / 10000;
     mat.currentStock = Math.round(((mat.currentStock || 0) + delta) * 10000) / 10000;
 
-    // Update article unitCost to the added value if provided on GRV or positive adjustments
-    if (Number(item.unitCost) > 0 && (direction === 'in' || updateWac || options.updateCost)) {
-      mat.unitCost = Number(item.unitCost);
+    // Compute Weighted Average Cost (WAC) on stock receipt/GRV without overwriting with latest cost blindly
+    if (inCost > 0 && !options.isReversal && (updateWac || options.updateCost || direction === 'in')) {
+      if (updateWac && direction === 'in' && prevStock > 0 && prevCost > 0 && qty > 0) {
+        mat.unitCost = Math.round((((prevStock * prevCost) + (qty * inCost)) / (prevStock + qty)) * 10000) / 10000;
+      } else {
+        mat.unitCost = Math.round(inCost * 10000) / 10000;
+      }
     }
 
-    // Collect matching product default selling price sync if article code is linked
-    if (mat.code) {
-      const syncPrice = Number(item.sellingPrice || item.unitCost);
-      if (Number.isFinite(syncPrice)) {
-        productPriceByCode.set(mat.code, syncPrice);
-      }
+    // Never overwrite item or linked Product sellingPrice with unitCost; only sync when explicitly requested with a valid sellingPrice
+    if (options.syncSellingPrice === true && mat.code && Number(item.sellingPrice) > 0) {
+      productPriceByCode.set(mat.code, Number(item.sellingPrice));
     }
 
     dirtyMats.add(mat);
