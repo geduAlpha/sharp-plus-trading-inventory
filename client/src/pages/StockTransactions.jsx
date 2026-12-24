@@ -216,6 +216,26 @@ export default function StockTransactions({ defaultVoucher } = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [defaultVoucher]);
 
+  // Reset date/time and voucher filters back to today's default whenever shifting from one voucher to another
+  const prevActiveVoucherKeyRef = useRef(activeVoucherKey);
+  useEffect(() => {
+    if (prevActiveVoucherKeyRef.current !== activeVoucherKey) {
+      prevActiveVoucherKeyRef.current = activeVoucherKey;
+      const today = getLocalDateString();
+      setDateRange({ from: today, to: today });
+      setTimeRange({ fromTime: '', toTime: '' });
+      setTimePreset('all');
+      setPresetFilter('today');
+      setFilterCode('');
+      setFilterStore('all');
+      setFilterState('all');
+      setFilterDevice('all');
+      setFilterUser('all');
+      setSelectedRowId(null);
+      setSelectedBulk(new Set());
+    }
+  }, [activeVoucherKey]);
+
   // View mode: 'list' (Voucher table) or 'preparation' (Screenshot layout)
   const [viewMode, setViewMode] = useState('list');
 

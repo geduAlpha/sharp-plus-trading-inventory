@@ -430,8 +430,16 @@ export default function SalesMarketingSubsystem() {
     issueDateSortOrder,
   ]);
 
-  // Reset pagination & bulk selection when switching tabs or changing filters
+  // Reset date/filters to today's default date, pagination, and bulk selection when switching vouchers
   useEffect(() => {
+    const today = getLocalDateString();
+    setDateFrom(today);
+    setDateTo(today);
+    setFilterVoucherCode('');
+    setFilterObjectState('all');
+    setFilterConsigneeUnit('all');
+    setFilterDevice('all');
+    setFilterUser('all');
     setPage(1);
     setAuxPage(1);
     setSelectedVoucherIds(new Set());
