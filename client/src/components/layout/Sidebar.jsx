@@ -445,6 +445,8 @@ export default function Sidebar({ open, onClose, collapsed = true, onToggleColla
       if (modulesEnabled.stockMovements === false && (item.id === 'stockMovements' || item.id === 'stock_movements' || item.to?.startsWith('/transactions/transfer') || item.to === '/stock-movements')) return false;
       if (modulesEnabled.stockRequests === false && (item.id === 'stockRequests' || item.id === 'stock_requests' || item.to === '/stock-requests')) return false;
       if (modulesEnabled.salesMarketing === false && isSales) return false;
+      if (modulesEnabled.cashSales === false && (item.id === 'sales_cash' || item.navKey === 'cashSales' || item.id === 'subsystem_cash_sales' || item.to === '/sales/cash' || item.to === '/sub-system/sales-marketing/cash-sales')) return false;
+      if (modulesEnabled.creditSales === false && (item.id === 'sales_credit' || item.navKey === 'creditSales' || item.id === 'subsystem_credit_sales' || item.to === '/sales/credit' || item.to === '/sub-system/sales-marketing/credit-sales')) return false;
       if (modulesEnabled.purchases === false && (item.id === 'purchases' || item.id === 'movements_cash_grv' || item.id === 'movements_credit_grv' || item.id === 'suppliers' || item.to?.includes('grv') || item.to === '/suppliers')) return false;
       if (modulesEnabled.adjustments === false && (item.id === 'adjustments' || item.to?.includes('adjustment'))) return false;
       if (modulesEnabled.accounting === false && (item.id === 'accounting' || item.id === 'analytics' || item.id === 'finance' || item.to === '/analytics' || item.to === '/finance')) return false;

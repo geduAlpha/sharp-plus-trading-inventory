@@ -74,12 +74,15 @@ async function resolveTargetCompanyId(reqUser, requestedCompanyId = null) {
  * Map Company.allowedModules into Setting.modulesEnabled flags.
  */
 function buildModulesEnabledFromCompany(allowedModules = {}) {
+  const salesMarketing = allowedModules.cashSales !== false || allowedModules.creditSales !== false || allowedModules.salesMarketing !== false;
   return {
     dashboard: allowedModules.dashboard !== false,
     items: allowedModules.items !== false && allowedModules.products !== false,
     stockMovements: allowedModules.stockMovements !== false,
     stockRequests: allowedModules.stockRequests !== false,
-    salesMarketing: allowedModules.cashSales !== false || allowedModules.creditSales !== false || allowedModules.salesMarketing !== false,
+    salesMarketing,
+    cashSales: salesMarketing && allowedModules.cashSales !== false,
+    creditSales: salesMarketing && allowedModules.creditSales !== false,
     purchases: allowedModules.purchases !== false,
     adjustments: allowedModules.adjustments !== false,
     accounting: allowedModules.accounting !== false,
@@ -206,8 +209,8 @@ async function syncCompanyProfileFromSetting(companyId, settingDoc) {
         dashboard: m.dashboard !== false,
         items: m.items !== false,
         products: m.items !== false,
-        cashSales: m.salesMarketing !== false,
-        creditSales: m.salesMarketing !== false,
+        cashSales: m.salesMarketing !== false && m.cashSales !== false,
+        creditSales: m.salesMarketing !== false && m.creditSales !== false,
         salesMarketing: m.salesMarketing !== false,
         stockMovements: m.stockMovements !== false,
         stockRequests: m.stockRequests !== false,

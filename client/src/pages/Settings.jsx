@@ -2772,11 +2772,16 @@ export default function Settings() {
       user?.role === 'developer' && selectedSettingsCompanyId
         ? selectedSettingsCompanyId
         : user?.company || systemForm.companyId || null;
-    if (toggleModule) {
-      toggleModule(moduleKey, newValue, targetCompanyId);
-    }
+
+    const modulePatch =
+      moduleKey === 'salesMarketing'
+        ? { salesMarketing: newValue, cashSales: newValue, creditSales: newValue }
+        : (moduleKey === 'cashSales' || moduleKey === 'creditSales') && newValue === true
+          ? { [moduleKey]: true, salesMarketing: true }
+          : { [moduleKey]: newValue };
+
     setSystemForm((prev) => {
-      const updatedModules = { ...(prev.modulesEnabled || {}), [moduleKey]: newValue };
+      const updatedModules = { ...(prev.modulesEnabled || {}), ...modulePatch };
       const next = { ...prev, modulesEnabled: updatedModules };
       if (moduleKey === 'digitalMenu') {
         next.digitalMenuEnabled = newValue;
@@ -2785,19 +2790,31 @@ export default function Settings() {
     });
 
     try {
-      const payload = {
-        modulesEnabled: { [moduleKey]: newValue },
+      if (toggleModule) {
+        const res = await toggleModule(modulePatch, newValue, targetCompanyId);
+        if (res?.data) {
+          setSystemForm((prev) => ({ ...prev, ...res.data }));
+          await refreshPermissions(res.data, targetCompanyId);
+        }
+      } else {
+        const payload = { modulesEnabled: modulePatch };
+        if (targetCompanyId) payload.companyId = targetCompanyId;
+        if (moduleKey === 'digitalMenu') payload.digitalMenuEnabled = newValue;
+        const res = await api.put('/settings', payload);
+        if (res.data) {
+          setSystemForm((prev) => ({ ...prev, ...res.data }));
+          await refreshPermissions(res.data, targetCompanyId);
+        }
+      }
+      const labelMap = {
+        salesMarketing: 'Sales and Marketing MS',
+        cashSales: 'Cash Sales',
+        creditSales: 'Credit Sales',
+        accounting: 'Finance & Expenses Suite',
+        items: 'Inventory & Items Suite',
+        digitalMenu: 'Digital Menu Suite',
       };
-      if (targetCompanyId) payload.companyId = targetCompanyId;
-      if (moduleKey === 'digitalMenu') {
-        payload.digitalMenuEnabled = newValue;
-      }
-      const res = await api.put('/settings', payload);
-      if (res.data) {
-        setSystemForm((prev) => ({ ...prev, ...res.data }));
-        await refreshPermissions(res.data, targetCompanyId);
-      }
-      setSystemSuccess(`Module "${moduleKey}" licensing status updated for this company.`);
+      setSystemSuccess(`"${labelMap[moduleKey] || moduleKey}" updated for this company.`);
       setTimeout(() => setSystemSuccess(''), 3000);
     } catch (err) {
       setSystemError(err.response?.data?.message || 'Failed to update module licensing status.');
@@ -7429,7 +7446,7 @@ export default function Settings() {
             <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-xs text-amber-900 flex items-start gap-3">
               <AlertTriangle size={18} className="text-amber-600 flex-shrink-0 mt-0.5" />
               <div className="leading-relaxed">
-                <strong>⚠ Developer Security Area:</strong> Modules disabled here (Subsystem Suite, Finance &amp; Expenses, or Company Appearance Customizer) are locked and hidden across all Company accounts including Admin. Only users with the Developer (dev) role can re-enable or manage them.
+                <strong>⚠ Developer Security Area:</strong> Modules disabled here (Sales and Marketing MS, Cash Sales, Credit Sales, Finance &amp; Expenses, or Company Appearance Customizer) are locked and hidden across all Company accounts including Admin. Only users with the Developer (dev) role can re-enable or manage them.
               </div>
             </div>
 
@@ -7441,42 +7458,113 @@ export default function Settings() {
               </div>
 
               <div className="space-y-3">
-                {/* 1. Subsystem Suite (Restaurant POS & Ordering) */}
+                {/* 1. Sales and Marketing MS (with Cash Sales & Credit Sales word-for-word from sidebar) */}
                 {(() => {
-                  const isLicensed = systemForm.modulesEnabled?.salesMarketing !== false;
+                  const isSalesLicensed = systemForm.modulesEnabled?.salesMarketing !== false;
+                  const isCashLicensed = isSalesLicensed && systemForm.modulesEnabled?.cashSales !== false;
+                  const isCreditLicensed = isSalesLicensed && systemForm.modulesEnabled?.creditSales !== false;
+                  const salesLabel = liveSidebarLabelById['salesMarketing'] || 'Sales and Marketing MS';
+                  const cashLabel = liveSidebarLabelById['sales_cash'] || 'Cash Sales';
+                  const creditLabel = liveSidebarLabelById['sales_credit'] || 'Credit Sales';
+
                   return (
-                    <div className="flex items-center justify-between p-4 rounded-2xl border border-ink-100 bg-white hover:border-ink-200 transition">
-                      <div className="space-y-1 pr-4">
-                        <div className="flex items-center gap-2.5 flex-wrap">
-                          <h4 className="font-bold text-sm text-ink-900">
-                            Subsystem Suite (Restaurant POS &amp; Ordering)
-                          </h4>
-                          {isLicensed ? (
-                            <span className="rounded-md bg-purple-50 text-purple-700 text-[10px] font-bold px-2 py-0.5 border border-purple-200">
-                              LICENSED &amp; ACTIVE
-                            </span>
-                          ) : (
-                            <span className="rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5 border border-slate-200">
-                              LOCKED / HIDDEN (OFF)
-                            </span>
-                          )}
+                    <div className="rounded-2xl border border-ink-100 bg-white hover:border-ink-200 transition overflow-hidden">
+                      <div className="flex items-center justify-between p-4">
+                        <div className="space-y-1 pr-4">
+                          <div className="flex items-center gap-2.5 flex-wrap">
+                            <h4 className="font-bold text-sm text-ink-900">
+                              {salesLabel}
+                            </h4>
+                            {isSalesLicensed ? (
+                              <span className="rounded-md bg-purple-50 text-purple-700 text-[10px] font-bold px-2 py-0.5 border border-purple-200">
+                                LICENSED &amp; ACTIVE
+                              </span>
+                            ) : (
+                              <span className="rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5 border border-slate-200">
+                                LOCKED / HIDDEN (OFF)
+                              </span>
+                            )}
+                          </div>
                         </div>
+
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={isSalesLicensed}
+                          onClick={() => handleDevModuleToggle('salesMarketing', !isSalesLicensed)}
+                          className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${isSalesLicensed ? 'bg-amber-500' : 'bg-slate-200'
+                            }`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${isSalesLicensed ? 'translate-x-5' : 'translate-x-0'
+                              }`}
+                          />
+                        </button>
                       </div>
 
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={isLicensed}
-                        onClick={() => handleDevModuleToggle('salesMarketing', !isLicensed)}
-                        className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${isLicensed ? 'bg-amber-500' : 'bg-slate-200'
-                          }`}
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${isLicensed ? 'translate-x-5' : 'translate-x-0'
-                            }`}
-                        />
-                      </button>
+                      {/* Sub-menus under Sales and Marketing MS: Cash Sales & Credit Sales */}
+                      <div className="border-t border-ink-100 bg-slate-50/60 divide-y divide-ink-100">
+                        <div className="flex items-center justify-between py-3 pl-9 pr-4">
+                          <div className="flex items-center gap-2.5 flex-wrap">
+                            <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
+                            <span className="font-semibold text-xs text-ink-800">{cashLabel}</span>
+                            {isCashLicensed ? (
+                              <span className="rounded-md bg-purple-50 text-purple-700 text-[9.5px] font-bold px-2 py-0.5 border border-purple-200">
+                                LICENSED &amp; ACTIVE
+                              </span>
+                            ) : (
+                              <span className="rounded-md bg-slate-100 text-slate-600 text-[9.5px] font-bold px-2 py-0.5 border border-slate-200">
+                                LOCKED / HIDDEN (OFF)
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={isCashLicensed}
+                            onClick={() => handleDevModuleToggle('cashSales', !isCashLicensed)}
+                            className={`relative inline-flex h-5 w-10 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${isCashLicensed ? 'bg-amber-500' : 'bg-slate-200'
+                              }`}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${isCashLicensed ? 'translate-x-5' : 'translate-x-0'
+                                }`}
+                            />
+                          </button>
+                        </div>
+
+                        <div className="flex items-center justify-between py-3 pl-9 pr-4">
+                          <div className="flex items-center gap-2.5 flex-wrap">
+                            <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
+                            <span className="font-semibold text-xs text-ink-800">{creditLabel}</span>
+                            {isCreditLicensed ? (
+                              <span className="rounded-md bg-purple-50 text-purple-700 text-[9.5px] font-bold px-2 py-0.5 border border-purple-200">
+                                LICENSED &amp; ACTIVE
+                              </span>
+                            ) : (
+                              <span className="rounded-md bg-slate-100 text-slate-600 text-[9.5px] font-bold px-2 py-0.5 border border-slate-200">
+                                LOCKED / HIDDEN (OFF)
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={isCreditLicensed}
+                            onClick={() => handleDevModuleToggle('creditSales', !isCreditLicensed)}
+                            className={`relative inline-flex h-5 w-10 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${isCreditLicensed ? 'bg-amber-500' : 'bg-slate-200'
+                              }`}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${isCreditLicensed ? 'translate-x-5' : 'translate-x-0'
+                                }`}
+                            />
+                          </button>
+                        </div>
+                      </div>
                     </div>
                   );
                 })()}

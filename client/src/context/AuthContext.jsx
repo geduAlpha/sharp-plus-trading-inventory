@@ -1010,6 +1010,18 @@ export const AuthProvider = ({ children }) => {
 
     // Centralized Module Gates: When disabled by System Owner/Developer, completely hide from non-developers
     if (user.role !== 'developer' && modulesEnabled) {
+      const isCashSaleKey =
+        navKey === 'cashSales' ||
+        navKey === 'sales_cash' ||
+        navKey === 'subsystem_cash_sales';
+      if (isCashSaleKey && modulesEnabled?.cashSales === false) return false;
+
+      const isCreditSaleKey =
+        navKey === 'creditSales' ||
+        navKey === 'sales_credit' ||
+        navKey === 'subsystem_credit_sales';
+      if (isCreditSaleKey && modulesEnabled?.creditSales === false) return false;
+
       const isSalesKey =
         navKey === 'salesMarketing' ||
         navKey === 'cashSales' ||

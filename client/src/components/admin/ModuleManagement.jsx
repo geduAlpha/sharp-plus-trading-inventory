@@ -64,8 +64,8 @@ const MODULE_CATALOG = [
   },
   {
     key: 'salesMarketing',
-    name: 'Sales & Marketing Module',
-    description: 'Enables Cash Sales, Credit Sales, Sales Import, Customer accounts, fiscal receipts, payment collection and all related analytics and reports.',
+    name: 'Sales and Marketing MS',
+    description: 'Master gate for Sales and Marketing MS (Cash Sales, Credit Sales, Sales Import, Customer accounts, fiscal receipts, payment collection and reports).',
     icon: TrendingUp,
     iconBg: 'bg-blue-50',
     iconColor: 'text-blue-600',
@@ -73,6 +73,30 @@ const MODULE_CATALOG = [
     affectedAPIs: ['/api/transactions (sales vouchers)', '/api/customers'],
     affectedMenus: ['Sales and Marketing MS', 'Cash Sales', 'Credit Sales', 'Import Sales Report'],
     warningText: 'All existing sales records and customer data will remain preserved. The module can be re-activated at any time.',
+  },
+  {
+    key: 'cashSales',
+    name: 'Cash Sales',
+    description: 'Controls access to Cash Sales creation, Cash Sales Voucher management, and Cash Sales processing across the sidebar.',
+    icon: DollarSign,
+    iconBg: 'bg-emerald-50',
+    iconColor: 'text-emerald-600',
+    affectedRoutes: ['/sales/cash', '/sub-system/sales-marketing/cash-sales'],
+    affectedAPIs: ['/api/transactions (cash_sale)'],
+    affectedMenus: ['Cash Sales', 'Cash Sales Voucher'],
+    warningText: 'Existing Cash Sales vouchers remain preserved; only access and new cash sales entries are locked.',
+  },
+  {
+    key: 'creditSales',
+    name: 'Credit Sales',
+    description: 'Controls access to Credit Sales creation, Credit Sales Voucher tracking, and credit customer receivables across the sidebar.',
+    icon: ShoppingCart,
+    iconBg: 'bg-indigo-50',
+    iconColor: 'text-indigo-600',
+    affectedRoutes: ['/sales/credit', '/sub-system/sales-marketing/credit-sales'],
+    affectedAPIs: ['/api/transactions (credit_sale)'],
+    affectedMenus: ['Credit Sales', 'Credit Sales Voucher'],
+    warningText: 'Existing Credit Sales vouchers and customer balances remain preserved.',
   },
   {
     key: 'purchases',
@@ -107,7 +131,7 @@ const MODULE_CATALOG = [
     iconColor: 'text-teal-600',
     affectedRoutes: ['/analytics', '/finance', '/expenses'],
     affectedAPIs: ['/api/analytics', '/api/reports (ledger views)', '/api/expenses'],
-    affectedMenus: ['Analytics & P&L', 'Finance & Expenses'],
+    affectedMenus: ['Analytics', 'Finance & Expenses'],
     warningText: 'All existing accounting records and analytics data will remain preserved and intact.',
   },
   {
@@ -189,11 +213,10 @@ function ConfirmToggleModal({ module, targetState, onConfirm, onCancel, saving }
             <button
               onClick={onConfirm}
               disabled={saving}
-              className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold text-white shadow-md transition-all ${
-                targetState
+              className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold text-white shadow-md transition-all ${targetState
                   ? 'bg-emerald-600 hover:bg-emerald-700'
                   : 'bg-red-600 hover:bg-red-700'
-              } disabled:opacity-60`}
+                } disabled:opacity-60`}
             >
               {saving ? (
                 <RefreshCw size={14} className="animate-spin" />
@@ -303,11 +326,10 @@ export default function ModuleManagement({ targetCompanyId = null } = {}) {
       {/* Feedback Banner */}
       {feedback.message && (
         <div
-          className={`flex items-center gap-3 rounded-xl border px-4 py-3 text-sm font-semibold ${
-            feedback.type === 'success'
+          className={`flex items-center gap-3 rounded-xl border px-4 py-3 text-sm font-semibold ${feedback.type === 'success'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
               : 'bg-red-50 border-red-200 text-red-700'
-          }`}
+            }`}
         >
           {feedback.type === 'success' ? <CheckCircle2 size={15} /> : <AlertTriangle size={15} />}
           {feedback.message}
@@ -323,15 +345,13 @@ export default function ModuleManagement({ targetCompanyId = null } = {}) {
           const isEnabled = modulesEnabled?.[mod.key] !== false;
           const Icon = mod.icon;
           return (
-            <Card key={mod.key} className={`relative overflow-hidden border-2 transition-all ${
-              isEnabled
+            <Card key={mod.key} className={`relative overflow-hidden border-2 transition-all ${isEnabled
                 ? 'border-emerald-200 bg-white'
                 : 'border-red-200 bg-red-50/30'
-            }`}>
-              {/* Status ribbon */}
-              <div className={`absolute top-0 right-0 px-3 py-1 text-[10px] font-black uppercase tracking-widest rounded-bl-xl ${
-                isEnabled ? 'bg-emerald-500 text-white' : 'bg-red-500 text-white'
               }`}>
+              {/* Status ribbon */}
+              <div className={`absolute top-0 right-0 px-3 py-1 text-[10px] font-black uppercase tracking-widest rounded-bl-xl ${isEnabled ? 'bg-emerald-500 text-white' : 'bg-red-500 text-white'
+                }`}>
                 {isEnabled ? 'Active' : 'Disabled'}
               </div>
 
@@ -358,11 +378,10 @@ export default function ModuleManagement({ targetCompanyId = null } = {}) {
                   </div>
                   <button
                     onClick={() => handleToggleRequest(mod.key, !isEnabled)}
-                    className={`group flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition-all shadow-sm ${
-                      isEnabled
+                    className={`group flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition-all shadow-sm ${isEnabled
                         ? 'bg-red-600 hover:bg-red-700 text-white'
                         : 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                    }`}
+                      }`}
                   >
                     {isEnabled ? (
                       <><ToggleLeft size={16} /> Deactivate</>
@@ -405,11 +424,10 @@ export default function ModuleManagement({ targetCompanyId = null } = {}) {
           <div className="space-y-2 max-h-64 overflow-y-auto">
             {auditLogs.map((log, idx) => (
               <div key={idx} className="flex items-start gap-3 rounded-lg bg-slate-50 border border-slate-100 px-3 py-2.5">
-                <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-black ${
-                  log.action === 'MODULE_TOGGLED'
+                <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-black ${log.action === 'MODULE_TOGGLED'
                     ? log.details?.includes('ON') ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'
                     : 'bg-blue-100 text-blue-700'
-                }`}>
+                  }`}>
                   {log.action === 'MODULE_TOGGLED' ? (
                     log.details?.includes('ON') ? '▶' : '■'
                   ) : '🎨'}
@@ -425,9 +443,8 @@ export default function ModuleManagement({ targetCompanyId = null } = {}) {
                     </span>
                   </div>
                 </div>
-                <span className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] font-black uppercase ${
-                  log.action === 'MODULE_TOGGLED' ? 'bg-orange-100 text-orange-700' : 'bg-blue-100 text-blue-700'
-                }`}>
+                <span className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] font-black uppercase ${log.action === 'MODULE_TOGGLED' ? 'bg-orange-100 text-orange-700' : 'bg-blue-100 text-blue-700'
+                  }`}>
                   {log.action === 'MODULE_TOGGLED' ? 'Module' : 'Theme'}
                 </span>
               </div>

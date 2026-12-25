@@ -285,7 +285,7 @@ export const DEFAULT_SIDEBAR_CONFIG = [
   },
   {
     id: 'analytics',
-    label: 'Analytics & P&L',
+    label: 'Analytics',
     to: '/analytics',
     icon: 'TrendingUpRounded',
     iconType: 'mui',
@@ -487,9 +487,9 @@ export const sanitizeSidebarConfig = (config) => {
     if (Array.isArray(children)) {
       children = children.map((c) => {
         if (c.id === 'report_balance' || c.to === '/reports/stock-balance') {
-        c = { ...c, label: 'Stock Balance Report' };
-      }
-      if (avoidedIds.includes(c.id) || c.to === '/transactions/disposal' || c.to === '/consumption' || c.to === '/reports/disposal') {
+          c = { ...c, label: 'Stock Balance Report' };
+        }
+        if (avoidedIds.includes(c.id) || c.to === '/transactions/disposal' || c.to === '/consumption' || c.to === '/reports/disposal') {
           return { ...c, visible: false };
         }
         if (heldSubIds.includes(c.id)) {
@@ -750,7 +750,7 @@ export const ThemeSidebarProvider = ({ children }) => {
           }
         };
       }
-    } catch (e) {}
+    } catch (e) { }
 
     const handleCustomSync = (e) => {
       const incomingCompanyId = e?.detail?.companyId || e?.detail?.company;
@@ -806,20 +806,24 @@ export const ThemeSidebarProvider = ({ children }) => {
         bc.postMessage({ type: 'SETTINGS_CHANGED', companyId, timestamp: Date.now() });
         bc.close();
       }
-    } catch (e) {}
+    } catch (e) { }
     window.dispatchEvent(new CustomEvent('settings:updated', { detail: { ...(payloadData || {}), companyId } }));
   };
 
-  // Toggle a system module (salesMarketing, accounting, etc.) scoped to a company
-  const toggleModule = async (moduleKey, enabled, targetCompanyId = null) => {
+  // Toggle a system module (salesMarketing, cashSales, creditSales, accounting, etc.) scoped to a company
+  const toggleModule = async (moduleKeyOrPatch, enabled, targetCompanyId = null) => {
     try {
+      const modulePatch =
+        moduleKeyOrPatch && typeof moduleKeyOrPatch === 'object'
+          ? moduleKeyOrPatch
+          : { [moduleKeyOrPatch]: enabled };
       const payload = {
-        modulesEnabled: { [moduleKey]: enabled },
+        modulesEnabled: modulePatch,
       };
       if (targetCompanyId) payload.companyId = targetCompanyId;
       const res = await api.put('/settings', payload);
       const isOwnCompany = !targetCompanyId || !user?.company || String(targetCompanyId) === String(user.company);
-      const updatedModules = res.data?.modulesEnabled || { ...modulesEnabled, [moduleKey]: enabled };
+      const updatedModules = res.data?.modulesEnabled || { ...modulesEnabled, ...modulePatch };
       if (isOwnCompany) {
         setModulesEnabled(updatedModules);
         localStorage.setItem('sharp_plus_modules_enabled', JSON.stringify(updatedModules));

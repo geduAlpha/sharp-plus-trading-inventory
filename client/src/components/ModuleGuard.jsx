@@ -18,11 +18,18 @@ const ModuleGuard = ({ moduleKey, children }) => {
   // Developer always has bypass access
   if (user?.role === 'developer') return children;
 
-  const isEnabled = modulesEnabled?.[moduleKey] !== false;
+  const isEnabled =
+    moduleKey === 'cashSales'
+      ? (modulesEnabled?.salesMarketing !== false && modulesEnabled?.cashSales !== false)
+      : moduleKey === 'creditSales'
+        ? (modulesEnabled?.salesMarketing !== false && modulesEnabled?.creditSales !== false)
+        : modulesEnabled?.[moduleKey] !== false;
 
   if (!isEnabled) {
     const moduleNames = {
-      salesMarketing: 'Subsystem Suite (Restaurant POS & Ordering)',
+      salesMarketing: 'Sales and Marketing MS',
+      cashSales: 'Cash Sales',
+      creditSales: 'Credit Sales',
       accounting: 'Finance & Expenses Suite',
       items: 'Inventory & Items Suite (Raw Materials & Products)',
       digitalMenu: 'Digital Menu Suite (Customer QR & Self-Ordering)',

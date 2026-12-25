@@ -162,14 +162,22 @@ const getTransactions = asyncHandler(async (req, res) => {
   const isSalesQuery = voucherType === 'sales' || ['cash_sale', 'credit_sale', 'cash_sales', 'credit_sales', 'sales_import'].includes(voucherType);
   if (req.user?.role !== 'developer') {
     const { getCachedModules } = require('../middleware/moduleGateMiddleware');
-    const modules = await getCachedModules();
+    const modules = await getCachedModules(req.user?.company || null);
     if (modules && modules.salesMarketing === false) {
       if (isSalesQuery) {
         res.status(403);
-        throw new Error('Access Denied: The Sales & Marketing module is currently deactivated by the System Owner & Developer.');
+        throw new Error('Access Denied: Sales and Marketing MS is currently deactivated by the System Owner & Developer.');
       }
       // If general transaction query, exclude sales vouchers from results
       filter.voucherType = { $nin: ['cash_sale', 'credit_sale', 'cash_sales', 'credit_sales', 'sales_import'] };
+    }
+    if (modules && modules.cashSales === false && ['cash_sale', 'cash_sales'].includes(voucherType)) {
+      res.status(403);
+      throw new Error('Access Denied: Cash Sales is currently deactivated by the System Owner & Developer.');
+    }
+    if (modules && modules.creditSales === false && ['credit_sale', 'credit_sales'].includes(voucherType)) {
+      res.status(403);
+      throw new Error('Access Denied: Credit Sales is currently deactivated by the System Owner & Developer.');
     }
   }
 
@@ -371,10 +379,18 @@ const createTransaction = asyncHandler(async (req, res) => {
   const isSalesVoucher = ['cash_sale', 'credit_sale', 'cash_sales', 'credit_sales', 'sales_import'].includes(voucherType);
   if (isSalesVoucher && req.user?.role !== 'developer') {
     const { getCachedModules } = require('../middleware/moduleGateMiddleware');
-    const modules = await getCachedModules();
+    const modules = await getCachedModules(req.user?.company || null);
     if (modules && modules.salesMarketing === false) {
       res.status(403);
-      throw new Error('Access Denied: The Sales & Marketing module is currently deactivated by the System Owner & Developer.');
+      throw new Error('Access Denied: Sales and Marketing MS is currently deactivated by the System Owner & Developer.');
+    }
+    if (modules && modules.cashSales === false && ['cash_sale', 'cash_sales'].includes(voucherType)) {
+      res.status(403);
+      throw new Error('Access Denied: Cash Sales is currently deactivated by the System Owner & Developer.');
+    }
+    if (modules && modules.creditSales === false && ['credit_sale', 'credit_sales'].includes(voucherType)) {
+      res.status(403);
+      throw new Error('Access Denied: Credit Sales is currently deactivated by the System Owner & Developer.');
     }
   }
 

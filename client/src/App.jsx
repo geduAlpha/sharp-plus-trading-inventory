@@ -60,8 +60,8 @@ function App() {
             <Route path="/transactions/disposal" element={<ProtectedRoute navKey="stockMovements"><StockTransactions defaultVoucher="disposal" /></ProtectedRoute>} />
             <Route path="/transactions/neg-adjustment" element={<ProtectedRoute navKey="movements_neg_adj"><StockTransactions defaultVoucher="neg_adjustment" /></ProtectedRoute>} />
             <Route path="/sales-import" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="movements_sales_import"><SalesImport /></ProtectedRoute></ModuleGuard>} />
-            <Route path="/sales/cash" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="sales_cash"><CashSales /></ProtectedRoute></ModuleGuard>} />
-            <Route path="/sales/credit" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="sales_credit"><CreditSales /></ProtectedRoute></ModuleGuard>} />
+            <Route path="/sales/cash" element={<ModuleGuard moduleKey="cashSales"><ProtectedRoute navKey="sales_cash"><CashSales /></ProtectedRoute></ModuleGuard>} />
+            <Route path="/sales/credit" element={<ModuleGuard moduleKey="creditSales"><ProtectedRoute navKey="sales_credit"><CreditSales /></ProtectedRoute></ModuleGuard>} />
             <Route
               path="/stock-requests"
               element={
@@ -116,8 +116,8 @@ function App() {
             />
             {/* Sales & Marketing Subsystem 6 Functional Menus */}
             <Route path="/sub-system/sales-marketing" element={<Navigate to="/sub-system/sales-marketing/cash-sales" replace />} />
-            <Route path="/sub-system/sales-marketing/cash-sales" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="subsystem_cash_sales"><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
-            <Route path="/sub-system/sales-marketing/credit-sales" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="subsystem_credit_sales"><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
+            <Route path="/sub-system/sales-marketing/cash-sales" element={<ModuleGuard moduleKey="cashSales"><ProtectedRoute navKey="subsystem_cash_sales"><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
+            <Route path="/sub-system/sales-marketing/credit-sales" element={<ModuleGuard moduleKey="creditSales"><ProtectedRoute navKey="subsystem_credit_sales"><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
             <Route path="/sub-system/sales-marketing/zeroing-voucher" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="subsystem_zeroing_voucher"><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
             <Route path="/sub-system/sales-marketing/security-report" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="subsystem_security_report"><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
             <Route path="/sub-system/sales-marketing/sales-closing" element={<ModuleGuard moduleKey="salesMarketing"><ProtectedRoute navKey="subsystem_sales_closing"><SalesMarketingSubsystem /></ProtectedRoute></ModuleGuard>} />
