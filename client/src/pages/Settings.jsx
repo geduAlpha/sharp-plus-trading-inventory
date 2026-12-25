@@ -133,6 +133,14 @@ export const SIDEBAR_NAV_ITEMS = [
         desc: 'View, create, edit, and manage stock items & master catalogue',
       },
       {
+        key: 'products',
+        label: 'Products',
+        route: '/products',
+        aliases: [],
+        fallbacks: ['allIds'],
+        desc: 'View, create, edit, and manage finished products & selling prices',
+      },
+      {
         key: 'employees',
         label: 'Employees',
         route: '/employees',
@@ -149,7 +157,7 @@ export const SIDEBAR_NAV_ITEMS = [
         desc: 'Create, update, and manage vendor/supplier accounts & contacts',
       },
     ],
-    childrenKeys: ['allIds', 'materials', 'items', 'raw_materials', 'rawMaterials', 'employees', 'suppliers'],
+    childrenKeys: ['allIds', 'materials', 'items', 'raw_materials', 'rawMaterials', 'products', 'employees', 'suppliers'],
   },
   {
     key: 'analytics',
@@ -443,6 +451,17 @@ export const SIDEBAR_NAV_ITEMS = [
     ],
   },
   {
+    key: 'dev_console',
+    label: 'Developer Console',
+    section: 'PLATFORM_OWNER',
+    route: '/developer-console',
+    navKey: 'dev_console',
+    developerOnly: true,
+    aliases: [],
+    desc: 'Platform Owner workspace (System Developer role only)',
+    childrenKeys: ['dev_console'],
+  },
+  {
     key: 'staffAccounts',
     label: 'Staff Accounts',
     section: 'ADMIN',
@@ -491,6 +510,7 @@ export const MAIN_SIDEBAR_NAV_ITEMS = SIDEBAR_NAV_ITEMS;
 const SECTION_META = {
   MAIN: { title: 'MAIN', subtitle: 'Executive overview, registries & financial analysis' },
   OPERATIONS: { title: 'OPERATIONS', subtitle: 'Daily warehouse, sales, subsystem & report tasks' },
+  PLATFORM_OWNER: { title: 'PLATFORM OWNER', subtitle: 'System developer / owner console' },
   ADMIN: { title: 'ADMIN & SYSTEM', subtitle: 'User management, integrations, vault & configuration' },
 };
 
@@ -714,7 +734,27 @@ const SETTINGS_TABS = [
 
 export default function Settings() {
   const { user, updateUser, hasRole, refreshPermissions, companyInfo, updateCompanyInfo } = useAuth();
-  const { activeTheme, themeConfig, saveThemeAndSidebar, modulesEnabled: themeModules, toggleModule } = useThemeSidebar();
+  const { activeTheme, activeSidebar, themeConfig, saveThemeAndSidebar, modulesEnabled: themeModules, toggleModule } = useThemeSidebar();
+
+  const liveSidebarLabelById = useMemo(() => {
+    const map = {};
+    const walk = (list) => {
+      if (!Array.isArray(list)) return;
+      for (const item of list) {
+        if (!item) continue;
+        if (item.id && item.label) map[item.id] = item.label;
+        if (item.navKey && item.label && !map[item.navKey]) map[item.navKey] = item.label;
+        if (Array.isArray(item.children)) walk(item.children);
+      }
+    };
+    walk(activeSidebar);
+    return map;
+  }, [activeSidebar]);
+
+  const getExactSidebarLabel = (node) => {
+    if (!node) return '';
+    return liveSidebarLabelById[node.key] || node.label || '';
+  };
   const { timeoutMinutes, setTimeoutMinutes } = useSessionTimeout();
   const [sessionTimeoutSuccess, setSessionTimeoutSuccess] = useState('');
   const [searchParams, setSearchParams] = useSearchParams();
@@ -1675,7 +1715,7 @@ export default function Settings() {
     });
   };
 
-  // Bulk Capability Handlers
+  // Bulk Capability Handlers (Syncs both Workflow Capabilities and Sidebar Menu Access under Capability Controls)
   const handleSelectAllCapabilities = (forceValue = true) => {
     setHasUnsavedPerms(true);
     setSystemForm((prev) => {
@@ -1687,7 +1727,9 @@ export default function Settings() {
         });
         perms[cap.key] = currentCap;
       });
-      return { ...prev, rolePermissions: perms };
+      const nav = { ...(prev.navVisibility || {}) };
+      applyBulkRoleNav(nav, MATRIX_ROLES.map((r) => r.key), forceValue);
+      return { ...prev, rolePermissions: perms, navVisibility: nav };
     });
   };
 
@@ -1708,7 +1750,9 @@ export default function Settings() {
         currentCap[roleKey] = targetVal;
         perms[cap.key] = currentCap;
       });
-      return { ...prev, rolePermissions: perms };
+      const nav = { ...(prev.navVisibility || {}) };
+      applyBulkRoleNav(nav, [roleKey], targetVal);
+      return { ...prev, rolePermissions: perms, navVisibility: nav };
     });
   };
 
@@ -1746,6 +1790,9 @@ export default function Settings() {
   const resolveRoleNavEffective = useCallback((navObj, itemKey, roleKey) => {
     const meta = SIDEBAR_NODE_INDEX[itemKey];
     const nav = navObj || {};
+    if (meta?.node?.developerOnly && roleKey !== 'developer') {
+      return false;
+    }
     if (meta?.node?.adminDeveloperOnly && roleKey !== 'admin' && roleKey !== 'developer') {
       return false;
     }
@@ -1800,6 +1847,9 @@ export default function Settings() {
   // Handle Hierarchical Sidebar Navigation Visibility Toggle (Parent <-> Submenu Bidirectional Sync)
   const handleNavVisibilityToggle = (itemKey, roleKey, checked) => {
     const meta = SIDEBAR_NODE_INDEX[itemKey];
+    if (meta?.node?.developerOnly && roleKey !== 'developer') {
+      return;
+    }
     if (meta?.node?.adminDeveloperOnly && roleKey !== 'admin' && roleKey !== 'developer') {
       return;
     }
@@ -1869,7 +1919,9 @@ export default function Settings() {
   const applyBulkRoleNav = (nav, targetRoles, forceValue) => {
     Object.values(SIDEBAR_NODE_INDEX).forEach(({ node }) => {
       targetRoles.forEach((rKey) => {
-        const val = node.adminDeveloperOnly && rKey !== 'admin' && rKey !== 'developer' ? false : forceValue;
+        const val = node.developerOnly && rKey !== 'developer'
+          ? false
+          : (node.adminDeveloperOnly && rKey !== 'admin' && rKey !== 'developer' ? false : forceValue);
         nav[node.key] = { ...(nav[node.key] || {}), [rKey]: val };
         (node.aliases || []).forEach((ak) => {
           nav[ak] = { ...(nav[ak] || {}), [rKey]: val };
@@ -2347,12 +2399,24 @@ export default function Settings() {
   };
 
   const handleBulkToggleUserCapabilities = (forceValue) => {
+    const roleKey = selectedUserObj?.role || 'employee';
     setHasUnsavedUserPerms(true);
     setUserPermissionsForm((prev) => {
       const next = { ...prev };
       CAPABILITIES.forEach((c) => {
         next[c.key] = forceValue;
       });
+      const newNav = { ...(prev.navVisibility || {}) };
+      Object.values(SIDEBAR_NODE_INDEX).forEach(({ node }) => {
+        const val = node.developerOnly && roleKey !== 'developer'
+          ? false
+          : (node.adminDeveloperOnly && roleKey !== 'admin' && roleKey !== 'developer' ? false : forceValue);
+        newNav[node.key] = val;
+        (node.aliases || []).forEach((ak) => {
+          newNav[ak] = val;
+        });
+      });
+      next.navVisibility = newNav;
       return next;
     });
   };
@@ -2376,6 +2440,9 @@ export default function Settings() {
 
   const resolveUserNavEffective = useCallback((customForm, roleKey, navKey) => {
     const meta = SIDEBAR_NODE_INDEX[navKey];
+    if (meta?.node?.developerOnly && roleKey !== 'developer') {
+      return false;
+    }
     if (meta?.node?.adminDeveloperOnly && roleKey !== 'admin' && roleKey !== 'developer') {
       return false;
     }
@@ -2420,6 +2487,9 @@ export default function Settings() {
   const handleUserNavVisibilityToggle = (navKey, checked) => {
     const roleKey = selectedUserObj?.role || 'employee';
     const meta = SIDEBAR_NODE_INDEX[navKey];
+    if (meta?.node?.developerOnly && roleKey !== 'developer') {
+      return;
+    }
     if (meta?.node?.adminDeveloperOnly && roleKey !== 'admin' && roleKey !== 'developer') {
       return;
     }
@@ -4010,1043 +4080,142 @@ export default function Settings() {
           {/* Flexible Settings Content Column */}
           <div className="flex-1 min-w-0 w-full space-y-6 order-2 lg:order-1">
             {systemSuccess && currentTab === 'permissions' && (
-            <div className="flex items-center justify-between gap-3 rounded-2xl bg-emerald-600 text-white p-4 shadow-sm border border-emerald-500 animate-in fade-in duration-300">
-              <div className="flex items-center gap-3">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/20 text-white flex-shrink-0">
-                  <CheckCircle2 size={22} className="stroke-[2.5]" />
-                </span>
-                <div>
-                  <p className="text-xs font-black uppercase tracking-wider text-emerald-100">
-                    Changes Successfully Saved &amp; Active
-                  </p>
-                  <p className="text-xs font-semibold text-white mt-0.5 leading-relaxed">
-                    {systemSuccess}
-                  </p>
+              <div className="flex items-center justify-between gap-3 rounded-2xl bg-emerald-600 text-white p-4 shadow-sm border border-emerald-500 animate-in fade-in duration-300">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/20 text-white flex-shrink-0">
+                    <CheckCircle2 size={22} className="stroke-[2.5]" />
+                  </span>
+                  <div>
+                    <p className="text-xs font-black uppercase tracking-wider text-emerald-100">
+                      Changes Successfully Saved &amp; Active
+                    </p>
+                    <p className="text-xs font-semibold text-white mt-0.5 leading-relaxed">
+                      {systemSuccess}
+                    </p>
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setSystemSuccess('')}
+                  className="text-white/80 hover:text-white text-xs font-bold px-2 py-1 rounded-lg hover:bg-white/10 transition"
+                  title="Dismiss notice"
+                >
+                  ✕
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setSystemSuccess('')}
-                className="text-white/80 hover:text-white text-xs font-bold px-2 py-1 rounded-lg hover:bg-white/10 transition"
-                title="Dismiss notice"
-              >
-                ✕
-              </button>
-            </div>
-          )}
+            )}
 
-          {systemError && currentTab === 'permissions' && (
-            <div className="flex items-center justify-between gap-3 rounded-2xl bg-rose-600 text-white p-4 shadow-sm border border-rose-500 animate-in fade-in duration-300">
-              <div className="flex items-center gap-3">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/20 text-white flex-shrink-0">
-                  <AlertCircle size={22} className="stroke-[2.5]" />
-                </span>
-                <div>
-                  <p className="text-xs font-black uppercase tracking-wider text-rose-100">
-                    Save Failed
-                  </p>
-                  <p className="text-xs font-semibold text-white mt-0.5">
-                    {systemError}
-                  </p>
+            {systemError && currentTab === 'permissions' && (
+              <div className="flex items-center justify-between gap-3 rounded-2xl bg-rose-600 text-white p-4 shadow-sm border border-rose-500 animate-in fade-in duration-300">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/20 text-white flex-shrink-0">
+                    <AlertCircle size={22} className="stroke-[2.5]" />
+                  </span>
+                  <div>
+                    <p className="text-xs font-black uppercase tracking-wider text-rose-100">
+                      Save Failed
+                    </p>
+                    <p className="text-xs font-semibold text-white mt-0.5">
+                      {systemError}
+                    </p>
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setSystemError('')}
+                  className="text-white/80 hover:text-white text-xs font-bold px-2 py-1 rounded-lg hover:bg-white/10 transition"
+                  title="Dismiss error"
+                >
+                  ✕
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setSystemError('')}
-                className="text-white/80 hover:text-white text-xs font-bold px-2 py-1 rounded-lg hover:bg-white/10 transition"
-                title="Dismiss error"
-              >
-                ✕
-              </button>
-            </div>
-          )}
+            )}
 
-          {/* Role Privileges Header: Scope Switcher */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-ink-100 shadow-xs">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-xs flex-shrink-0">
-                {privilegeScope === 'user' ? <User size={22} /> : <Shield size={22} />}
+            {/* Role Privileges Header: Scope Switcher */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-ink-100 shadow-xs">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-xs flex-shrink-0">
+                  {privilegeScope === 'user' ? <User size={22} /> : <Shield size={22} />}
+                </div>
+                <h3 className="text-base font-black text-ink-900 tracking-tight">
+                  {privilegeScope === 'user' ? 'Selected User Access & Individual Privileges' : 'System Role Privileges & Visibility Matrix'}
+                </h3>
               </div>
-              <h3 className="text-base font-black text-ink-900 tracking-tight">
-                {privilegeScope === 'user' ? 'Selected User Access & Individual Privileges' : 'System Role Privileges & Visibility Matrix'}
-              </h3>
-            </div>
 
-            <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200 shrink-0 self-start sm:self-auto">
-              <button
-                type="button"
-                onClick={() => setPrivilegeScope('role')}
-                className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition cursor-pointer ${privilegeScope === 'role'
+              <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200 shrink-0 self-start sm:self-auto">
+                <button
+                  type="button"
+                  onClick={() => setPrivilegeScope('role')}
+                  className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition cursor-pointer ${privilegeScope === 'role'
                     ? 'bg-white text-blue-700 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
-                  }`}
-              >
-                <Shield size={14} className={privilegeScope === 'role' ? 'text-blue-600' : 'text-slate-400'} />
-                <span>By System Role</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setPrivilegeScope('user')}
-                className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition cursor-pointer ${privilegeScope === 'user'
+                    }`}
+                >
+                  <Shield size={14} className={privilegeScope === 'role' ? 'text-blue-600' : 'text-slate-400'} />
+                  <span>By System Role</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPrivilegeScope('user')}
+                  className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition cursor-pointer ${privilegeScope === 'user'
                     ? 'bg-blue-600 text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
-                  }`}
-              >
-                <Users size={14} className={privilegeScope === 'user' ? 'text-white' : 'text-slate-400'} />
-                <span>By Selected User</span>
-                {usersList.length > 0 && (
-                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${privilegeScope === 'user' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
-                    }`}>
-                    {usersList.length}
-                  </span>
-                )}
-              </button>
+                    }`}
+                >
+                  <Users size={14} className={privilegeScope === 'user' ? 'text-white' : 'text-slate-400'} />
+                  <span>By Selected User</span>
+                  {usersList.length > 0 && (
+                    <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${privilegeScope === 'user' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
+                      }`}>
+                      {usersList.length}
+                    </span>
+                  )}
+                </button>
+              </div>
             </div>
-          </div>
 
-          {privilegeScope === 'role' && (
-            <>
-              {/* Main Matrix Card */}
-              <Card className="p-6 border border-ink-100 shadow-sm rounded-2xl bg-white">
-                {/* Header with shield icon */}
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-ink-100">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 border border-blue-100 text-blue-600">
-                      <Shield size={22} className="stroke-[2.2]" />
-                    </div>
-                    <h2 className="text-lg font-black text-ink-900 tracking-tight">
-                      System Roles &amp; Permissions Matrix
-                    </h2>
-                  </div>
-
-                  <div className="flex items-center gap-2 self-end sm:self-auto">
-                    <button
-                      type="button"
-                      onClick={handleResetCapabilityDefaults}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-ink-200 bg-white px-3.5 py-2 text-xs font-semibold text-ink-600 hover:bg-ink-50 transition shadow-xs"
-                    >
-                      <RotateCcw size={13} /> Reset Defaults
-                    </button>
-                  </div>
-                </div>
-
-                {/* Bulk Action Controls Bar for Capabilities */}
-                <div className="mt-4 rounded-xl border border-ink-200/80 bg-slate-50/70 p-3.5 space-y-3">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                    <div className="flex items-center gap-2">
-                      <span className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-100 text-blue-700">
-                        <SlidersHorizontal size={13} />
-                      </span>
-                      <span className="text-xs font-bold text-ink-800 uppercase tracking-wide">
-                        Capability Controls
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-2 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => handleSelectAllCapabilities(true)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
-                      >
-                        <CheckSquare size={13} className="text-blue-600" />
-                        <span>All ON</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSelectAllCapabilities(false)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-red-50 hover:border-red-300 hover:text-red-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
-                      >
-                        <Square size={13} className="text-red-600" />
-                        <span>None (OFF)</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Matrix Table matching screenshot */}
-                <div className="overflow-x-auto mt-4 rounded-xl border border-ink-100">
-                  <table className="w-full text-left text-sm">
-                    <thead>
-                      <tr className="border-b border-ink-100 bg-slate-50/70 text-xs font-bold text-ink-700">
-                        <th className="py-3.5 px-4 font-bold">System Capability</th>
-                        {MATRIX_ROLES.map((r) => (
-                          <th key={r.key} className="py-3.5 px-3 text-center font-bold">
-                            <div className="flex flex-col items-center gap-1">
-                              <span>{r.label}</span>
-                              <div className="flex items-center gap-1 text-[10px] font-normal text-ink-400">
-                                <button
-                                  type="button"
-                                  onClick={() => handleBulkToggleCapabilityRole(r.key, true)}
-                                  className="hover:text-blue-600 hover:underline font-bold"
-                                  title={`Enable all capabilities for ${r.label}`}
-                                >
-                                  All
-                                </button>
-                                <span>/</span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleBulkToggleCapabilityRole(r.key, false)}
-                                  className="hover:text-red-600 hover:underline font-bold"
-                                  title={`Disable all capabilities for ${r.label}`}
-                                >
-                                  None
-                                </button>
-                              </div>
-                            </div>
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-ink-50 text-xs text-ink-800">
-                      {CAPABILITIES.map((cap) => (
-                        <tr key={cap.key} className="hover:bg-slate-50/60 transition-colors">
-                          <td className="py-3 px-4 font-medium text-ink-800 text-[13px]">
-                            <div className="flex items-center justify-between gap-2">
-                              <span>{cap.label}</span>
-                              <div className="flex items-center gap-1 text-[10px] font-bold opacity-75 hover:opacity-100">
-                                <button
-                                  type="button"
-                                  onClick={() => handleToggleCapabilityRow(cap.key, true)}
-                                  className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 hover:bg-blue-100 transition"
-                                  title={`Enable ${cap.label} for all roles`}
-                                >
-                                  All
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleToggleCapabilityRow(cap.key, false)}
-                                  className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 hover:bg-red-100 transition"
-                                  title={`Disable ${cap.label} for all roles`}
-                                >
-                                  None
-                                </button>
-                              </div>
-                            </div>
-                          </td>
-                          {MATRIX_ROLES.map((r) => {
-                            const isChecked = systemForm.rolePermissions?.[cap.key]?.[r.key] !== undefined
-                              ? Boolean(systemForm.rolePermissions[cap.key][r.key])
-                              : (DEFAULT_CAPABILITY_DEFAULTS[cap.key]?.[r.key] ?? false);
-
-                            return (
-                              <td key={r.key} className="py-3 px-3 text-center">
-                                <input
-                                  type="checkbox"
-                                  checked={isChecked}
-                                  onChange={(e) => handleCapabilityToggle(cap.key, r.key, e.target.checked)}
-                                  className="h-4 w-4 rounded border-ink-300 text-blue-600 focus:ring-blue-500 cursor-pointer transition hover:border-blue-400"
-                                />
-                              </td>
-                            );
-                          })}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </Card>
-
-              {/* ── Sidebar Navigation Visibility Matrix Card (Matching Screenshot) ── */}
-              <Card className="p-6 border border-ink-100 shadow-sm rounded-2xl bg-white space-y-4">
-                {/* Header */}
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between pb-4 border-b border-ink-100 gap-4">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600">
-                      <Layers size={22} className="stroke-[2.2]" />
-                    </div>
-                    <h3 className="text-lg font-black text-ink-900 tracking-tight">
-                      Sidebar Menus &amp; Task Access Visibility
-                    </h3>
-                  </div>
-
-                  <div className="flex items-center gap-2 self-end sm:self-auto">
-                    <button
-                      type="button"
-                      onClick={handleResetNavDefaults}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-ink-200 bg-white px-3.5 py-2 text-xs font-semibold text-ink-600 hover:bg-ink-50 transition shadow-xs"
-                    >
-                      <RotateCcw size={13} /> Reset Defaults
-                    </button>
-                  </div>
-                </div>
-
-                {/* Visibility Bulk Controls Bar */}
-                <div className="rounded-xl border border-ink-200/80 bg-slate-50/70 p-3.5 space-y-3">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                    <div className="flex items-center gap-2">
-                      <span className="flex h-6 w-6 items-center justify-center rounded-md bg-emerald-100 text-emerald-700">
-                        <SlidersHorizontal size={13} />
-                      </span>
-                      <span className="text-xs font-bold text-ink-800 uppercase tracking-wide">
-                        Visibility Controls
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => setExpandedRoleNavGroups(getAllNavGroupKeys())}
-                        className="inline-flex items-center gap-1 rounded-lg border border-ink-200 bg-white hover:bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-ink-600 shadow-xs transition"
-                      >
-                        <ChevronDown size={13} /> Expand All
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const collapsedMap = {};
-                          Object.keys(getAllNavGroupKeys()).forEach((k) => { collapsedMap[k] = false; });
-                          setExpandedRoleNavGroups(collapsedMap);
-                        }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-ink-200 bg-white hover:bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-ink-600 shadow-xs transition"
-                      >
-                        <ChevronRight size={13} /> Collapse All
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSelectAllNav(true)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
-                      >
-                        <CheckSquare size={13} className="text-emerald-600" />
-                        <span>All Allowed (ON)</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSelectAllNav(false)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-red-50 hover:border-red-300 hover:text-red-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
-                      >
-                        <Square size={13} className="text-red-600" />
-                        <span>Deny All (OFF)</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Filter & Search Toolbar */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-                  <div className="relative flex-1 max-w-sm">
-                    <Search size={14} className="absolute left-3.5 top-3 text-ink-400" />
-                    <input
-                      type="text"
-                      value={navSearch}
-                      onChange={(e) => setNavSearch(e.target.value)}
-                      placeholder="Search exact sidebar menus or tasks..."
-                      className="w-full rounded-xl border border-ink-200 pl-9 pr-8 py-2 text-xs outline-none focus:border-emerald-500 bg-white"
-                    />
-                    {navSearch && (
-                      <button
-                        type="button"
-                        onClick={() => setNavSearch('')}
-                        className="absolute right-2.5 top-2.5 text-xs text-ink-400 hover:text-ink-600"
-                      >
-                        ✕
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-ink-600">
-                      <Filter size={13} className="text-ink-400" />
-                      <span>Role:</span>
-                    </div>
-                    <SearchableSelect
-                      value={navRoleFilter}
-                      onChange={(e) => setNavRoleFilter(e.target.value)}
-                      className="rounded-xl border border-ink-200 px-3 py-1.5 text-xs font-bold text-ink-700 bg-white outline-none focus:border-emerald-500"
-                    >
-                      <option value="all">All Roles ({MATRIX_ROLES.length})</option>
-                      {MATRIX_ROLES.map((r) => (
-                        <option key={r.key} value={r.key}>{r.label}</option>
-                      ))}
-                    </SearchableSelect>
-                  </div>
-                </div>
-
-                {/* Matrix Table */}
-                <div className="overflow-x-auto rounded-xl border border-ink-100">
-                  <table className="min-w-full text-xs text-left">
-                    <thead>
-                      <tr className="border-b border-ink-100 bg-slate-50/80 text-ink-700 font-bold">
-                        <th className="py-3 px-4 font-bold text-[13px] min-w-[360px]">Sidebar Menu / Task Context</th>
-                        {displayedRoles.map((r) => (
-                          <th key={r.key} className="py-3 px-3 text-center font-bold text-[13px] min-w-[100px]">
-                            <div className="flex flex-col items-center gap-1">
-                              <span>{r.label}</span>
-                              <div className="flex items-center gap-1 text-[10px] font-normal text-ink-400">
-                                <button
-                                  type="button"
-                                  onClick={() => handleSelectAllNavForRole(r.key)}
-                                  className="hover:text-emerald-600 hover:underline"
-                                >
-                                  All
-                                </button>
-                                <span>/</span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeselectAllNavForRole(r.key)}
-                                  className="hover:text-red-600 hover:underline"
-                                >
-                                  None
-                                </button>
-                              </div>
-                            </div>
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-ink-50 text-ink-700">
-                      {roleNavRows.length === 0 ? (
-                        <tr>
-                          <td colSpan={displayedRoles.length + 1} className="py-8 text-center text-xs text-ink-400 italic">
-                            No sidebar menus or tasks match "{navSearch}".
-                          </td>
-                        </tr>
-                      ) : (
-                        roleNavRows.map((row) => {
-                          if (row.type === 'section') {
-                            return (
-                              <tr key={`sec-${row.sectionKey}`} className="bg-slate-100/80 border-y border-slate-200/80">
-                                <td colSpan={displayedRoles.length + 1} className="py-2 px-4">
-                                  <div className="flex items-center gap-2">
-                                    <span className="text-[11px] font-black uppercase tracking-widest text-slate-700">
-                                      {row.meta.title}
-                                    </span>
-                                  </div>
-                                </td>
-                              </tr>
-                            );
-                          }
-
-                          const { node, depth, isGroup, isExpanded, leafNodes } = row;
-                          const paddingLeft = depth === 0 ? 'pl-4' : depth === 1 ? 'pl-9' : 'pl-14';
-
-                          return (
-                            <tr
-                              key={node.key}
-                              className={`transition-colors ${
-                                isGroup ? 'bg-slate-50/55 hover:bg-slate-100/60' : 'bg-white hover:bg-emerald-50/20'
-                              }`}
-                            >
-                              <td className={`py-2.5 pr-4 ${paddingLeft}`}>
-                                <div className="flex items-start justify-between gap-2">
-                                  <div className="flex items-start gap-2 min-w-0">
-                                    {isGroup ? (
-                                      <button
-                                        type="button"
-                                        onClick={() => toggleRoleNavGroup(node.key)}
-                                        className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 cursor-pointer"
-                                        title={isExpanded ? 'Collapse menu tasks' : 'Expand menu tasks'}
-                                      >
-                                        {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                                      </button>
-                                    ) : depth > 0 ? (
-                                      <span className="mt-0.5 text-slate-300 font-mono text-xs select-none shrink-0">└─</span>
-                                    ) : (
-                                      <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />
-                                    )}
-
-                                    <div className="min-w-0">
-                                      <div className="flex items-center gap-2 flex-wrap">
-                                        <span className={`text-[13px] ${isGroup ? 'font-extrabold text-ink-900' : 'font-semibold text-ink-800'}`} title={node.desc || ''}>
-                                          {node.label}
-                                        </span>
-                                        {isGroup && leafNodes.length > 0 && (
-                                          <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
-                                            {leafNodes.length} {leafNodes.length === 1 ? 'task' : 'tasks'}
-                                          </span>
-                                        )}
-                                        {node.adminDeveloperOnly && (
-                                          <span className="rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                                            Admin &amp; Developer Only
-                                          </span>
-                                        )}
-                                      </div>
-                                    </div>
-                                  </div>
-
-                                  <div className="flex items-center gap-1 text-[10px] font-bold opacity-75 hover:opacity-100 shrink-0 mt-0.5">
-                                    <button
-                                      type="button"
-                                      onClick={() => handleToggleNavRow(node.key, true)}
-                                      className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition"
-                                      title={`Allow "${node.label}" for roles`}
-                                    >
-                                      All
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleToggleNavRow(node.key, false)}
-                                      className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 hover:bg-red-100 transition"
-                                      title={`Deny "${node.label}" for roles`}
-                                    >
-                                      None
-                                    </button>
-                                  </div>
-                                </div>
-                              </td>
-                              {displayedRoles.map((r) => {
-                                const isChecked = getNavVisibility(node.key, r.key);
-                                const isLocked = Boolean(node.adminDeveloperOnly && r.key !== 'admin');
-
-                                return (
-                                  <td key={r.key} className="py-3 px-3 text-center align-middle">
-                                    <input
-                                      type="checkbox"
-                                      checked={isChecked}
-                                      disabled={isLocked}
-                                      onChange={(e) => handleNavVisibilityToggle(node.key, r.key, e.target.checked)}
-                                      title={
-                                        isLocked
-                                          ? `${node.label} is restricted strictly to System Admin & Developer`
-                                          : `${r.label}: ${node.label} — ${isChecked ? 'Allowed' : 'Denied'}`
-                                      }
-                                      className={`h-4 w-4 rounded border-ink-300 text-emerald-600 focus:ring-emerald-500 transition ${
-                                        isLocked ? 'opacity-35 cursor-not-allowed' : 'cursor-pointer hover:border-emerald-400'
-                                      }`}
-                                    />
-                                  </td>
-                                );
-                              })}
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </Card>
-
-              {/* ── Upgraded 7-Action Role-Based Permission Matrix Card ── */}
-              <Card className="p-6 border border-ink-100 shadow-sm rounded-2xl bg-white space-y-5">
-                {/* Header with Title, Description & Action Buttons */}
-                <div className="flex flex-col lg:flex-row lg:items-start justify-between pb-4 border-b border-ink-100 gap-4">
-                  <div className="flex items-center gap-3.5">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600 border border-blue-200/60 shadow-xs flex-shrink-0">
-                      <Shield size={20} />
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-display text-base font-bold text-ink-900">
-                        CRUD Action Privileges — Role-Based Permission Matrix
-                      </h3>
-                      <span className="rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-blue-700">
-                        7 Actions
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Reset Control */}
-                  <div className="flex items-center gap-2.5 self-end lg:self-center">
-                    <button
-                      type="button"
-                      onClick={handleResetCrudDefaults}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-ink-200 bg-white hover:bg-ink-50 px-3.5 py-2 text-xs font-bold text-ink-600 transition shadow-xs"
-                      title="Reset CRUD permissions to standard defaults"
-                    >
-                      <RotateCcw size={13} className="text-ink-500" />
-                      <span>Reset Defaults</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Bulk Permission Controls Bar */}
-                <div className="rounded-xl border border-ink-200/80 bg-slate-50/70 p-3.5">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                    <div className="flex items-center gap-2">
-                      <span className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-100 text-blue-700">
-                        <SlidersHorizontal size={13} />
-                      </span>
-                      <span className="text-xs font-bold text-ink-800 uppercase tracking-wide">
-                        Bulk Permission Controls
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-2 text-xs">
-                      <button
-                        type="button"
-                        onClick={handleSelectAllCrud}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
-                      >
-                        <CheckSquare size={13} className="text-blue-600" />
-                        <span>Select All</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleDeselectAllCrud}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-red-50 hover:border-red-300 hover:text-red-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
-                      >
-                        <Square size={13} className="text-red-600" />
-                        <span>Clear All</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Upgraded 7-Action Role-Based Permission Matrix Table */}
-                <div className="overflow-x-auto rounded-xl border border-ink-200 shadow-2xs max-h-[640px] overflow-y-auto">
-                  <table className="w-full text-left text-xs border-collapse">
-                    <thead className="sticky top-0 z-30 bg-white shadow-2xs">
-                      {/* Top Level: Module Header & Grouped Role Headers */}
-                      <tr className="border-b border-ink-200 bg-slate-100/90 text-ink-900">
-                        <th
-                          rowSpan={2}
-                          className="sticky left-0 top-0 z-40 py-3 px-4 font-black text-xs text-ink-900 align-middle border-r-2 border-b border-ink-200 bg-slate-100 min-w-[200px] shadow-sm uppercase tracking-wider"
-                        >
-                          Module / Feature
-                        </th>
-                        {displayedRoles.map((role) => (
-                          <th
-                            key={role.key}
-                            colSpan={7}
-                            className="py-2.5 px-3 text-center font-extrabold text-xs text-ink-900 border-r-2 border-b border-ink-200 bg-slate-100/90 min-w-[480px]"
-                          >
-                            <div className="flex items-center justify-between px-2">
-                              <span className="font-extrabold text-xs uppercase tracking-wider text-ink-900 flex items-center gap-1.5">
-                                <span className="w-2 h-2 rounded-full bg-blue-600 inline-block" />
-                                {role.label}
-                              </span>
-                              <div className="flex items-center gap-1 text-[10px] font-bold">
-                                <button
-                                  type="button"
-                                  onClick={() => handleBulkToggleRole(role.key, true)}
-                                  className="rounded px-2 py-0.5 bg-blue-50 text-blue-700 hover:bg-blue-100 transition"
-                                  title={`Check all 7 permissions for ${role.label}`}
-                                >
-                                  ✓ All
-                                </button>
-                                <span className="text-ink-300">|</span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleBulkToggleRole(role.key, false)}
-                                  className="rounded px-2 py-0.5 bg-red-50 text-red-700 hover:bg-red-100 transition"
-                                  title={`Uncheck all permissions for ${role.label}`}
-                                >
-                                  ✕ None
-                                </button>
-                              </div>
-                            </div>
-                          </th>
-                        ))}
-                      </tr>
-
-                      {/* Second Level: 7 Individual Action Headers per Role */}
-                      <tr className="border-b border-ink-200 bg-slate-50 text-[10px] font-black">
-                        {displayedRoles.map((role) => (
-                          <React.Fragment key={role.key}>
-                            {CRUD_ACTIONS.map((act) => (
-                              <th
-                                key={`${role.key}-${act.key}`}
-                                className={`py-2 px-1 text-center font-black tracking-wider ${act.color} ${act.bg} ${act.key === 'export' ? 'border-r-2 border-ink-200' : 'border-r border-ink-100'
-                                  }`}
-                                title={`${role.label}: ${act.desc}`}
-                              >
-                                {act.label}
-                              </th>
-                            ))}
-                          </React.Fragment>
-                        ))}
-                      </tr>
-                    </thead>
-
-                    <tbody className="divide-y divide-ink-100 text-ink-800 bg-white">
-                      {CRUD_MODULE_ROWS.map((mod) => (
-                        <tr key={mod.key} className="hover:bg-blue-50/20 transition-colors">
-                          {/* Sticky Left Column: Module / Feature */}
-                          <td className="sticky left-0 z-20 py-2.5 px-4 font-bold text-ink-900 border-r-2 border-ink-200 bg-white whitespace-nowrap shadow-xs">
-                            <div className="pr-2 flex items-center justify-between gap-3">
-                              <span className="text-xs font-bold text-slate-900 leading-tight" title={mod.desc}>
-                                {mod.label}
-                              </span>
-                              <div className="flex items-center gap-1 text-[10px] font-bold">
-                                <button
-                                  type="button"
-                                  onClick={() => handleToggleCrudModuleRow(mod.key, true)}
-                                  className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 hover:bg-blue-100 transition cursor-pointer"
-                                  title={`Enable all 7 actions for ${mod.label}`}
-                                >
-                                  All
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleToggleCrudModuleRow(mod.key, false)}
-                                  className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 hover:bg-red-100 transition cursor-pointer"
-                                  title={`Disable all 7 actions for ${mod.label}`}
-                                >
-                                  None
-                                </button>
-                              </div>
-                            </div>
-                          </td>
-
-                          {/* 7 Permission Checkboxes per Role */}
-                          {displayedRoles.map((role) => (
-                            <React.Fragment key={role.key}>
-                              {CRUD_ACTIONS.map((act) => (
-                                <td
-                                  key={`${mod.key}-${role.key}-${act.key}`}
-                                  className={`py-3 px-1 text-center align-middle ${act.key === 'export' ? 'border-r-2 border-ink-200' : 'border-r border-ink-100'
-                                    } hover:bg-blue-50/40 transition-colors`}
-                                >
-                                  <div className="flex items-center justify-center">
-                                    <input
-                                      type="checkbox"
-                                      checked={getCrudPermission(mod.key, act.key, role.key)}
-                                      onChange={(e) => handleCrudToggle(mod.key, act.key, role.key, e.target.checked)}
-                                      className="h-4 w-4 rounded border-ink-300 text-blue-600 focus:ring-blue-500 cursor-pointer transition hover:border-blue-500"
-                                      title={`${mod.label} • ${role.label} • ${act.label} (${act.desc})`}
-                                    />
-                                  </div>
-                                </td>
-                              ))}
-                            </React.Fragment>
-                          ))}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </Card>
-            </>
-          )}
-
-          {/* ═══════════════════════════════════════════════════════════════ */}
-          {/* SCOPE 2: BY SELECTED USER ACCESS                              */}
-          {/* ═══════════════════════════════════════════════════════════════ */}
-          {privilegeScope === 'user' && (
-            <div className="space-y-6">
-              {/* 1. Selected User Picker & Profile Card */}
-              <Card className="p-6 border border-ink-100 shadow-sm rounded-2xl bg-white space-y-5">
-                {/* Header */}
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-ink-100">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 border border-blue-100 text-blue-600">
-                      <User size={22} className="stroke-[2.2]" />
-                    </div>
-                      <h3 className="text-lg font-black text-ink-900 tracking-tight">
-                        Selected User Access &amp; Individual Privileges
-                      </h3>
-                  </div>
-
-                  <div className="flex items-center gap-2 self-end sm:self-auto">
-                    <button
-                      type="button"
-                      onClick={loadUsersList}
-                      disabled={usersLoading}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-ink-200 bg-white px-3.5 py-2 text-xs font-semibold text-ink-600 hover:bg-ink-50 transition shadow-xs"
-                      title="Reload employee roster"
-                    >
-                      <RotateCcw size={13} className={usersLoading ? 'animate-spin' : ''} />
-                      <span>{usersLoading ? 'Loading…' : 'Refresh Staff'}</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Filter and User Search Toolbar */}
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-3 pt-1">
-                  {/* Search Input */}
-                  <div className="md:col-span-5 relative">
-                    <Search size={15} className="absolute left-3.5 top-3 text-ink-400" />
-                    <input
-                      type="text"
-                      value={userPermSearch}
-                      onChange={(e) => setUserPermSearch(e.target.value)}
-                      placeholder="Search staff by name, username, or email…"
-                      className="w-full rounded-xl border border-ink-200 pl-9 pr-8 py-2 text-xs font-medium outline-none focus:border-blue-500 bg-white"
-                    />
-                    {userPermSearch && (
-                      <button
-                        type="button"
-                        onClick={() => setUserPermSearch('')}
-                        className="absolute right-3 top-2.5 text-xs text-ink-400 hover:text-ink-600"
-                      >
-                        ✕
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Role Filter */}
-                  <div className="md:col-span-3 flex items-center gap-2">
-                    <Filter size={14} className="text-ink-400 flex-shrink-0" />
-                    <SearchableSelect
-                      value={userRoleFilter}
-                      onChange={(e) => setUserRoleFilter(e.target.value)}
-                      className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-semibold text-ink-700 bg-white outline-none focus:border-blue-500"
-                    >
-                      <option value="all">All Roles ({usersList.length})</option>
-                      <option value="admin">Admin</option>
-                      <option value="manager">Manager</option>
-                      <option value="storekeeper">Storekeeper</option>
-                      <option value="cashier">Cashier</option>
-                      <option value="employee">Employee</option>
-                    </SearchableSelect>
-                  </div>
-
-                  {/* User Select Dropdown */}
-                  <div className="md:col-span-4">
-                    <SearchableSelect
-                      value={selectedUserId}
-                      onChange={(e) => handleSelectUser(e.target.value)}
-                      className="w-full rounded-xl border-2 border-blue-500 bg-blue-50/40 px-3 py-2 text-xs font-bold text-blue-900 outline-none focus:border-blue-600"
-                    >
-                      {filteredUsersList.length === 0 ? (
-                        <option value="">No users match search</option>
-                      ) : (
-                        filteredUsersList.map((u) => {
-                          const hasCustom = u.customPermissions && Object.keys(u.customPermissions).length > 0;
-                          return (
-                            <option key={u._id} value={u._id}>
-                              {u.name} (@{u.username}) — [{u.role?.toUpperCase()}]{hasCustom ? ' ★ Custom Overrides' : ''}
-                            </option>
-                          );
-                        })
-                      )}
-                    </SearchableSelect>
-                  </div>
-                </div>
-
-                {/* Selected User Highlight Card Banner */}
-                {selectedUserObj ? (
-                  <div className="rounded-2xl border border-ink-150 bg-gradient-to-r from-slate-50 via-blue-50/20 to-indigo-50/30 p-4 space-y-4">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                      <div className="flex items-center gap-3.5">
-                        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-black text-lg shadow-md flex-shrink-0">
-                          {selectedUserObj.name ? selectedUserObj.name.charAt(0).toUpperCase() : 'U'}
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-2.5 flex-wrap">
-                            <h4 className="text-base font-black text-ink-900 leading-tight">
-                              {selectedUserObj.name}
-                            </h4>
-                            <span className="text-xs font-mono font-bold text-ink-500">
-                              @{selectedUserObj.username}
-                            </span>
-                            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider border ${selectedUserObj.role === 'admin'
-                                ? 'bg-amber-100 text-amber-800 border-amber-300'
-                                : selectedUserObj.role === 'manager'
-                                  ? 'bg-purple-100 text-purple-800 border-purple-300'
-                                  : selectedUserObj.role === 'storekeeper'
-                                    ? 'bg-blue-100 text-blue-800 border-blue-300'
-                                    : selectedUserObj.role === 'cashier'
-                                      ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                                      : 'bg-slate-100 text-slate-800 border-slate-300'
-                              }`}>
-                              Base Role: {selectedUserObj.role}
-                            </span>
-                          </div>
-
-                          <div className="flex items-center gap-4 text-xs text-ink-500 mt-1 flex-wrap">
-                            {selectedUserObj.email && (
-                              <span className="flex items-center gap-1">
-                                <Mail size={12} className="text-ink-400" />
-                                <span>{selectedUserObj.email}</span>
-                              </span>
-                            )}
-                            {selectedUserObj.phone && (
-                              <span className="flex items-center gap-1">
-                                <Phone size={12} className="text-ink-400" />
-                                <span>{selectedUserObj.phone}</span>
-                              </span>
-                            )}
-                            <span className="flex items-center gap-1.5 font-bold">
-                              <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                              <span className="text-emerald-700">Account Active</span>
-                            </span>
-                          </div>
-                        </div>
+            {privilegeScope === 'role' && (
+              <>
+                {/* Main Matrix Card */}
+                <Card className="p-6 border border-ink-100 shadow-sm rounded-2xl bg-white">
+                  {/* Header with shield icon */}
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-ink-100">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 border border-blue-100 text-blue-600">
+                        <Shield size={22} className="stroke-[2.2]" />
                       </div>
+                      <h2 className="text-lg font-black text-ink-900 tracking-tight">
+                        System Roles &amp; Permissions Matrix
+                      </h2>
+                    </div>
 
-                      {/* Overrides indicator pill */}
-                      <div className="flex flex-col items-start sm:items-end">
-                        {userOverrideCount > 0 ? (
-                          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold shadow-xs">
-                            <Sparkles size={13} className="text-amber-600" />
-                            <span>{userOverrideCount} Custom Overrides Active</span>
-                          </div>
-                        ) : (
-                          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs font-bold shadow-xs">
-                            <CheckCircle2 size={13} className="text-emerald-600" />
-                            <span>100% Inherited from Role ({selectedUserObj.role})</span>
-                          </div>
-                        )}
-                        <span className="text-[11px] text-ink-400 mt-1">
-                          User ID: <span className="font-mono text-ink-600">{selectedUserObj._id}</span>
+                    <div className="flex items-center gap-2 self-end sm:self-auto">
+                      <button
+                        type="button"
+                        onClick={handleResetCapabilityDefaults}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-ink-200 bg-white px-3.5 py-2 text-xs font-semibold text-ink-600 hover:bg-ink-50 transition shadow-xs"
+                      >
+                        <RotateCcw size={13} /> Reset Defaults
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Bulk Action Controls Bar for Capabilities */}
+                  <div className="mt-4 rounded-xl border border-ink-200/80 bg-slate-50/70 p-3.5 space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <div className="flex items-center gap-2">
+                        <span className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-100 text-blue-700">
+                          <SlidersHorizontal size={13} />
                         </span>
-                      </div>
-                    </div>
-
-                    {/* Quick Action Toolbar for Selected User */}
-                    <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-ink-100/70 text-xs">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-ink-400 font-semibold text-[11px] uppercase tracking-wider">Quick Actions:</span>
-                        <button
-                          type="button"
-                          onClick={handleGrantAllUserAccess}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 px-3 py-1 font-bold transition shadow-xs"
-                          title="Grant full capabilities, sidebar visibility, and CRUD access to this user"
-                        >
-                          <CheckSquare size={13} className="text-emerald-600" />
-                          <span>Grant Full Access</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleRestrictAllUserAccess}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-800 px-3 py-1 font-bold transition shadow-xs"
-                          title="Restrict all capabilities, sidebar visibility, and CRUD actions for this user"
-                        >
-                          <UserX size={13} className="text-rose-600" />
-                          <span>Restrict All Access</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleResetUserToBaseRole}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-slate-100 text-ink-700 px-3 py-1 font-bold transition shadow-xs"
-                          title="Clear all user custom overrides and revert 100% to role defaults"
-                        >
-                          <RotateCcw size={13} className="text-ink-500" />
-                          <span>Revert to Base Role Defaults</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="p-8 text-center bg-slate-50 rounded-2xl border border-dashed border-ink-200">
-                    <User size={36} className="mx-auto text-ink-300 mb-2" />
-                    <p className="text-sm font-bold text-ink-700">No User Selected</p>
-                    <p className="text-xs text-ink-400 mt-1">Please select an employee above to manage their individual permissions.</p>
-                  </div>
-                )}
-              </Card>
-
-              {selectedUserObj && (
-                <>
-                  {/* 2. Selected User Capabilities Matrix */}
-                  <Card className="p-6 border border-ink-100 shadow-sm rounded-2xl bg-white space-y-4">
-                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-ink-100">
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 border border-blue-100 text-blue-600">
-                          <SlidersHorizontal size={20} className="stroke-[2.2]" />
-                        </div>
-                        <h3 className="text-base font-black text-ink-900 tracking-tight">
-                          System Capabilities for {selectedUserObj.name}
-                        </h3>
-                      </div>
-
-                      <div className="flex items-center gap-2 text-xs">
-                        <button
-                          type="button"
-                          onClick={() => handleBulkToggleUserCapabilities(true)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-blue-50 hover:text-blue-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
-                        >
-                          <CheckSquare size={13} className="text-blue-600" />
-                          <span>All ON</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleBulkToggleUserCapabilities(false)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-red-50 hover:text-red-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
-                        >
-                          <Square size={13} className="text-red-600" />
-                          <span>All OFF</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="overflow-x-auto rounded-xl border border-ink-100">
-                      <table className="w-full text-left text-xs">
-                        <thead>
-                          <tr className="border-b border-ink-100 bg-slate-50/70 text-ink-700 font-bold">
-                            <th className="py-3 px-4 w-12 text-center text-ink-400">#</th>
-                            <th className="py-3 px-4">System Capability</th>
-                            <th className="py-3 px-4 w-36 text-center">Base Role ({selectedUserObj.role})</th>
-                            <th className="py-3 px-4 w-44 text-center">Effective Access</th>
-                            <th className="py-3 px-4 w-40 text-center">Configuration Source</th>
-                            <th className="py-3 px-4 w-28 text-center">Action</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-ink-50 text-ink-700">
-                          {CAPABILITIES.map((cap, idx) => {
-                            const effectiveVal = getUserCapability(cap.key);
-                            const overridden = isUserCapabilityOverridden(cap.key);
-                            const roleDefault = Boolean(
-                              systemForm.rolePermissions?.[cap.key]?.[selectedUserObj.role] ??
-                              DEFAULT_CAPABILITY_DEFAULTS[cap.key]?.[selectedUserObj.role] ??
-                              false
-                            );
-
-                            return (
-                              <tr key={cap.key} className={`hover:bg-slate-50/60 transition ${overridden ? 'bg-blue-50/20' : ''}`}>
-                                <td className="py-3 px-4 text-center font-mono text-[11px] text-ink-400">
-                                  {idx + 1}
-                                </td>
-                                <td className="py-3 px-4">
-                                  <div className="font-bold text-ink-900">{cap.label}</div>
-                                </td>
-                                <td className="py-3 px-4 text-center">
-                                  <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${roleDefault ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500 border border-slate-200'
-                                    }`}>
-                                    {roleDefault ? 'Allowed' : 'Denied'}
-                                  </span>
-                                </td>
-                                <td className="py-3 px-4 text-center">
-                                  <label className="inline-flex items-center gap-2 cursor-pointer select-none">
-                                    <input
-                                      type="checkbox"
-                                      checked={effectiveVal}
-                                      onChange={(e) => handleUserCapabilityToggle(cap.key, e.target.checked)}
-                                      className="h-5 w-5 rounded border-ink-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-                                    />
-                                    <span className={`text-xs font-bold ${effectiveVal ? 'text-blue-700' : 'text-slate-500'}`}>
-                                      {effectiveVal ? 'GRANTEE (ON)' : 'RESTRICT (OFF)'}
-                                    </span>
-                                  </label>
-                                </td>
-                                <td className="py-3 px-4 text-center">
-                                  {overridden ? (
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-100 text-blue-800 border border-blue-300">
-                                      <Sparkles size={11} className="text-blue-600" /> Custom Override
-                                    </span>
-                                  ) : (
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold text-slate-600 bg-slate-100 border border-slate-200">
-                                      Inherited ({selectedUserObj.role})
-                                    </span>
-                                  )}
-                                </td>
-                                <td className="py-3 px-4 text-center">
-                                  {overridden ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleRevertUserCapability(cap.key)}
-                                      className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 hover:text-amber-900 hover:underline"
-                                      title="Revert back to role default"
-                                    >
-                                      <RotateCcw size={11} /> Revert
-                                    </button>
-                                  ) : (
-                                    <span className="text-[11px] text-ink-300">—</span>
-                                  )}
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  </Card>
-
-                  {/* 3. Selected User Sidebar Navigation Visibility Matrix */}
-                  <Card className="p-6 border border-ink-100 shadow-sm rounded-2xl bg-white space-y-4">
-                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-ink-100">
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600">
-                          <Layers size={20} className="stroke-[2.2]" />
-                        </div>
-                        <h3 className="text-base font-black text-ink-900 tracking-tight">
-                          Sidebar Menus &amp; Task Access for {selectedUserObj.name}
-                        </h3>
+                        <span className="text-xs font-bold text-ink-800 uppercase tracking-wide">
+                          Capability Controls
+                        </span>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 text-xs">
                         <button
                           type="button"
-                          onClick={() => setExpandedUserNavGroups(getAllNavGroupKeys())}
+                          onClick={() => setExpandedRoleNavGroups(getAllNavGroupKeys())}
                           className="inline-flex items-center gap-1 rounded-lg border border-ink-200 bg-white hover:bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-ink-600 shadow-xs transition"
                         >
                           <ChevronDown size={13} /> Expand All
@@ -5056,7 +4225,7 @@ export default function Settings() {
                           onClick={() => {
                             const collapsedMap = {};
                             Object.keys(getAllNavGroupKeys()).forEach((k) => { collapsedMap[k] = false; });
-                            setExpandedUserNavGroups(collapsedMap);
+                            setExpandedRoleNavGroups(collapsedMap);
                           }}
                           className="inline-flex items-center gap-1 rounded-lg border border-ink-200 bg-white hover:bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-ink-600 shadow-xs transition"
                         >
@@ -5064,106 +4233,398 @@ export default function Settings() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleBulkToggleUserNav(true)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-emerald-50 hover:text-emerald-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
+                          onClick={() => handleSelectAllCapabilities(true)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
                         >
-                          <CheckSquare size={13} className="text-emerald-600" />
-                          <span>Allow All</span>
+                          <CheckSquare size={13} className="text-blue-600" />
+                          <span>All ON</span>
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleBulkToggleUserNav(false)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-red-50 hover:text-red-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
+                          onClick={() => handleSelectAllCapabilities(false)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-red-50 hover:border-red-300 hover:text-red-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
                         >
                           <Square size={13} className="text-red-600" />
-                          <span>Deny All</span>
+                          <span>None (OFF)</span>
                         </button>
                       </div>
                     </div>
+                  </div>
 
-                    {/* Search filter for selected user sidebar tasks */}
-                    <div className="relative max-w-sm">
-                      <Search size={14} className="absolute left-3.5 top-2.5 text-ink-400" />
-                      <input
-                        type="text"
-                        value={userNavSearch}
-                        onChange={(e) => setUserNavSearch(e.target.value)}
-                        placeholder={`Search sidebar menus & tasks for ${selectedUserObj.name}...`}
-                        className="w-full rounded-xl border border-ink-200 pl-9 pr-8 py-1.5 text-xs outline-none focus:border-emerald-500 bg-white"
-                      />
-                      {userNavSearch && (
+                  {/* Matrix Table matching exact Sidebar Menus (word by word) + Workflow Capabilities */}
+                  <div className="overflow-x-auto mt-4 rounded-xl border border-ink-100">
+                    <table className="w-full text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-ink-100 bg-slate-50/70 text-xs font-bold text-ink-700">
+                          <th className="py-3.5 px-4 font-bold">System Capability / Sidebar Menu</th>
+                          {MATRIX_ROLES.map((r) => (
+                            <th key={r.key} className="py-3.5 px-3 text-center font-bold">
+                              <div className="flex flex-col items-center gap-1">
+                                <span>{r.label}</span>
+                                <div className="flex items-center gap-1 text-[10px] font-normal text-ink-400">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleBulkToggleCapabilityRole(r.key, true)}
+                                    className="hover:text-blue-600 hover:underline font-bold"
+                                    title={`Enable all capabilities & menus for ${r.label}`}
+                                  >
+                                    All
+                                  </button>
+                                  <span>/</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleBulkToggleCapabilityRole(r.key, false)}
+                                    className="hover:text-red-600 hover:underline font-bold"
+                                    title={`Disable all capabilities & menus for ${r.label}`}
+                                  >
+                                    None
+                                  </button>
+                                </div>
+                              </div>
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-ink-50 text-xs text-ink-800">
+                        {roleNavRows.map((row) => {
+                          if (row.type === 'section') {
+                            return (
+                              <tr key={`cap-sec-${row.sectionKey}`} className="bg-slate-100/80 border-y border-slate-200/80">
+                                <td colSpan={MATRIX_ROLES.length + 1} className="py-2 px-4">
+                                  <span className="text-[11px] font-black uppercase tracking-widest text-slate-700">
+                                    {row.meta.title}
+                                  </span>
+                                </td>
+                              </tr>
+                            );
+                          }
+
+                          const { node, depth, isGroup, isExpanded } = row;
+                          const paddingLeft = depth === 0 ? 'pl-4' : depth === 1 ? 'pl-9' : 'pl-14';
+                          const exactLabel = getExactSidebarLabel(node);
+
+                          return (
+                            <tr
+                              key={`cap-nav-${node.key}`}
+                              className={`transition-colors ${isGroup ? 'bg-slate-50/55 hover:bg-slate-100/60' : 'hover:bg-slate-50/60'}`}
+                            >
+                              <td className={`py-2.5 pr-4 ${paddingLeft} font-medium text-ink-800 text-[13px]`}>
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    {isGroup ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => toggleRoleNavGroup(node.key)}
+                                        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 cursor-pointer"
+                                        title={isExpanded ? 'Collapse sub-menus' : 'Expand sub-menus'}
+                                      >
+                                        {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                                      </button>
+                                    ) : depth > 0 ? (
+                                      <span className="text-slate-300 font-mono text-xs select-none shrink-0">└─</span>
+                                    ) : (
+                                      <span className="h-1.5 w-1.5 rounded-full bg-blue-500 shrink-0" />
+                                    )}
+                                    <span className={`${isGroup ? 'font-bold text-ink-900' : 'font-medium text-ink-800'} truncate`}>
+                                      {exactLabel}
+                                    </span>
+                                    {node.developerOnly && (
+                                      <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 text-[9px] font-black uppercase tracking-wider shrink-0">
+                                        OWNER
+                                      </span>
+                                    )}
+                                  </div>
+                                  {!node.developerOnly && (
+                                    <div className="flex items-center gap-1 text-[10px] font-bold opacity-75 hover:opacity-100 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleToggleNavRow(node.key, true)}
+                                        className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 hover:bg-blue-100 transition"
+                                        title={`Allow ${exactLabel} for all roles`}
+                                      >
+                                        All
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleToggleNavRow(node.key, false)}
+                                        className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 hover:bg-red-100 transition"
+                                        title={`Deny ${exactLabel} for all roles`}
+                                      >
+                                        None
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              </td>
+                              {MATRIX_ROLES.map((r) => {
+                                const locked = Boolean(node.developerOnly || (node.adminDeveloperOnly && r.key !== 'admin'));
+                                const isChecked = locked ? false : getNavVisibility(node.key, r.key);
+                                return (
+                                  <td key={r.key} className="py-2.5 px-3 text-center">
+                                    {locked ? (
+                                      <span
+                                        className="inline-flex items-center justify-center text-slate-300"
+                                        title={node.developerOnly ? 'Platform Owner (Developer) only' : 'Admin & Developer only'}
+                                      >
+                                        <Lock size={13} />
+                                      </span>
+                                    ) : (
+                                      <input
+                                        type="checkbox"
+                                        checked={isChecked}
+                                        onChange={(e) => handleNavVisibilityToggle(node.key, r.key, e.target.checked)}
+                                        className="h-4 w-4 rounded border-ink-300 text-blue-600 focus:ring-blue-500 cursor-pointer transition hover:border-blue-400"
+                                      />
+                                    )}
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          );
+                        })}
+
+                        <tr className="bg-blue-50/70 border-y border-blue-200/70">
+                          <td colSpan={MATRIX_ROLES.length + 1} className="py-2 px-4">
+                            <span className="text-[11px] font-black uppercase tracking-widest text-blue-900">
+                              WORKFLOW &amp; APPROVAL CAPABILITIES
+                            </span>
+                          </td>
+                        </tr>
+
+                        {CAPABILITIES.map((cap) => (
+                          <tr key={cap.key} className="hover:bg-slate-50/60 transition-colors">
+                            <td className="py-3 px-4 font-medium text-ink-800 text-[13px]">
+                              <div className="flex items-center justify-between gap-2">
+                                <span>{cap.label}</span>
+                                <div className="flex items-center gap-1 text-[10px] font-bold opacity-75 hover:opacity-100">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleCapabilityRow(cap.key, true)}
+                                    className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 hover:bg-blue-100 transition"
+                                    title={`Enable ${cap.label} for all roles`}
+                                  >
+                                    All
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleCapabilityRow(cap.key, false)}
+                                    className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 hover:bg-red-100 transition"
+                                    title={`Disable ${cap.label} for all roles`}
+                                  >
+                                    None
+                                  </button>
+                                </div>
+                              </div>
+                            </td>
+                            {MATRIX_ROLES.map((r) => {
+                              const isChecked = systemForm.rolePermissions?.[cap.key]?.[r.key] !== undefined
+                                ? Boolean(systemForm.rolePermissions[cap.key][r.key])
+                                : (DEFAULT_CAPABILITY_DEFAULTS[cap.key]?.[r.key] ?? false);
+
+                              return (
+                                <td key={r.key} className="py-3 px-3 text-center">
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    onChange={(e) => handleCapabilityToggle(cap.key, r.key, e.target.checked)}
+                                    className="h-4 w-4 rounded border-ink-300 text-blue-600 focus:ring-blue-500 cursor-pointer transition hover:border-blue-400"
+                                  />
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
+
+                {/* ── Sidebar Navigation Visibility Matrix Card (Matching Screenshot) ── */}
+                <Card className="p-6 border border-ink-100 shadow-sm rounded-2xl bg-white space-y-4">
+                  {/* Header */}
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between pb-4 border-b border-ink-100 gap-4">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600">
+                        <Layers size={22} className="stroke-[2.2]" />
+                      </div>
+                      <h3 className="text-lg font-black text-ink-900 tracking-tight">
+                        Sidebar Menus &amp; Task Access Visibility
+                      </h3>
+                    </div>
+
+                    <div className="flex items-center gap-2 self-end sm:self-auto">
+                      <button
+                        type="button"
+                        onClick={handleResetNavDefaults}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-ink-200 bg-white px-3.5 py-2 text-xs font-semibold text-ink-600 hover:bg-ink-50 transition shadow-xs"
+                      >
+                        <RotateCcw size={13} /> Reset Defaults
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Visibility Bulk Controls Bar */}
+                  <div className="rounded-xl border border-ink-200/80 bg-slate-50/70 p-3.5 space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <div className="flex items-center gap-2">
+                        <span className="flex h-6 w-6 items-center justify-center rounded-md bg-emerald-100 text-emerald-700">
+                          <SlidersHorizontal size={13} />
+                        </span>
+                        <span className="text-xs font-bold text-ink-800 uppercase tracking-wide">
+                          Visibility Controls
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
                         <button
                           type="button"
-                          onClick={() => setUserNavSearch('')}
-                          className="absolute right-2.5 top-2 text-xs text-ink-400 hover:text-ink-600"
+                          onClick={() => setExpandedRoleNavGroups(getAllNavGroupKeys())}
+                          className="inline-flex items-center gap-1 rounded-lg border border-ink-200 bg-white hover:bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-ink-600 shadow-xs transition"
+                        >
+                          <ChevronDown size={13} /> Expand All
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const collapsedMap = {};
+                            Object.keys(getAllNavGroupKeys()).forEach((k) => { collapsedMap[k] = false; });
+                            setExpandedRoleNavGroups(collapsedMap);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-ink-200 bg-white hover:bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-ink-600 shadow-xs transition"
+                        >
+                          <ChevronRight size={13} /> Collapse All
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectAllNav(true)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
+                        >
+                          <CheckSquare size={13} className="text-emerald-600" />
+                          <span>All Allowed (ON)</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectAllNav(false)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-red-50 hover:border-red-300 hover:text-red-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
+                        >
+                          <Square size={13} className="text-red-600" />
+                          <span>Deny All (OFF)</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Filter & Search Toolbar */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                    <div className="relative flex-1 max-w-sm">
+                      <Search size={14} className="absolute left-3.5 top-3 text-ink-400" />
+                      <input
+                        type="text"
+                        value={navSearch}
+                        onChange={(e) => setNavSearch(e.target.value)}
+                        placeholder="Search exact sidebar menus or tasks..."
+                        className="w-full rounded-xl border border-ink-200 pl-9 pr-8 py-2 text-xs outline-none focus:border-emerald-500 bg-white"
+                      />
+                      {navSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setNavSearch('')}
+                          className="absolute right-2.5 top-2.5 text-xs text-ink-400 hover:text-ink-600"
                         >
                           ✕
                         </button>
                       )}
                     </div>
 
-                    <div className="overflow-x-auto rounded-xl border border-ink-100">
-                      <table className="w-full text-left text-xs">
-                        <thead>
-                          <tr className="border-b border-ink-100 bg-slate-50/70 text-ink-700 font-bold">
-                            <th className="py-3 px-4 min-w-[360px]">Sidebar Menu / Task Context</th>
-                            <th className="py-3 px-4 w-36 text-center">Base Role ({selectedUserObj.role})</th>
-                            <th className="py-3 px-4 w-44 text-center">Task Access for User</th>
-                            <th className="py-3 px-4 w-40 text-center">Source</th>
-                            <th className="py-3 px-4 w-28 text-center">Action</th>
+                    <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-ink-600">
+                        <Filter size={13} className="text-ink-400" />
+                        <span>Role:</span>
+                      </div>
+                      <SearchableSelect
+                        value={navRoleFilter}
+                        onChange={(e) => setNavRoleFilter(e.target.value)}
+                        className="rounded-xl border border-ink-200 px-3 py-1.5 text-xs font-bold text-ink-700 bg-white outline-none focus:border-emerald-500"
+                      >
+                        <option value="all">All Roles ({MATRIX_ROLES.length})</option>
+                        {MATRIX_ROLES.map((r) => (
+                          <option key={r.key} value={r.key}>{r.label}</option>
+                        ))}
+                      </SearchableSelect>
+                    </div>
+                  </div>
+
+                  {/* Matrix Table */}
+                  <div className="overflow-x-auto rounded-xl border border-ink-100">
+                    <table className="min-w-full text-xs text-left">
+                      <thead>
+                        <tr className="border-b border-ink-100 bg-slate-50/80 text-ink-700 font-bold">
+                          <th className="py-3 px-4 font-bold text-[13px] min-w-[360px]">Sidebar Menu / Task Context</th>
+                          {displayedRoles.map((r) => (
+                            <th key={r.key} className="py-3 px-3 text-center font-bold text-[13px] min-w-[100px]">
+                              <div className="flex flex-col items-center gap-1">
+                                <span>{r.label}</span>
+                                <div className="flex items-center gap-1 text-[10px] font-normal text-ink-400">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSelectAllNavForRole(r.key)}
+                                    className="hover:text-emerald-600 hover:underline"
+                                  >
+                                    All
+                                  </button>
+                                  <span>/</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeselectAllNavForRole(r.key)}
+                                    className="hover:text-red-600 hover:underline"
+                                  >
+                                    None
+                                  </button>
+                                </div>
+                              </div>
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-ink-50 text-ink-700">
+                        {roleNavRows.length === 0 ? (
+                          <tr>
+                            <td colSpan={displayedRoles.length + 1} className="py-8 text-center text-xs text-ink-400 italic">
+                              No sidebar menus or tasks match "{navSearch}".
+                            </td>
                           </tr>
-                        </thead>
-                        <tbody className="divide-y divide-ink-50 text-ink-700">
-                          {userNavRows.length === 0 ? (
-                            <tr>
-                              <td colSpan={5} className="py-8 text-center text-xs text-ink-400 italic">
-                                No sidebar menus or tasks match "{userNavSearch}".
-                              </td>
-                            </tr>
-                          ) : (
-                            userNavRows.map((row) => {
-                              if (row.type === 'section') {
-                                return (
-                                  <tr key={`u-sec-${row.sectionKey}`} className="bg-slate-100/80 border-y border-slate-200/80">
-                                    <td colSpan={5} className="py-2 px-4">
-                                      <div className="flex items-center gap-2">
-                                        <span className="text-[11px] font-black uppercase tracking-widest text-slate-700">
-                                          {row.meta.title}
-                                        </span>
-                                      </div>
-                                    </td>
-                                  </tr>
-                                );
-                              }
-
-                              const { node, depth, isGroup, isExpanded, leafNodes } = row;
-                              const paddingLeft = depth === 0 ? 'pl-4' : depth === 1 ? 'pl-9' : 'pl-14';
-                              const isVisible = getUserNavVisibility(node.key);
-                              const overridden = isUserNavOverridden(node.key);
-                              const roleDefault = Boolean(getNavVisibility(node.key, selectedUserObj.role));
-                              const isLocked = Boolean(
-                                node.adminDeveloperOnly &&
-                                selectedUserObj.role !== 'admin' &&
-                                selectedUserObj.role !== 'developer'
-                              );
-
+                        ) : (
+                          roleNavRows.map((row) => {
+                            if (row.type === 'section') {
                               return (
-                                <tr
-                                  key={node.key}
-                                  className={`transition ${
-                                    overridden
-                                      ? 'bg-emerald-50/25 hover:bg-emerald-50/40'
-                                      : isGroup
-                                      ? 'bg-slate-50/55 hover:bg-slate-100/60'
-                                      : 'hover:bg-slate-50/60'
+                                <tr key={`sec-${row.sectionKey}`} className="bg-slate-100/80 border-y border-slate-200/80">
+                                  <td colSpan={displayedRoles.length + 1} className="py-2 px-4">
+                                    <div className="flex items-center gap-2">
+                                      <span className="text-[11px] font-black uppercase tracking-widest text-slate-700">
+                                        {row.meta.title}
+                                      </span>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            }
+
+                            const { node, depth, isGroup, isExpanded, leafNodes } = row;
+                            const paddingLeft = depth === 0 ? 'pl-4' : depth === 1 ? 'pl-9' : 'pl-14';
+
+                            return (
+                              <tr
+                                key={node.key}
+                                className={`transition-colors ${isGroup ? 'bg-slate-50/55 hover:bg-slate-100/60' : 'bg-white hover:bg-emerald-50/20'
                                   }`}
-                                >
-                                  <td className={`py-2.5 pr-4 ${paddingLeft}`}>
+                              >
+                                <td className={`py-2.5 pr-4 ${paddingLeft}`}>
+                                  <div className="flex items-start justify-between gap-2">
                                     <div className="flex items-start gap-2 min-w-0">
                                       {isGroup ? (
                                         <button
                                           type="button"
-                                          onClick={() => toggleUserNavGroup(node.key)}
+                                          onClick={() => toggleRoleNavGroup(node.key)}
                                           className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 cursor-pointer"
                                           title={isExpanded ? 'Collapse menu tasks' : 'Expand menu tasks'}
                                         >
@@ -5193,31 +4654,586 @@ export default function Settings() {
                                         </div>
                                       </div>
                                     </div>
+
+                                    <div className="flex items-center gap-1 text-[10px] font-bold opacity-75 hover:opacity-100 shrink-0 mt-0.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleToggleNavRow(node.key, true)}
+                                        className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition"
+                                        title={`Allow "${node.label}" for roles`}
+                                      >
+                                        All
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleToggleNavRow(node.key, false)}
+                                        className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 hover:bg-red-100 transition"
+                                        title={`Deny "${node.label}" for roles`}
+                                      >
+                                        None
+                                      </button>
+                                    </div>
+                                  </div>
+                                </td>
+                                {displayedRoles.map((r) => {
+                                  const isChecked = getNavVisibility(node.key, r.key);
+                                  const isLocked = Boolean(node.adminDeveloperOnly && r.key !== 'admin');
+
+                                  return (
+                                    <td key={r.key} className="py-3 px-3 text-center align-middle">
+                                      <input
+                                        type="checkbox"
+                                        checked={isChecked}
+                                        disabled={isLocked}
+                                        onChange={(e) => handleNavVisibilityToggle(node.key, r.key, e.target.checked)}
+                                        title={
+                                          isLocked
+                                            ? `${node.label} is restricted strictly to System Admin & Developer`
+                                            : `${r.label}: ${node.label} — ${isChecked ? 'Allowed' : 'Denied'}`
+                                        }
+                                        className={`h-4 w-4 rounded border-ink-300 text-emerald-600 focus:ring-emerald-500 transition ${isLocked ? 'opacity-35 cursor-not-allowed' : 'cursor-pointer hover:border-emerald-400'
+                                          }`}
+                                      />
+                                    </td>
+                                  );
+                                })}
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
+
+                {/* ── Upgraded 7-Action Role-Based Permission Matrix Card ── */}
+                <Card className="p-6 border border-ink-100 shadow-sm rounded-2xl bg-white space-y-5">
+                  {/* Header with Title, Description & Action Buttons */}
+                  <div className="flex flex-col lg:flex-row lg:items-start justify-between pb-4 border-b border-ink-100 gap-4">
+                    <div className="flex items-center gap-3.5">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600 border border-blue-200/60 shadow-xs flex-shrink-0">
+                        <Shield size={20} />
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="font-display text-base font-bold text-ink-900">
+                          CRUD Action Privileges — Role-Based Permission Matrix
+                        </h3>
+                        <span className="rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-blue-700">
+                          7 Actions
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Reset Control */}
+                    <div className="flex items-center gap-2.5 self-end lg:self-center">
+                      <button
+                        type="button"
+                        onClick={handleResetCrudDefaults}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-ink-200 bg-white hover:bg-ink-50 px-3.5 py-2 text-xs font-bold text-ink-600 transition shadow-xs"
+                        title="Reset CRUD permissions to standard defaults"
+                      >
+                        <RotateCcw size={13} className="text-ink-500" />
+                        <span>Reset Defaults</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Bulk Permission Controls Bar */}
+                  <div className="rounded-xl border border-ink-200/80 bg-slate-50/70 p-3.5">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <div className="flex items-center gap-2">
+                        <span className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-100 text-blue-700">
+                          <SlidersHorizontal size={13} />
+                        </span>
+                        <span className="text-xs font-bold text-ink-800 uppercase tracking-wide">
+                          Bulk Permission Controls
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2 text-xs">
+                        <button
+                          type="button"
+                          onClick={handleSelectAllCrud}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
+                        >
+                          <CheckSquare size={13} className="text-blue-600" />
+                          <span>Select All</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleDeselectAllCrud}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-red-50 hover:border-red-300 hover:text-red-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
+                        >
+                          <Square size={13} className="text-red-600" />
+                          <span>Clear All</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Upgraded 7-Action Role-Based Permission Matrix Table */}
+                  <div className="overflow-x-auto rounded-xl border border-ink-200 shadow-2xs max-h-[640px] overflow-y-auto">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead className="sticky top-0 z-30 bg-white shadow-2xs">
+                        {/* Top Level: Module Header & Grouped Role Headers */}
+                        <tr className="border-b border-ink-200 bg-slate-100/90 text-ink-900">
+                          <th
+                            rowSpan={2}
+                            className="sticky left-0 top-0 z-40 py-3 px-4 font-black text-xs text-ink-900 align-middle border-r-2 border-b border-ink-200 bg-slate-100 min-w-[200px] shadow-sm uppercase tracking-wider"
+                          >
+                            Module / Feature
+                          </th>
+                          {displayedRoles.map((role) => (
+                            <th
+                              key={role.key}
+                              colSpan={7}
+                              className="py-2.5 px-3 text-center font-extrabold text-xs text-ink-900 border-r-2 border-b border-ink-200 bg-slate-100/90 min-w-[480px]"
+                            >
+                              <div className="flex items-center justify-between px-2">
+                                <span className="font-extrabold text-xs uppercase tracking-wider text-ink-900 flex items-center gap-1.5">
+                                  <span className="w-2 h-2 rounded-full bg-blue-600 inline-block" />
+                                  {role.label}
+                                </span>
+                                <div className="flex items-center gap-1 text-[10px] font-bold">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleBulkToggleRole(role.key, true)}
+                                    className="rounded px-2 py-0.5 bg-blue-50 text-blue-700 hover:bg-blue-100 transition"
+                                    title={`Check all 7 permissions for ${role.label}`}
+                                  >
+                                    ✓ All
+                                  </button>
+                                  <span className="text-ink-300">|</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleBulkToggleRole(role.key, false)}
+                                    className="rounded px-2 py-0.5 bg-red-50 text-red-700 hover:bg-red-100 transition"
+                                    title={`Uncheck all permissions for ${role.label}`}
+                                  >
+                                    ✕ None
+                                  </button>
+                                </div>
+                              </div>
+                            </th>
+                          ))}
+                        </tr>
+
+                        {/* Second Level: 7 Individual Action Headers per Role */}
+                        <tr className="border-b border-ink-200 bg-slate-50 text-[10px] font-black">
+                          {displayedRoles.map((role) => (
+                            <React.Fragment key={role.key}>
+                              {CRUD_ACTIONS.map((act) => (
+                                <th
+                                  key={`${role.key}-${act.key}`}
+                                  className={`py-2 px-1 text-center font-black tracking-wider ${act.color} ${act.bg} ${act.key === 'export' ? 'border-r-2 border-ink-200' : 'border-r border-ink-100'
+                                    }`}
+                                  title={`${role.label}: ${act.desc}`}
+                                >
+                                  {act.label}
+                                </th>
+                              ))}
+                            </React.Fragment>
+                          ))}
+                        </tr>
+                      </thead>
+
+                      <tbody className="divide-y divide-ink-100 text-ink-800 bg-white">
+                        {CRUD_MODULE_ROWS.map((mod) => (
+                          <tr key={mod.key} className="hover:bg-blue-50/20 transition-colors">
+                            {/* Sticky Left Column: Module / Feature */}
+                            <td className="sticky left-0 z-20 py-2.5 px-4 font-bold text-ink-900 border-r-2 border-ink-200 bg-white whitespace-nowrap shadow-xs">
+                              <div className="pr-2 flex items-center justify-between gap-3">
+                                <span className="text-xs font-bold text-slate-900 leading-tight" title={mod.desc}>
+                                  {mod.label}
+                                </span>
+                                <div className="flex items-center gap-1 text-[10px] font-bold">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleCrudModuleRow(mod.key, true)}
+                                    className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 hover:bg-blue-100 transition cursor-pointer"
+                                    title={`Enable all 7 actions for ${mod.label}`}
+                                  >
+                                    All
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleCrudModuleRow(mod.key, false)}
+                                    className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 hover:bg-red-100 transition cursor-pointer"
+                                    title={`Disable all 7 actions for ${mod.label}`}
+                                  >
+                                    None
+                                  </button>
+                                </div>
+                              </div>
+                            </td>
+
+                            {/* 7 Permission Checkboxes per Role */}
+                            {displayedRoles.map((role) => (
+                              <React.Fragment key={role.key}>
+                                {CRUD_ACTIONS.map((act) => (
+                                  <td
+                                    key={`${mod.key}-${role.key}-${act.key}`}
+                                    className={`py-3 px-1 text-center align-middle ${act.key === 'export' ? 'border-r-2 border-ink-200' : 'border-r border-ink-100'
+                                      } hover:bg-blue-50/40 transition-colors`}
+                                  >
+                                    <div className="flex items-center justify-center">
+                                      <input
+                                        type="checkbox"
+                                        checked={getCrudPermission(mod.key, act.key, role.key)}
+                                        onChange={(e) => handleCrudToggle(mod.key, act.key, role.key, e.target.checked)}
+                                        className="h-4 w-4 rounded border-ink-300 text-blue-600 focus:ring-blue-500 cursor-pointer transition hover:border-blue-500"
+                                        title={`${mod.label} • ${role.label} • ${act.label} (${act.desc})`}
+                                      />
+                                    </div>
                                   </td>
-                                  <td className="py-3 px-4 text-center">
-                                    <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${roleDefault ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500 border border-slate-200'
-                                      }`}>
+                                ))}
+                              </React.Fragment>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
+              </>
+            )}
+
+            {/* ═══════════════════════════════════════════════════════════════ */}
+            {/* SCOPE 2: BY SELECTED USER ACCESS                              */}
+            {/* ═══════════════════════════════════════════════════════════════ */}
+            {privilegeScope === 'user' && (
+              <div className="space-y-6">
+                {/* 1. Selected User Picker & Profile Card */}
+                <Card className="p-6 border border-ink-100 shadow-sm rounded-2xl bg-white space-y-5">
+                  {/* Header */}
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-ink-100">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 border border-blue-100 text-blue-600">
+                        <User size={22} className="stroke-[2.2]" />
+                      </div>
+                      <h3 className="text-lg font-black text-ink-900 tracking-tight">
+                        Selected User Access &amp; Individual Privileges
+                      </h3>
+                    </div>
+
+                    <div className="flex items-center gap-2 self-end sm:self-auto">
+                      <button
+                        type="button"
+                        onClick={loadUsersList}
+                        disabled={usersLoading}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-ink-200 bg-white px-3.5 py-2 text-xs font-semibold text-ink-600 hover:bg-ink-50 transition shadow-xs"
+                        title="Reload employee roster"
+                      >
+                        <RotateCcw size={13} className={usersLoading ? 'animate-spin' : ''} />
+                        <span>{usersLoading ? 'Loading…' : 'Refresh Staff'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Filter and User Search Toolbar */}
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-3 pt-1">
+                    {/* Search Input */}
+                    <div className="md:col-span-5 relative">
+                      <Search size={15} className="absolute left-3.5 top-3 text-ink-400" />
+                      <input
+                        type="text"
+                        value={userPermSearch}
+                        onChange={(e) => setUserPermSearch(e.target.value)}
+                        placeholder="Search staff by name, username, or email…"
+                        className="w-full rounded-xl border border-ink-200 pl-9 pr-8 py-2 text-xs font-medium outline-none focus:border-blue-500 bg-white"
+                      />
+                      {userPermSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setUserPermSearch('')}
+                          className="absolute right-3 top-2.5 text-xs text-ink-400 hover:text-ink-600"
+                        >
+                          ✕
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Role Filter */}
+                    <div className="md:col-span-3 flex items-center gap-2">
+                      <Filter size={14} className="text-ink-400 flex-shrink-0" />
+                      <SearchableSelect
+                        value={userRoleFilter}
+                        onChange={(e) => setUserRoleFilter(e.target.value)}
+                        className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-semibold text-ink-700 bg-white outline-none focus:border-blue-500"
+                      >
+                        <option value="all">All Roles ({usersList.length})</option>
+                        <option value="admin">Admin</option>
+                        <option value="manager">Manager</option>
+                        <option value="storekeeper">Storekeeper</option>
+                        <option value="cashier">Cashier</option>
+                        <option value="employee">Employee</option>
+                      </SearchableSelect>
+                    </div>
+
+                    {/* User Select Dropdown */}
+                    <div className="md:col-span-4">
+                      <SearchableSelect
+                        value={selectedUserId}
+                        onChange={(e) => handleSelectUser(e.target.value)}
+                        className="w-full rounded-xl border-2 border-blue-500 bg-blue-50/40 px-3 py-2 text-xs font-bold text-blue-900 outline-none focus:border-blue-600"
+                      >
+                        {filteredUsersList.length === 0 ? (
+                          <option value="">No users match search</option>
+                        ) : (
+                          filteredUsersList.map((u) => {
+                            const hasCustom = u.customPermissions && Object.keys(u.customPermissions).length > 0;
+                            return (
+                              <option key={u._id} value={u._id}>
+                                {u.name} (@{u.username}) — [{u.role?.toUpperCase()}]{hasCustom ? ' ★ Custom Overrides' : ''}
+                              </option>
+                            );
+                          })
+                        )}
+                      </SearchableSelect>
+                    </div>
+                  </div>
+
+                  {/* Selected User Highlight Card Banner */}
+                  {selectedUserObj ? (
+                    <div className="rounded-2xl border border-ink-150 bg-gradient-to-r from-slate-50 via-blue-50/20 to-indigo-50/30 p-4 space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="flex items-center gap-3.5">
+                          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-black text-lg shadow-md flex-shrink-0">
+                            {selectedUserObj.name ? selectedUserObj.name.charAt(0).toUpperCase() : 'U'}
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-2.5 flex-wrap">
+                              <h4 className="text-base font-black text-ink-900 leading-tight">
+                                {selectedUserObj.name}
+                              </h4>
+                              <span className="text-xs font-mono font-bold text-ink-500">
+                                @{selectedUserObj.username}
+                              </span>
+                              <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider border ${selectedUserObj.role === 'admin'
+                                ? 'bg-amber-100 text-amber-800 border-amber-300'
+                                : selectedUserObj.role === 'manager'
+                                  ? 'bg-purple-100 text-purple-800 border-purple-300'
+                                  : selectedUserObj.role === 'storekeeper'
+                                    ? 'bg-blue-100 text-blue-800 border-blue-300'
+                                    : selectedUserObj.role === 'cashier'
+                                      ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                      : 'bg-slate-100 text-slate-800 border-slate-300'
+                                }`}>
+                                Base Role: {selectedUserObj.role}
+                              </span>
+                            </div>
+
+                            <div className="flex items-center gap-4 text-xs text-ink-500 mt-1 flex-wrap">
+                              {selectedUserObj.email && (
+                                <span className="flex items-center gap-1">
+                                  <Mail size={12} className="text-ink-400" />
+                                  <span>{selectedUserObj.email}</span>
+                                </span>
+                              )}
+                              {selectedUserObj.phone && (
+                                <span className="flex items-center gap-1">
+                                  <Phone size={12} className="text-ink-400" />
+                                  <span>{selectedUserObj.phone}</span>
+                                </span>
+                              )}
+                              <span className="flex items-center gap-1.5 font-bold">
+                                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                                <span className="text-emerald-700">Account Active</span>
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Overrides indicator pill */}
+                        <div className="flex flex-col items-start sm:items-end">
+                          {userOverrideCount > 0 ? (
+                            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold shadow-xs">
+                              <Sparkles size={13} className="text-amber-600" />
+                              <span>{userOverrideCount} Custom Overrides Active</span>
+                            </div>
+                          ) : (
+                            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs font-bold shadow-xs">
+                              <CheckCircle2 size={13} className="text-emerald-600" />
+                              <span>100% Inherited from Role ({selectedUserObj.role})</span>
+                            </div>
+                          )}
+                          <span className="text-[11px] text-ink-400 mt-1">
+                            User ID: <span className="font-mono text-ink-600">{selectedUserObj._id}</span>
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Quick Action Toolbar for Selected User */}
+                      <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-ink-100/70 text-xs">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-ink-400 font-semibold text-[11px] uppercase tracking-wider">Quick Actions:</span>
+                          <button
+                            type="button"
+                            onClick={handleGrantAllUserAccess}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 px-3 py-1 font-bold transition shadow-xs"
+                            title="Grant full capabilities, sidebar visibility, and CRUD access to this user"
+                          >
+                            <CheckSquare size={13} className="text-emerald-600" />
+                            <span>Grant Full Access</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleRestrictAllUserAccess}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-800 px-3 py-1 font-bold transition shadow-xs"
+                            title="Restrict all capabilities, sidebar visibility, and CRUD actions for this user"
+                          >
+                            <UserX size={13} className="text-rose-600" />
+                            <span>Restrict All Access</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleResetUserToBaseRole}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-slate-100 text-ink-700 px-3 py-1 font-bold transition shadow-xs"
+                            title="Clear all user custom overrides and revert 100% to role defaults"
+                          >
+                            <RotateCcw size={13} className="text-ink-500" />
+                            <span>Revert to Base Role Defaults</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="p-8 text-center bg-slate-50 rounded-2xl border border-dashed border-ink-200">
+                      <User size={36} className="mx-auto text-ink-300 mb-2" />
+                      <p className="text-sm font-bold text-ink-700">No User Selected</p>
+                      <p className="text-xs text-ink-400 mt-1">Please select an employee above to manage their individual permissions.</p>
+                    </div>
+                  )}
+                </Card>
+
+                {selectedUserObj && (
+                  <>
+                    {/* 2. Selected User Capabilities Matrix */}
+                    <Card className="p-6 border border-ink-100 shadow-sm rounded-2xl bg-white space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-ink-100">
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 border border-blue-100 text-blue-600">
+                            <SlidersHorizontal size={20} className="stroke-[2.2]" />
+                          </div>
+                          <h3 className="text-base font-black text-ink-900 tracking-tight">
+                            System Capabilities for {selectedUserObj.name}
+                          </h3>
+                        </div>
+
+                        <div className="flex items-center gap-2 text-xs">
+                          <button
+                            type="button"
+                            onClick={() => handleBulkToggleUserCapabilities(true)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-blue-50 hover:text-blue-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
+                          >
+                            <CheckSquare size={13} className="text-blue-600" />
+                            <span>All ON</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleBulkToggleUserCapabilities(false)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-red-50 hover:text-red-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
+                          >
+                            <Square size={13} className="text-red-600" />
+                            <span>All OFF</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="overflow-x-auto rounded-xl border border-ink-100">
+                        <table className="w-full text-left text-xs">
+                          <thead>
+                            <tr className="border-b border-ink-100 bg-slate-50/70 text-ink-700 font-bold">
+                              <th className="py-3 px-4 w-12 text-center text-ink-400">#</th>
+                              <th className="py-3 px-4">System Capability / Sidebar Menu</th>
+                              <th className="py-3 px-4 w-36 text-center">Base Role ({selectedUserObj.role})</th>
+                              <th className="py-3 px-4 w-44 text-center">Effective Access</th>
+                              <th className="py-3 px-4 w-40 text-center">Configuration Source</th>
+                              <th className="py-3 px-4 w-28 text-center">Action</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-ink-50 text-ink-700">
+                            {userNavRows.map((row) => {
+                              if (row.type === 'section') {
+                                return (
+                                  <tr key={`ucap-sec-${row.sectionKey}`} className="bg-slate-100/80 border-y border-slate-200/80">
+                                    <td colSpan={6} className="py-2 px-4">
+                                      <span className="text-[11px] font-black uppercase tracking-widest text-slate-700">
+                                        {row.meta.title}
+                                      </span>
+                                    </td>
+                                  </tr>
+                                );
+                              }
+
+                              const { node, depth, isGroup, isExpanded } = row;
+                              const paddingLeft = depth === 0 ? 'pl-4' : depth === 1 ? 'pl-8' : 'pl-12';
+                              const exactLabel = getExactSidebarLabel(node);
+                              const lockedDev = Boolean(node.developerOnly && selectedUserObj.role !== 'developer');
+                              const lockedAdminDev = Boolean(node.adminDeveloperOnly && selectedUserObj.role !== 'admin' && selectedUserObj.role !== 'developer');
+                              const locked = lockedDev || lockedAdminDev;
+                              const effectiveVal = locked ? false : getUserNavVisibility(node.key);
+                              const overridden = !locked && isUserNavOverridden(node.key);
+                              const roleDefault = locked
+                                ? false
+                                : resolveRoleNavEffective(systemForm.navVisibility, node.key, selectedUserObj.role);
+
+                              return (
+                                <tr
+                                  key={`ucap-nav-${node.key}`}
+                                  className={`transition ${isGroup ? 'bg-slate-50/55 hover:bg-slate-100/60' : 'hover:bg-slate-50/60'} ${overridden ? 'bg-blue-50/20' : ''}`}
+                                >
+                                  <td className="py-2.5 px-4 text-center font-mono text-[10px] text-ink-400">
+                                    {isGroup ? 'GRP' : '—'}
+                                  </td>
+                                  <td className={`py-2.5 pr-4 ${paddingLeft}`}>
+                                    <div className="flex items-center gap-2">
+                                      {isGroup ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => toggleUserNavGroup(node.key)}
+                                          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 cursor-pointer"
+                                        >
+                                          {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                                        </button>
+                                      ) : depth > 0 ? (
+                                        <span className="text-slate-300 font-mono text-xs select-none shrink-0">└─</span>
+                                      ) : (
+                                        <span className="h-1.5 w-1.5 rounded-full bg-blue-500 shrink-0" />
+                                      )}
+                                      <span className={isGroup ? 'font-bold text-ink-900' : 'font-semibold text-ink-800'}>
+                                        {exactLabel}
+                                      </span>
+                                    </div>
+                                  </td>
+                                  <td className="py-2.5 px-4 text-center">
+                                    <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${roleDefault ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500 border border-slate-200'}`}>
                                       {roleDefault ? 'Allowed' : 'Denied'}
                                     </span>
                                   </td>
-                                  <td className="py-3 px-4 text-center">
-                                    <label className={`inline-flex items-center gap-2 select-none ${isLocked ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}>
-                                      <input
-                                        type="checkbox"
-                                        checked={isVisible}
-                                        disabled={isLocked}
-                                        onChange={(e) => handleUserNavVisibilityToggle(node.key, e.target.checked)}
-                                        className="h-5 w-5 rounded border-ink-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer disabled:cursor-not-allowed"
-                                      />
-                                      <span className={`text-xs font-bold ${isVisible ? 'text-emerald-700' : 'text-rose-600'}`}>
-                                        {isVisible ? 'ALLOWED' : 'DENIED'}
+                                  <td className="py-2.5 px-4 text-center">
+                                    {locked ? (
+                                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400">
+                                        <Lock size={12} /> {node.developerOnly ? 'Owner Only' : 'Admin/Dev Only'}
                                       </span>
-                                    </label>
+                                    ) : (
+                                      <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                                        <input
+                                          type="checkbox"
+                                          checked={effectiveVal}
+                                          onChange={(e) => handleUserNavVisibilityToggle(node.key, e.target.checked)}
+                                          className="h-5 w-5 rounded border-ink-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                                        />
+                                        <span className={`text-xs font-bold ${effectiveVal ? 'text-blue-700' : 'text-rose-600'}`}>
+                                          {effectiveVal ? 'GRANT (ON)' : 'DENY (OFF)'}
+                                        </span>
+                                      </label>
+                                    )}
                                   </td>
-                                  <td className="py-3 px-4 text-center">
+                                  <td className="py-2.5 px-4 text-center">
                                     {overridden ? (
-                                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-300">
-                                        <Sparkles size={11} className="text-emerald-600" /> Custom Override
+                                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-100 text-blue-800 border border-blue-300">
+                                        <Sparkles size={11} className="text-blue-600" /> Custom Override
                                       </span>
                                     ) : (
                                       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold text-slate-600 bg-slate-100 border border-slate-200">
@@ -5225,7 +5241,7 @@ export default function Settings() {
                                       </span>
                                     )}
                                   </td>
-                                  <td className="py-3 px-4 text-center">
+                                  <td className="py-2.5 px-4 text-center">
                                     {overridden ? (
                                       <button
                                         type="button"
@@ -5241,149 +5257,437 @@ export default function Settings() {
                                   </td>
                                 </tr>
                               );
-                            })
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </Card>
+                            })}
 
-                  {/* 4. Selected User 7-Action CRUD Privileges Matrix */}
-                  <Card className="p-6 border border-ink-100 shadow-sm rounded-2xl bg-white space-y-4">
-                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-ink-100">
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-purple-50 border border-purple-100 text-purple-600">
-                          <KeyRound size={20} className="stroke-[2.2]" />
-                        </div>
-                        <h3 className="text-base font-black text-ink-900 tracking-tight">
-                          Module Action Privileges (7 Actions) for {selectedUserObj.name}
-                        </h3>
-                      </div>
+                            <tr className="bg-blue-50/70 border-y border-blue-200/70">
+                              <td colSpan={6} className="py-2 px-4">
+                                <span className="text-[11px] font-black uppercase tracking-widest text-blue-900">
+                                  WORKFLOW &amp; APPROVAL CAPABILITIES
+                                </span>
+                              </td>
+                            </tr>
 
-                      <div className="flex items-center gap-2 text-xs">
-                        <button
-                          type="button"
-                          onClick={() => handleSelectAllUserCrud(true)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-purple-50 hover:text-purple-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
-                        >
-                          <CheckSquare size={13} className="text-purple-600" />
-                          <span>All Actions ON</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleSelectAllUserCrud(false)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-red-50 hover:text-red-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
-                        >
-                          <Square size={13} className="text-red-600" />
-                          <span>All Actions OFF</span>
-                        </button>
-                      </div>
-                    </div>
+                            {CAPABILITIES.map((cap, idx) => {
+                              const effectiveVal = getUserCapability(cap.key);
+                              const overridden = isUserCapabilityOverridden(cap.key);
+                              const roleDefault = Boolean(
+                                systemForm.rolePermissions?.[cap.key]?.[selectedUserObj.role] ??
+                                DEFAULT_CAPABILITY_DEFAULTS[cap.key]?.[selectedUserObj.role] ??
+                                false
+                              );
 
-                    <div className="overflow-x-auto rounded-xl border border-ink-100">
-                      <table className="w-full text-left text-xs">
-                        <thead>
-                          <tr className="border-b border-ink-100 bg-slate-50/70 text-ink-700 font-bold">
-                            <th className="py-3 px-4">Business Module</th>
-                            {CRUD_ACTIONS.map((act) => (
-                              <th key={act.key} className="py-3 px-2 text-center font-bold">
-                                <span className={`text-[11px] ${act.color}`}>{act.label}</span>
-                              </th>
-                            ))}
-                            <th className="py-3 px-3 text-center">Row Quick Toggle</th>
-                            <th className="py-3 px-3 text-center">Status</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-ink-50 text-ink-700">
-                          {CRUD_MODULE_ROWS.map((mod) => {
-                            const modHasOverride = Boolean(
-                              userPermissionsForm[mod.key] &&
-                              typeof userPermissionsForm[mod.key] === 'object' &&
-                              Object.keys(userPermissionsForm[mod.key]).length > 0
-                            );
-
-                            return (
-                              <tr key={mod.key} className={`hover:bg-slate-50/60 transition ${modHasOverride ? 'bg-purple-50/20' : ''}`}>
-                                <td className="py-2.5 px-4">
-                                  <div className="font-bold text-ink-900 text-xs" title={mod.desc}>{mod.label}</div>
-                                </td>
-                                {CRUD_ACTIONS.map((act) => {
-                                  const permitted = getUserCrudPermission(mod.key, act.key);
-                                  const cellOverridden = isUserCrudOverridden(mod.key, act.key);
-
-                                  return (
-                                    <td key={act.key} className="py-3 px-2 text-center">
+                              return (
+                                <tr key={cap.key} className={`hover:bg-slate-50/60 transition ${overridden ? 'bg-blue-50/20' : ''}`}>
+                                  <td className="py-3 px-4 text-center font-mono text-[11px] text-ink-400">
+                                    {idx + 1}
+                                  </td>
+                                  <td className="py-3 px-4">
+                                    <div className="font-bold text-ink-900">{cap.label}</div>
+                                  </td>
+                                  <td className="py-3 px-4 text-center">
+                                    <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${roleDefault ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500 border border-slate-200'
+                                      }`}>
+                                      {roleDefault ? 'Allowed' : 'Denied'}
+                                    </span>
+                                  </td>
+                                  <td className="py-3 px-4 text-center">
+                                    <label className="inline-flex items-center gap-2 cursor-pointer select-none">
                                       <input
                                         type="checkbox"
-                                        checked={permitted}
-                                        onChange={(e) => handleUserCrudToggle(mod.key, act.key, e.target.checked)}
-                                        className={`h-4 w-4 rounded cursor-pointer transition ${cellOverridden
-                                            ? 'border-purple-400 text-purple-600 ring-2 ring-purple-200'
-                                            : 'border-ink-300 text-blue-600'
-                                          }`}
-                                        title={`${act.label} permission for ${mod.label} (${permitted ? 'ON' : 'OFF'}${cellOverridden ? ' • Custom Override' : ''})`}
+                                        checked={effectiveVal}
+                                        onChange={(e) => handleUserCapabilityToggle(cap.key, e.target.checked)}
+                                        className="h-5 w-5 rounded border-ink-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
                                       />
-                                    </td>
-                                  );
-                                })}
-                                <td className="py-3 px-3 text-center">
-                                  <div className="flex items-center justify-center gap-1 text-[11px]">
-                                    <button
-                                      type="button"
-                                      onClick={() => handleBulkToggleUserCrudRow(mod.key, true)}
-                                      className="hover:text-blue-600 hover:underline font-bold text-ink-600"
-                                      title="Turn all actions ON for this module"
-                                    >
-                                      All
-                                    </button>
-                                    <span className="text-ink-300">/</span>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleBulkToggleUserCrudRow(mod.key, false)}
-                                      className="hover:text-red-600 hover:underline font-bold text-ink-600"
-                                      title="Turn all actions OFF for this module"
-                                    >
-                                      None
-                                    </button>
-                                  </div>
-                                </td>
-                                <td className="py-3 px-3 text-center">
-                                  {modHasOverride ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleRevertUserCrud(mod.key)}
-                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-300 hover:bg-purple-200 transition"
-                                      title="Clear override and revert this module back to role defaults"
-                                    >
-                                      <RotateCcw size={10} /> Revert
-                                    </button>
-                                  ) : (
-                                    <span className="text-[10px] text-ink-400">Inherited</span>
-                                  )}
+                                      <span className={`text-xs font-bold ${effectiveVal ? 'text-blue-700' : 'text-slate-500'}`}>
+                                        {effectiveVal ? 'GRANTEE (ON)' : 'RESTRICT (OFF)'}
+                                      </span>
+                                    </label>
+                                  </td>
+                                  <td className="py-3 px-4 text-center">
+                                    {overridden ? (
+                                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-100 text-blue-800 border border-blue-300">
+                                        <Sparkles size={11} className="text-blue-600" /> Custom Override
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold text-slate-600 bg-slate-100 border border-slate-200">
+                                        Inherited ({selectedUserObj.role})
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="py-3 px-4 text-center">
+                                    {overridden ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRevertUserCapability(cap.key)}
+                                        className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 hover:text-amber-900 hover:underline"
+                                        title="Revert back to role default"
+                                      >
+                                        <RotateCcw size={11} /> Revert
+                                      </button>
+                                    ) : (
+                                      <span className="text-[11px] text-ink-300">—</span>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </Card>
+
+                    {/* 3. Selected User Sidebar Navigation Visibility Matrix */}
+                    <Card className="p-6 border border-ink-100 shadow-sm rounded-2xl bg-white space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-ink-100">
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600">
+                            <Layers size={20} className="stroke-[2.2]" />
+                          </div>
+                          <h3 className="text-base font-black text-ink-900 tracking-tight">
+                            Sidebar Menus &amp; Task Access for {selectedUserObj.name}
+                          </h3>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <button
+                            type="button"
+                            onClick={() => setExpandedUserNavGroups(getAllNavGroupKeys())}
+                            className="inline-flex items-center gap-1 rounded-lg border border-ink-200 bg-white hover:bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-ink-600 shadow-xs transition"
+                          >
+                            <ChevronDown size={13} /> Expand All
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const collapsedMap = {};
+                              Object.keys(getAllNavGroupKeys()).forEach((k) => { collapsedMap[k] = false; });
+                              setExpandedUserNavGroups(collapsedMap);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-ink-200 bg-white hover:bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-ink-600 shadow-xs transition"
+                          >
+                            <ChevronRight size={13} /> Collapse All
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleBulkToggleUserNav(true)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-emerald-50 hover:text-emerald-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
+                          >
+                            <CheckSquare size={13} className="text-emerald-600" />
+                            <span>Allow All</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleBulkToggleUserNav(false)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-red-50 hover:text-red-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
+                          >
+                            <Square size={13} className="text-red-600" />
+                            <span>Deny All</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Search filter for selected user sidebar tasks */}
+                      <div className="relative max-w-sm">
+                        <Search size={14} className="absolute left-3.5 top-2.5 text-ink-400" />
+                        <input
+                          type="text"
+                          value={userNavSearch}
+                          onChange={(e) => setUserNavSearch(e.target.value)}
+                          placeholder={`Search sidebar menus & tasks for ${selectedUserObj.name}...`}
+                          className="w-full rounded-xl border border-ink-200 pl-9 pr-8 py-1.5 text-xs outline-none focus:border-emerald-500 bg-white"
+                        />
+                        {userNavSearch && (
+                          <button
+                            type="button"
+                            onClick={() => setUserNavSearch('')}
+                            className="absolute right-2.5 top-2 text-xs text-ink-400 hover:text-ink-600"
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="overflow-x-auto rounded-xl border border-ink-100">
+                        <table className="w-full text-left text-xs">
+                          <thead>
+                            <tr className="border-b border-ink-100 bg-slate-50/70 text-ink-700 font-bold">
+                              <th className="py-3 px-4 min-w-[360px]">Sidebar Menu / Task Context</th>
+                              <th className="py-3 px-4 w-36 text-center">Base Role ({selectedUserObj.role})</th>
+                              <th className="py-3 px-4 w-44 text-center">Task Access for User</th>
+                              <th className="py-3 px-4 w-40 text-center">Source</th>
+                              <th className="py-3 px-4 w-28 text-center">Action</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-ink-50 text-ink-700">
+                            {userNavRows.length === 0 ? (
+                              <tr>
+                                <td colSpan={5} className="py-8 text-center text-xs text-ink-400 italic">
+                                  No sidebar menus or tasks match "{userNavSearch}".
                                 </td>
                               </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
+                            ) : (
+                              userNavRows.map((row) => {
+                                if (row.type === 'section') {
+                                  return (
+                                    <tr key={`u-sec-${row.sectionKey}`} className="bg-slate-100/80 border-y border-slate-200/80">
+                                      <td colSpan={5} className="py-2 px-4">
+                                        <div className="flex items-center gap-2">
+                                          <span className="text-[11px] font-black uppercase tracking-widest text-slate-700">
+                                            {row.meta.title}
+                                          </span>
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  );
+                                }
 
-                    {/* Bottom Reset Bar for User */}
-                    <div className="pt-4 border-t border-ink-100 flex justify-end">
-                      <button
-                        type="button"
-                        onClick={handleResetUserToBaseRole}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-ink-200 bg-white hover:bg-slate-100 text-ink-700 px-3.5 py-2 text-xs font-bold transition shadow-xs"
-                      >
-                        <RotateCcw size={13} />
-                        <span>Reset to Base Role</span>
-                      </button>
-                    </div>
-                  </Card>
-                </>
-              )}
-            </div>
-          )}
+                                const { node, depth, isGroup, isExpanded, leafNodes } = row;
+                                const paddingLeft = depth === 0 ? 'pl-4' : depth === 1 ? 'pl-9' : 'pl-14';
+                                const isVisible = getUserNavVisibility(node.key);
+                                const overridden = isUserNavOverridden(node.key);
+                                const roleDefault = Boolean(getNavVisibility(node.key, selectedUserObj.role));
+                                const isLocked = Boolean(
+                                  node.adminDeveloperOnly &&
+                                  selectedUserObj.role !== 'admin' &&
+                                  selectedUserObj.role !== 'developer'
+                                );
+
+                                return (
+                                  <tr
+                                    key={node.key}
+                                    className={`transition ${overridden
+                                        ? 'bg-emerald-50/25 hover:bg-emerald-50/40'
+                                        : isGroup
+                                          ? 'bg-slate-50/55 hover:bg-slate-100/60'
+                                          : 'hover:bg-slate-50/60'
+                                      }`}
+                                  >
+                                    <td className={`py-2.5 pr-4 ${paddingLeft}`}>
+                                      <div className="flex items-start gap-2 min-w-0">
+                                        {isGroup ? (
+                                          <button
+                                            type="button"
+                                            onClick={() => toggleUserNavGroup(node.key)}
+                                            className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 cursor-pointer"
+                                            title={isExpanded ? 'Collapse menu tasks' : 'Expand menu tasks'}
+                                          >
+                                            {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                                          </button>
+                                        ) : depth > 0 ? (
+                                          <span className="mt-0.5 text-slate-300 font-mono text-xs select-none shrink-0">└─</span>
+                                        ) : (
+                                          <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />
+                                        )}
+
+                                        <div className="min-w-0">
+                                          <div className="flex items-center gap-2 flex-wrap">
+                                            <span className={`text-[13px] ${isGroup ? 'font-extrabold text-ink-900' : 'font-semibold text-ink-800'}`} title={node.desc || ''}>
+                                              {node.label}
+                                            </span>
+                                            {isGroup && leafNodes.length > 0 && (
+                                              <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+                                                {leafNodes.length} {leafNodes.length === 1 ? 'task' : 'tasks'}
+                                              </span>
+                                            )}
+                                            {node.adminDeveloperOnly && (
+                                              <span className="rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                                                Admin &amp; Developer Only
+                                              </span>
+                                            )}
+                                          </div>
+                                        </div>
+                                      </div>
+                                    </td>
+                                    <td className="py-3 px-4 text-center">
+                                      <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${roleDefault ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-500 border border-slate-200'
+                                        }`}>
+                                        {roleDefault ? 'Allowed' : 'Denied'}
+                                      </span>
+                                    </td>
+                                    <td className="py-3 px-4 text-center">
+                                      <label className={`inline-flex items-center gap-2 select-none ${isLocked ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}>
+                                        <input
+                                          type="checkbox"
+                                          checked={isVisible}
+                                          disabled={isLocked}
+                                          onChange={(e) => handleUserNavVisibilityToggle(node.key, e.target.checked)}
+                                          className="h-5 w-5 rounded border-ink-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer disabled:cursor-not-allowed"
+                                        />
+                                        <span className={`text-xs font-bold ${isVisible ? 'text-emerald-700' : 'text-rose-600'}`}>
+                                          {isVisible ? 'ALLOWED' : 'DENIED'}
+                                        </span>
+                                      </label>
+                                    </td>
+                                    <td className="py-3 px-4 text-center">
+                                      {overridden ? (
+                                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-300">
+                                          <Sparkles size={11} className="text-emerald-600" /> Custom Override
+                                        </span>
+                                      ) : (
+                                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold text-slate-600 bg-slate-100 border border-slate-200">
+                                          Inherited ({selectedUserObj.role})
+                                        </span>
+                                      )}
+                                    </td>
+                                    <td className="py-3 px-4 text-center">
+                                      {overridden ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleRevertUserNav(node.key)}
+                                          className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 hover:text-amber-900 hover:underline"
+                                          title="Revert back to role default"
+                                        >
+                                          <RotateCcw size={11} /> Revert
+                                        </button>
+                                      ) : (
+                                        <span className="text-[11px] text-ink-300">—</span>
+                                      )}
+                                    </td>
+                                  </tr>
+                                );
+                              })
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </Card>
+
+                    {/* 4. Selected User 7-Action CRUD Privileges Matrix */}
+                    <Card className="p-6 border border-ink-100 shadow-sm rounded-2xl bg-white space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-ink-100">
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-purple-50 border border-purple-100 text-purple-600">
+                            <KeyRound size={20} className="stroke-[2.2]" />
+                          </div>
+                          <h3 className="text-base font-black text-ink-900 tracking-tight">
+                            Module Action Privileges (7 Actions) for {selectedUserObj.name}
+                          </h3>
+                        </div>
+
+                        <div className="flex items-center gap-2 text-xs">
+                          <button
+                            type="button"
+                            onClick={() => handleSelectAllUserCrud(true)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-purple-50 hover:text-purple-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
+                          >
+                            <CheckSquare size={13} className="text-purple-600" />
+                            <span>All Actions ON</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSelectAllUserCrud(false)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white hover:bg-red-50 hover:text-red-700 px-2.5 py-1 text-[11px] font-bold text-ink-700 shadow-xs transition"
+                          >
+                            <Square size={13} className="text-red-600" />
+                            <span>All Actions OFF</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="overflow-x-auto rounded-xl border border-ink-100">
+                        <table className="w-full text-left text-xs">
+                          <thead>
+                            <tr className="border-b border-ink-100 bg-slate-50/70 text-ink-700 font-bold">
+                              <th className="py-3 px-4">Business Module</th>
+                              {CRUD_ACTIONS.map((act) => (
+                                <th key={act.key} className="py-3 px-2 text-center font-bold">
+                                  <span className={`text-[11px] ${act.color}`}>{act.label}</span>
+                                </th>
+                              ))}
+                              <th className="py-3 px-3 text-center">Row Quick Toggle</th>
+                              <th className="py-3 px-3 text-center">Status</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-ink-50 text-ink-700">
+                            {CRUD_MODULE_ROWS.map((mod) => {
+                              const modHasOverride = Boolean(
+                                userPermissionsForm[mod.key] &&
+                                typeof userPermissionsForm[mod.key] === 'object' &&
+                                Object.keys(userPermissionsForm[mod.key]).length > 0
+                              );
+
+                              return (
+                                <tr key={mod.key} className={`hover:bg-slate-50/60 transition ${modHasOverride ? 'bg-purple-50/20' : ''}`}>
+                                  <td className="py-2.5 px-4">
+                                    <div className="font-bold text-ink-900 text-xs" title={mod.desc}>{mod.label}</div>
+                                  </td>
+                                  {CRUD_ACTIONS.map((act) => {
+                                    const permitted = getUserCrudPermission(mod.key, act.key);
+                                    const cellOverridden = isUserCrudOverridden(mod.key, act.key);
+
+                                    return (
+                                      <td key={act.key} className="py-3 px-2 text-center">
+                                        <input
+                                          type="checkbox"
+                                          checked={permitted}
+                                          onChange={(e) => handleUserCrudToggle(mod.key, act.key, e.target.checked)}
+                                          className={`h-4 w-4 rounded cursor-pointer transition ${cellOverridden
+                                            ? 'border-purple-400 text-purple-600 ring-2 ring-purple-200'
+                                            : 'border-ink-300 text-blue-600'
+                                            }`}
+                                          title={`${act.label} permission for ${mod.label} (${permitted ? 'ON' : 'OFF'}${cellOverridden ? ' • Custom Override' : ''})`}
+                                        />
+                                      </td>
+                                    );
+                                  })}
+                                  <td className="py-3 px-3 text-center">
+                                    <div className="flex items-center justify-center gap-1 text-[11px]">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleBulkToggleUserCrudRow(mod.key, true)}
+                                        className="hover:text-blue-600 hover:underline font-bold text-ink-600"
+                                        title="Turn all actions ON for this module"
+                                      >
+                                        All
+                                      </button>
+                                      <span className="text-ink-300">/</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleBulkToggleUserCrudRow(mod.key, false)}
+                                        className="hover:text-red-600 hover:underline font-bold text-ink-600"
+                                        title="Turn all actions OFF for this module"
+                                      >
+                                        None
+                                      </button>
+                                    </div>
+                                  </td>
+                                  <td className="py-3 px-3 text-center">
+                                    {modHasOverride ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRevertUserCrud(mod.key)}
+                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-300 hover:bg-purple-200 transition"
+                                        title="Clear override and revert this module back to role defaults"
+                                      >
+                                        <RotateCcw size={10} /> Revert
+                                      </button>
+                                    ) : (
+                                      <span className="text-[10px] text-ink-400">Inherited</span>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      {/* Bottom Reset Bar for User */}
+                      <div className="pt-4 border-t border-ink-100 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={handleResetUserToBaseRole}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-ink-200 bg-white hover:bg-slate-100 text-ink-700 px-3.5 py-2 text-xs font-bold transition shadow-xs"
+                        >
+                          <RotateCcw size={13} />
+                          <span>Reset to Base Role</span>
+                        </button>
+                      </div>
+                    </Card>
+                  </>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Dedicated Right-Side Sticky Save Rail (aligned beside every setting row without overlaying) */}
@@ -5392,11 +5696,10 @@ export default function Settings() {
               type="button"
               onClick={privilegeScope === 'user' ? handleSaveUserPermissions : handleSystemSubmit}
               disabled={privilegeScope === 'user' ? (savingUserPerms || !selectedUserId) : systemSaving}
-              className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs font-bold text-white whitespace-nowrap shadow-md transition active:scale-[0.98] disabled:opacity-50 cursor-pointer ${
-                (privilegeScope === 'user' ? hasUnsavedUserPerms : hasUnsavedPerms)
+              className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs font-bold text-white whitespace-nowrap shadow-md transition active:scale-[0.98] disabled:opacity-50 cursor-pointer ${(privilegeScope === 'user' ? hasUnsavedUserPerms : hasUnsavedPerms)
                   ? 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 ring-2 ring-amber-300/60'
                   : 'bg-blue-600 hover:bg-blue-700'
-              }`}
+                }`}
               title={
                 privilegeScope === 'user'
                   ? `Save ${selectedUserObj?.name || 'selected user'} access changes`
@@ -5955,11 +6258,10 @@ export default function Settings() {
           )}
           {directCommStatus?.attempted && (
             <div
-              className={`flex items-center justify-between gap-2 rounded-xl border px-4 py-3 text-xs font-semibold ${
-                directCommStatus.connected
+              className={`flex items-center justify-between gap-2 rounded-xl border px-4 py-3 text-xs font-semibold ${directCommStatus.connected
                   ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
                   : 'border-amber-300 bg-amber-50 text-amber-900'
-              }`}
+                }`}
             >
               <div className="flex items-center gap-2">
                 {directCommStatus.connected ? <CheckCircle2 size={16} className="text-emerald-600" /> : <AlertTriangle size={16} className="text-amber-600" />}
@@ -6101,11 +6403,10 @@ export default function Settings() {
                 ].map((sc) => (
                   <label
                     key={sc.key}
-                    className={`flex items-start gap-2.5 rounded-xl border p-3 cursor-pointer transition ${
-                      systemForm.externalApiConfig?.[sc.key] !== false
+                    className={`flex items-start gap-2.5 rounded-xl border p-3 cursor-pointer transition ${systemForm.externalApiConfig?.[sc.key] !== false
                         ? 'border-indigo-200 bg-indigo-50/50'
                         : 'border-slate-200 bg-slate-50/50'
-                    }`}
+                      }`}
                   >
                     <input
                       type="checkbox"
@@ -6453,11 +6754,10 @@ export default function Settings() {
                             <td className="p-2 font-mono text-indigo-700">{(tx.itemCodes || []).join(', ') || '—'}</td>
                             <td className="p-2 text-right font-mono font-bold">{Number(tx.totalAmount || 0).toLocaleString()}</td>
                             <td className="p-2">
-                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                tx.syncStatus === 'imported'
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${tx.syncStatus === 'imported'
                                   ? 'bg-emerald-100 text-emerald-800'
                                   : 'bg-slate-100 text-slate-600'
-                              }`}>
+                                }`}>
                                 {tx.syncStatus}
                               </span>
                             </td>
@@ -6540,9 +6840,8 @@ export default function Settings() {
                         {k.keyPrefix}
                       </code>
                       <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                          k.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
-                        }`}
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${k.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
+                          }`}
                       >
                         {k.isActive ? 'Active' : 'Disabled'}
                       </span>
@@ -7015,11 +7314,10 @@ export default function Settings() {
                         <td className="py-2.5 px-3">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span
-                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                c.accessGranted !== false && c.status !== 'suspended'
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${c.accessGranted !== false && c.status !== 'suspended'
                                   ? 'bg-emerald-100 text-emerald-800'
                                   : 'bg-rose-100 text-rose-800'
-                              }`}
+                                }`}
                             >
                               {c.accessGranted !== false && c.status !== 'suspended'
                                 ? 'Full Access Active'
@@ -7027,13 +7325,12 @@ export default function Settings() {
                             </span>
                             {c.licenseStatus?.isFreeTrial && (
                               <span
-                                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                  c.licenseStatus.isExpired
+                                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${c.licenseStatus.isExpired
                                     ? 'bg-rose-100 text-rose-800'
                                     : c.licenseStatus.shouldShowPaymentNotice
                                       ? 'bg-amber-100 text-amber-800'
                                       : 'bg-indigo-100 text-indigo-800'
-                                }`}
+                                  }`}
                               >
                                 {c.licenseStatus.isExpired
                                   ? 'Trial Expired'
